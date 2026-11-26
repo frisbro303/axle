@@ -1,0 +1,1 @@
+window.docContents[79].resolve({"/Trust-and-extension/#trust":{"contents":"\n\n\n\n\n\n","context":"Axle: verified matrix programs for OpenXLA","header":"6. Trust and extension","id":"/Trust-and-extension/#trust"}});

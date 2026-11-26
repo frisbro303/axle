@@ -1,0 +1,1 @@
+window.docContents[236].resolve({"/The-floating-point-guarantee/#floats":{"contents":"\n\n\n\n\n\n\n\n","context":"Axle: verified matrix programs for OpenXLA","header":"3. The floating-point guarantee","id":"/The-floating-point-guarantee/#floats"}});

@@ -1,0 +1,1 @@
+window.docContents[191].resolve({"/What-is-trusted___-and-extending-Axle/#trust":{"contents":"\n\n\n\n","context":"Axle: verified tensor programs for OpenXLA","header":"10. What is trusted, and extending Axle","id":"/What-is-trusted___-and-extending-Axle/#trust"}});

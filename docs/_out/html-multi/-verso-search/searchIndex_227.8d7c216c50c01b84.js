@@ -1,0 +1,1 @@
+window.docContents[227].resolve({"/Gradients/#gradients":{"contents":"\n\n\n\n","context":"Axle: verified matrix programs for OpenXLA","header":"4. Gradients","id":"/Gradients/#gradients"}});

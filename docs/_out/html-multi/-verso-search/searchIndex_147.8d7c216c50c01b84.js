@@ -1,0 +1,1 @@
+window.docContents[147].resolve({"/From-Lean-to-StableHLO/#pipeline":{"contents":"\n\n\n\n\n\n\n\n","context":"Axle: verified matrix programs for OpenXLA","header":"5. From Lean to StableHLO","id":"/From-Lean-to-StableHLO/#pipeline"}});

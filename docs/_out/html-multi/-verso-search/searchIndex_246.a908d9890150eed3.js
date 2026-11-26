@@ -1,0 +1,1 @@
+window.docContents[246].resolve({"/Writing-and-running-programs/#programs":{"contents":"\n\n\n\n\n\n","context":"Axle: verified tensor programs for OpenXLA","header":"5. Writing and running programs","id":"/Writing-and-running-programs/#programs"}});
