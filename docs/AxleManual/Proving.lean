@@ -3,91 +3,108 @@ import Axle
 
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
+open Axle Arr
 open scoped Matrix
 
-#doc (Manual) "Writing definitions Axle can compile" =>
+#doc (Manual) "Writing programs and proving what they compute" =>
 
 %%%
 tag := "proving"
 %%%
 
-This guide describes which Mathlib definitions `axle%` can compile, how to write loops, and how to
-prove things about what you wrote. Proving is optional: a definition runs without any theorem.
+This guide describes what a program can use, how to write loops and share values, and how to prove
+what a program computes. Proving is optional: a program runs without any theorem.
 
-# What Axle reads
+# What a program can use
 
-`axle%` reads a definition whose arguments and result are real numbers `ℝ`, vectors `Fin n → ℝ` and
-matrices `Matrix (Fin m) (Fin n) ℝ`, with concrete dimensions. In its body it recognises these
-operations:
+A program is a Lean definition generic in `{A} [ArrayOps A]`, whose arguments and result are tensors
+`A s`: `A [m, n]` for a matrix, `A [n]` for a vector, `A []` for a scalar. Dimensions are concrete
+numbers. In its body it can use:
 
 :::table +header
 *
-  * Mathlib
-  * Compiles to
+  * Axle
+  * Meaning
 *
-  * `+`, `-`, unary `-`
-  * entrywise addition, subtraction, negation
+  * `a + b`, `a - b`, `-a`, `a * b`, `a / b`
+  * entrywise arithmetic (as in JAX, `*` is entrywise)
 *
-  * `c • v`, for a numeral or a scalar expression `c`
+  * numerals such as `2` and `0.5`, `const s c`
+  * every entry the same rational
+*
+  * `c • a`, for a scalar `c`
   * a scalar times a tensor
 *
-  * `A * B`, `A *ᵥ v`, `Aᵀ`, `v ⬝ᵥ w`, `∑ i, v i`
-  * matrix product, matrix–vector product, transpose, dot product, sum
+  * `matmul a b`, `mulVec a v`, `dot v w`, `transpose a`
+  * matrix product, matrix–vector product, dot product, transpose
 *
-  * `Real.sqrt`, `Real.exp`, `abs`, on scalars
+  * `sum a`, `sumLast s t a`
+  * the sum of all entries, or over trailing dimensions
+*
+  * `sqrt a`, `exp a`, `abs a`
   * entrywise functions
 *
-  * `1 : Matrix (Fin n) (Fin n) ℝ`
-  * the identity matrix
+  * `eye n`, `broadcast p a`, `reshape t a`
+  * the identity matrix, copies along new dimensions, another shape
 *
-  * `let x := e; b`
-  * one step, whose result is used twice
+  * `share v fun y => …`
+  * `v` computed once, named `y`
 *
-  * a call to another definition of yours
-  * that definition, inlined
+  * `loop n init fun i x => …`, `a[i]`
+  * JAX's `fori_loop`, and entry `i` of an array at the counter
 *
-  * `Fin.foldl n (fun x k => step … (ts k) … x) x₀`
-  * a loop over the arrays `ts`
+  * a call to another function of yours
+  * that function, inlined
 :::
 
-Anything else is a compile-time error that names the construct. More operations, and entrywise
-functions on vectors such as `fun i => Real.exp (v i)`, will follow.
+# Loops and sharing
 
-# Loops
-
-A loop is `Fin.foldl`. Step `k` may read entry `k` of arrays passed in, such as time points, as
-with JAX's `lax.scan`, and the loop compiles to one `stablehlo.while`, not `n` copies of the step:
-
-```
-def eulerStep (A : Matrix (Fin 2) (Fin 2) ℝ) (h : ℝ) (x : Fin 2 → ℝ) : Fin 2 → ℝ :=
-  x + h • (A *ᵥ x)
-
-def euler (A : Matrix (Fin 2) (Fin 2) ℝ) (x₀ : Fin 2 → ℝ) : Fin 2 → ℝ :=
-  Fin.foldl 1000 (fun x _ => eulerStep A (1/100) x) x₀
-```
-
-# Proving things about your definitions
-
-Theorems about your definitions are ordinary Mathlib theorems, and Mathlib's lemmas apply to them
-directly. For loops, `Fin.foldl_succ_last` peels off the last step, so a statement for any number
-of steps is proved by induction. For example, a loop that adds the rows of a matrix to a vector
-computes the vector plus their sum:
+`loop n init fun i x => step` starts from `init` and computes `step` for `i = 0, …, n - 1`, where
+`x` is the current state. Inside, `a[i]` is entry `i` of an array, such as a row of a matrix. The
+loop compiles to one `stablehlo.while`, not `n` copies of the step:
 
 ```lean
-theorem foldl_add {n : ℕ} (V : Fin n → Fin 2 → ℝ) (x : Fin 2 → ℝ) :
-    Fin.foldl n (fun s k => s + V k) x = x + ∑ k, V k := by
-  induction n generalizing x with
-  | zero => simp
-  | succ n ih =>
-    rw [Fin.foldl_succ_last, ih, Fin.sum_univ_castSucc, add_assoc]
+def rowSum {A} [ArrayOps A] (X : A [3, 2]) : A [2] := loop 3 0 fun i x => x + X[i]
+
+def euler {A} [ArrayOps A] (M : A [2, 2]) (x₀ : A [2]) : A [2] :=
+  loop 1000 x₀ fun _ x => x + (0.01 : A []) • mulVec M x
 ```
 
-Such a theorem applies to the compiled program because `axle%` proves, for each definition it
-compiles, that the program computes the definition (see the chapter on how a definition is
-compiled).
+A Lean `let` does not share a value: the traced program contains it once per use, and XLA computes
+it each time. `share v fun y => body` computes `v` once.
+
+# Proving what a program computes
+
+On exact values (`A := Value`), a program is the function it computes, and theorems about it are
+ordinary Mathlib theorems. `simp`, with the definition of the program, turns it into Mathlib's
+terms: entrywise arithmetic becomes arithmetic of functions, `matmul` becomes Mathlib's matrix
+product, and so on. Then the proof continues with Mathlib:
+
+```lean
+def gram {A} [ArrayOps A] (X : A [4, 3]) : A [3, 3] := matmul (transpose X) X
+
+theorem gram_formula (X : Value [4, 3]) :
+    (gram X).toMatrix = X.toMatrixᵀ * X.toMatrix := by
+  simp [gram]
+
+theorem gram_symm (X : Value [4, 3]) : (gram X).toMatrixᵀ = (gram X).toMatrix := by
+  rw [gram_formula, Matrix.transpose_mul, Matrix.transpose_transpose]
+```
+
+A loop is a `Fin.foldl`, and Mathlib's lemmas about `Fin.foldl`, such as `Fin.foldl_succ_last`,
+apply:
+
+```lean
+theorem rowSum_formula (X : Value [3, 2]) :
+    (rowSum X).toVec = X.toMatrix 0 + X.toMatrix 1 + X.toMatrix 2 := by
+  simp [rowSum, Fin.foldl_succ_last]
+```
+
+Such a theorem applies to what XLA runs with nothing more to prove: the compiler is proven to
+compute each program on exact values (see the chapter on how a program is compiled).
 
 # What a proof says about XLA's results
 
-A theorem about your definition is about exact real numbers. XLA computes the definition in
-`Float32`, so the numbers it returns differ from the exact ones by the rounding of each operation,
-which Axle does not analyse (see the chapter on trust).
+A theorem about a program on exact values is about real numbers. XLA computes it in `f32` or
+`f64`, so the numbers it returns differ from the exact ones by the rounding of each operation, which
+Axle does not analyse (see the chapter on trust).

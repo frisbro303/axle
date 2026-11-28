@@ -2,16 +2,46 @@ import Axle
 
 /-! # The StableHLO Axle prints, as golden tests
 
-Lowering each operation to StableHLO is the central trusted assumption, so this file shows exactly
-what is printed for every operation, and for programs and loops, in `f32` and `f64`, and the build
-fails if the printed text changes. Review each expected text against the StableHLO specification.
-No PJRT plugin is needed. -/
+Compiling is proven correct, but printing the typed StableHLO as text is trusted, so this file shows
+exactly what is printed for every operation, for loops and for shared values, in `f32` and `f64`,
+and the build fails if the printed text changes. Review each expected text against the StableHLO
+specification. No PJRT plugin is needed. -/
 
-open Axle
+open Axle Arr
 
-/-- The StableHLO module of one operation applied to its inputs, computing in `ft`. -/
-def emit {ins outs : List Shape} (o : Op ins outs) (ft : StableHLO.FloatType := .f32) : IO Unit :=
-  IO.println (StableHLO.Prog.toModule (Lower.op ft o (.front _ (Γ := [])) fun _ ys => .ret ys))
+namespace Axle.Tests
+
+variable {A : Shape → Type} [ArrayOps A]
+
+def opConst : A [2] := const [2] (1/2)
+def opEye : A [2, 2] := eye 2
+def opNeg (a : A [2]) : A [2] := -a
+def opAbs (a : A [2]) : A [2] := abs a
+def opSqrt (a : A [2]) : A [2] := sqrt a
+def opExp (a : A [2]) : A [2] := exp a
+def opAdd (a b : A [2]) : A [2] := a + b
+def opSub (a b : A [2]) : A [2] := a - b
+def opMul (a b : A [2]) : A [2] := a * b
+def opDiv (a b : A [2]) : A [2] := a / b
+def opScale (c : A []) (a : A [2]) : A [2] := c • a
+def opMatmul (a : A [2, 3]) (b : A [3, 4]) : A [2, 4] := matmul a b
+def opMulVec (a : A [2, 3]) (v : A [3]) : A [2] := mulVec a v
+def opDot (v w : A [3]) : A [] := dot v w
+def opTranspose (a : A [2, 3]) : A [3, 2] := transpose a
+def opSum (a : A [2, 3]) : A [] := sum a
+def opReshape (a : A [2, 3]) : A [6] := reshape [6] a
+
+/-- `M x + b`. -/
+def affine (M : A [2, 2]) (x b : A [2]) : A [2] := mulVec M x + b
+
+/-- `x ← x + Xᵢ`: a loop over the rows of a matrix. -/
+def rowSum (X : A [3, 2]) : A [2] := loop 3 0 fun i x => x + X[i]
+
+/-- `x ← x + tᵢ`: a loop over the entries of a vector. -/
+def runningSum (t : A [5]) (x₀ : A []) : A [] := loop 5 x₀ fun i x => x + t[i]
+
+/-- `v ⊙ v` computed once and used twice. -/
+def shared (v : A [3]) : A [] := share (v * v) fun y => sum y + dot y y
 
 /-! ## Each operation -/
 
@@ -21,7 +51,7 @@ info: func.func @main() -> (tensor<2xf32>) {
   return %0 : tensor<2xf32>
 }
 -/
-#guard_msgs in #eval emit (.const [2] (1/2))
+#guard_msgs in #eval IO.println (stablehlo opConst)
 
 /--
 info: func.func @main() -> (tensor<2x2xf32>) {
@@ -34,7 +64,7 @@ info: func.func @main() -> (tensor<2x2xf32>) {
   return %5 : tensor<2x2xf32>
 }
 -/
-#guard_msgs in #eval emit (.identity 2)
+#guard_msgs in #eval IO.println (stablehlo opEye)
 
 /--
 info: func.func @main(%arg0: tensor<2xf32>) -> (tensor<2xf32>) {
@@ -42,7 +72,7 @@ info: func.func @main(%arg0: tensor<2xf32>) -> (tensor<2xf32>) {
   return %0 : tensor<2xf32>
 }
 -/
-#guard_msgs in #eval emit (.unary .neg [2])
+#guard_msgs in #eval IO.println (stablehlo opNeg)
 
 /--
 info: func.func @main(%arg0: tensor<2xf32>) -> (tensor<2xf32>) {
@@ -50,7 +80,7 @@ info: func.func @main(%arg0: tensor<2xf32>) -> (tensor<2xf32>) {
   return %0 : tensor<2xf32>
 }
 -/
-#guard_msgs in #eval emit (.unary .abs [2])
+#guard_msgs in #eval IO.println (stablehlo opAbs)
 
 /--
 info: func.func @main(%arg0: tensor<2xf32>) -> (tensor<2xf32>) {
@@ -58,7 +88,7 @@ info: func.func @main(%arg0: tensor<2xf32>) -> (tensor<2xf32>) {
   return %0 : tensor<2xf32>
 }
 -/
-#guard_msgs in #eval emit (.unary .sqrt [2])
+#guard_msgs in #eval IO.println (stablehlo opSqrt)
 
 /--
 info: func.func @main(%arg0: tensor<2xf32>) -> (tensor<2xf32>) {
@@ -66,7 +96,7 @@ info: func.func @main(%arg0: tensor<2xf32>) -> (tensor<2xf32>) {
   return %0 : tensor<2xf32>
 }
 -/
-#guard_msgs in #eval emit (.unary .exp [2])
+#guard_msgs in #eval IO.println (stablehlo opExp)
 
 /--
 info: func.func @main(%arg0: tensor<2xf32>, %arg1: tensor<2xf32>) -> (tensor<2xf32>) {
@@ -74,7 +104,7 @@ info: func.func @main(%arg0: tensor<2xf32>, %arg1: tensor<2xf32>) -> (tensor<2xf
   return %0 : tensor<2xf32>
 }
 -/
-#guard_msgs in #eval emit (.binary .add [2])
+#guard_msgs in #eval IO.println (stablehlo opAdd)
 
 /--
 info: func.func @main(%arg0: tensor<2xf32>, %arg1: tensor<2xf32>) -> (tensor<2xf32>) {
@@ -82,7 +112,7 @@ info: func.func @main(%arg0: tensor<2xf32>, %arg1: tensor<2xf32>) -> (tensor<2xf
   return %0 : tensor<2xf32>
 }
 -/
-#guard_msgs in #eval emit (.binary .sub [2])
+#guard_msgs in #eval IO.println (stablehlo opSub)
 
 /--
 info: func.func @main(%arg0: tensor<2xf32>, %arg1: tensor<2xf32>) -> (tensor<2xf32>) {
@@ -90,7 +120,7 @@ info: func.func @main(%arg0: tensor<2xf32>, %arg1: tensor<2xf32>) -> (tensor<2xf
   return %0 : tensor<2xf32>
 }
 -/
-#guard_msgs in #eval emit (.binary .mul [2])
+#guard_msgs in #eval IO.println (stablehlo opMul)
 
 /--
 info: func.func @main(%arg0: tensor<2xf32>, %arg1: tensor<2xf32>) -> (tensor<2xf32>) {
@@ -98,7 +128,7 @@ info: func.func @main(%arg0: tensor<2xf32>, %arg1: tensor<2xf32>) -> (tensor<2xf
   return %0 : tensor<2xf32>
 }
 -/
-#guard_msgs in #eval emit (.binary .div [2])
+#guard_msgs in #eval IO.println (stablehlo opDiv)
 
 /--
 info: func.func @main(%arg0: tensor<f32>, %arg1: tensor<2xf32>) -> (tensor<2xf32>) {
@@ -107,7 +137,7 @@ info: func.func @main(%arg0: tensor<f32>, %arg1: tensor<2xf32>) -> (tensor<2xf32
   return %1 : tensor<2xf32>
 }
 -/
-#guard_msgs in #eval emit (.scale [2])
+#guard_msgs in #eval IO.println (stablehlo opScale)
 
 /--
 info: func.func @main(%arg0: tensor<2x3xf32>, %arg1: tensor<3x4xf32>) -> (tensor<2x4xf32>) {
@@ -115,7 +145,7 @@ info: func.func @main(%arg0: tensor<2x3xf32>, %arg1: tensor<3x4xf32>) -> (tensor
   return %0 : tensor<2x4xf32>
 }
 -/
-#guard_msgs in #eval emit (.matmul 2 3 4)
+#guard_msgs in #eval IO.println (stablehlo opMatmul)
 
 /--
 info: func.func @main(%arg0: tensor<2x3xf32>, %arg1: tensor<3xf32>) -> (tensor<2xf32>) {
@@ -123,7 +153,7 @@ info: func.func @main(%arg0: tensor<2x3xf32>, %arg1: tensor<3xf32>) -> (tensor<2
   return %0 : tensor<2xf32>
 }
 -/
-#guard_msgs in #eval emit (.mulVec 2 3)
+#guard_msgs in #eval IO.println (stablehlo opMulVec)
 
 /--
 info: func.func @main(%arg0: tensor<3xf32>, %arg1: tensor<3xf32>) -> (tensor<f32>) {
@@ -131,7 +161,7 @@ info: func.func @main(%arg0: tensor<3xf32>, %arg1: tensor<3xf32>) -> (tensor<f32
   return %0 : tensor<f32>
 }
 -/
-#guard_msgs in #eval emit (.dot 3)
+#guard_msgs in #eval IO.println (stablehlo opDot)
 
 /--
 info: func.func @main(%arg0: tensor<2x3xf32>) -> (tensor<3x2xf32>) {
@@ -139,16 +169,24 @@ info: func.func @main(%arg0: tensor<2x3xf32>) -> (tensor<3x2xf32>) {
   return %0 : tensor<3x2xf32>
 }
 -/
-#guard_msgs in #eval emit (.transpose 2 3)
+#guard_msgs in #eval IO.println (stablehlo opTranspose)
 
 /--
-info: func.func @main(%arg0: tensor<3xf32>) -> (tensor<f32>) {
+info: func.func @main(%arg0: tensor<2x3xf32>) -> (tensor<f32>) {
   %0 = stablehlo.constant dense<0x00000000> : tensor<f32>
-  %1 = stablehlo.reduce(%arg0 init: %0) applies stablehlo.add across dimensions = [0] : (tensor<3xf32>, tensor<f32>) -> tensor<f32>
+  %1 = stablehlo.reduce(%arg0 init: %0) applies stablehlo.add across dimensions = [0, 1] : (tensor<2x3xf32>, tensor<f32>) -> tensor<f32>
   return %1 : tensor<f32>
 }
 -/
-#guard_msgs in #eval emit (.sum 3)
+#guard_msgs in #eval IO.println (stablehlo opSum)
+
+/--
+info: func.func @main(%arg0: tensor<2x3xf32>) -> (tensor<6xf32>) {
+  %0 = stablehlo.reshape %arg0 : (tensor<2x3xf32>) -> tensor<6xf32>
+  return %0 : tensor<6xf32>
+}
+-/
+#guard_msgs in #eval IO.println (stablehlo opReshape)
 
 /-! ## In `f64` -/
 
@@ -158,7 +196,7 @@ info: func.func @main() -> (tensor<2xf64>) {
   return %0 : tensor<2xf64>
 }
 -/
-#guard_msgs in #eval emit (.const [2] (1/2)) .f64
+#guard_msgs in #eval IO.println (stablehlo (ft := .f64) opConst)
 
 /--
 info: func.func @main() -> (tensor<2x2xf64>) {
@@ -171,24 +209,18 @@ info: func.func @main() -> (tensor<2x2xf64>) {
   return %5 : tensor<2x2xf64>
 }
 -/
-#guard_msgs in #eval emit (.identity 2) .f64
+#guard_msgs in #eval IO.println (stablehlo (ft := .f64) opEye)
 
 /--
-info: func.func @main(%arg0: tensor<3xf64>) -> (tensor<f64>) {
+info: func.func @main(%arg0: tensor<2x3xf64>) -> (tensor<f64>) {
   %0 = stablehlo.constant dense<0x0000000000000000> : tensor<f64>
-  %1 = stablehlo.reduce(%arg0 init: %0) applies stablehlo.add across dimensions = [0] : (tensor<3xf64>, tensor<f64>) -> tensor<f64>
+  %1 = stablehlo.reduce(%arg0 init: %0) applies stablehlo.add across dimensions = [0, 1] : (tensor<2x3xf64>, tensor<f64>) -> tensor<f64>
   return %1 : tensor<f64>
 }
 -/
-#guard_msgs in #eval emit (.sum 3) .f64
+#guard_msgs in #eval IO.println (stablehlo (ft := .f64) opSum)
 
-/-! ## Programs -/
-
-/-- `A x + b`: two steps, in order, each reading the right variables. -/
-def affine : Term [[2, 2], [2], [2]] [[2]] :=
-  .op (.mulVec 2 2) (.cons .here (.cons (.there .here) .nil))
-    (.op (.binary .add [2]) (.cons .here (.cons (.there (.there (.there .here))) .nil))
-      (.ret (.cons .here .nil)))
+/-! ## Programs, loops and sharing -/
 
 /--
 info: func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tensor<2xf32>) -> (tensor<2xf32>) {
@@ -197,41 +229,30 @@ info: func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tenso
   return %1 : tensor<2xf32>
 }
 -/
-#guard_msgs in #eval IO.println (affine.toModule)
-
-/-- `x ← x + vₖ`: a loop over an array of 3 vectors, step `k` reading row `k`. -/
-def addRows : Term [[3, 2], [2]] [[2]] :=
-  .loop 3 (as := [[2]]) (.cons .here .nil) (.cons (.there .here) .nil)
-    (.op (.binary .add [2]) (.cons (.there .here) (.cons .here .nil)) (.ret (.cons .here .nil)))
-    (.ret (.cons .here .nil))
+#guard_msgs in #eval IO.println (stablehlo affine)
 
 /--
-info: func.func @main(%arg0: tensor<3x2xf32>, %arg1: tensor<2xf32>) -> (tensor<2xf32>) {
-  %0 = stablehlo.constant dense<0> : tensor<i32>
-  %1:2 = stablehlo.while(%2 = %0, %3 = %arg1) : tensor<i32>, tensor<2xf32>
+info: func.func @main(%arg0: tensor<3x2xf32>) -> (tensor<2xf32>) {
+  %0 = stablehlo.constant dense<0x00000000> : tensor<2xf32>
+  %1 = stablehlo.constant dense<0> : tensor<i32>
+  %2:2 = stablehlo.while(%3 = %1, %4 = %0) : tensor<i32>, tensor<2xf32>
   cond {
-    %4 = stablehlo.constant dense<3> : tensor<i32>
-    %5 = stablehlo.compare LT, %2, %4, SIGNED : (tensor<i32>, tensor<i32>) -> tensor<i1>
-    stablehlo.return %5 : tensor<i1>
+    %5 = stablehlo.constant dense<3> : tensor<i32>
+    %6 = stablehlo.compare LT, %3, %5, SIGNED : (tensor<i32>, tensor<i32>) -> tensor<i1>
+    stablehlo.return %6 : tensor<i1>
   } do {
-    %6 = stablehlo.constant dense<0> : tensor<i32>
-    %7 = stablehlo.dynamic_slice %arg0, %2, %6, sizes = [1, 2] : (tensor<3x2xf32>, tensor<i32>, tensor<i32>) -> tensor<1x2xf32>
-    %8 = stablehlo.reshape %7 : (tensor<1x2xf32>) -> tensor<2xf32>
-    %9 = stablehlo.add %3, %8 : tensor<2xf32>
-    %10 = stablehlo.constant dense<1> : tensor<i32>
-    %11 = stablehlo.add %2, %10 : tensor<i32>
-    stablehlo.return %11, %9 : tensor<i32>, tensor<2xf32>
+    %7 = stablehlo.constant dense<0> : tensor<i32>
+    %8 = stablehlo.dynamic_slice %arg0, %3, %7, sizes = [1, 2] : (tensor<3x2xf32>, tensor<i32>, tensor<i32>) -> tensor<1x2xf32>
+    %9 = stablehlo.reshape %8 : (tensor<1x2xf32>) -> tensor<2xf32>
+    %10 = stablehlo.add %4, %9 : tensor<2xf32>
+    %11 = stablehlo.constant dense<1> : tensor<i32>
+    %12 = stablehlo.add %3, %11 : tensor<i32>
+    stablehlo.return %12, %10 : tensor<i32>, tensor<2xf32>
   }
-  return %1#1 : tensor<2xf32>
+  return %2#1 : tensor<2xf32>
 }
 -/
-#guard_msgs in #eval IO.println (addRows.toModule)
-
-/-- `x ← x + tₖ`: a loop over an array of 5 numbers. -/
-def runningSum : Term [[5], []] [[]] :=
-  .loop 5 (as := [[]]) (.cons .here .nil) (.cons (.there .here) .nil)
-    (.op (.binary .add []) (.cons (.there .here) (.cons .here .nil)) (.ret (.cons .here .nil)))
-    (.ret (.cons .here .nil))
+#guard_msgs in #eval IO.println (stablehlo rowSum)
 
 /--
 info: func.func @main(%arg0: tensor<5xf32>, %arg1: tensor<f32>) -> (tensor<f32>) {
@@ -242,19 +263,30 @@ info: func.func @main(%arg0: tensor<5xf32>, %arg1: tensor<f32>) -> (tensor<f32>)
     %5 = stablehlo.compare LT, %2, %4, SIGNED : (tensor<i32>, tensor<i32>) -> tensor<i1>
     stablehlo.return %5 : tensor<i1>
   } do {
-    %6 = stablehlo.dynamic_slice %arg0, %2, sizes = [1] : (tensor<5xf32>, tensor<i32>) -> tensor<1xf32>
-    %7 = stablehlo.reshape %6 : (tensor<1xf32>) -> tensor<f32>
-    %8 = stablehlo.add %3, %7 : tensor<f32>
-    %9 = stablehlo.constant dense<1> : tensor<i32>
-    %10 = stablehlo.add %2, %9 : tensor<i32>
-    stablehlo.return %10, %8 : tensor<i32>, tensor<f32>
+    %6 = stablehlo.constant dense<0> : tensor<i32>
+    %7 = stablehlo.dynamic_slice %arg0, %2, sizes = [1] : (tensor<5xf32>, tensor<i32>) -> tensor<1xf32>
+    %8 = stablehlo.reshape %7 : (tensor<1xf32>) -> tensor<f32>
+    %9 = stablehlo.add %3, %8 : tensor<f32>
+    %10 = stablehlo.constant dense<1> : tensor<i32>
+    %11 = stablehlo.add %2, %10 : tensor<i32>
+    stablehlo.return %11, %9 : tensor<i32>, tensor<f32>
   }
   return %1#1 : tensor<f32>
 }
 -/
-#guard_msgs in #eval IO.println (runningSum.toModule)
+#guard_msgs in #eval IO.println (stablehlo runningSum)
 
-/-! The same loop in `f64`. -/
+/--
+info: func.func @main(%arg0: tensor<3xf32>) -> (tensor<f32>) {
+  %0 = stablehlo.multiply %arg0, %arg0 : tensor<3xf32>
+  %1 = stablehlo.constant dense<0x00000000> : tensor<f32>
+  %2 = stablehlo.reduce(%0 init: %1) applies stablehlo.add across dimensions = [0] : (tensor<3xf32>, tensor<f32>) -> tensor<f32>
+  %3 = stablehlo.dot_general %0, %0, contracting_dims = [0] x [0] : (tensor<3xf32>, tensor<3xf32>) -> tensor<f32>
+  %4 = stablehlo.add %2, %3 : tensor<f32>
+  return %4 : tensor<f32>
+}
+-/
+#guard_msgs in #eval IO.println (stablehlo shared)
 
 /--
 info: func.func @main(%arg0: tensor<5xf64>, %arg1: tensor<f64>) -> (tensor<f64>) {
@@ -265,14 +297,17 @@ info: func.func @main(%arg0: tensor<5xf64>, %arg1: tensor<f64>) -> (tensor<f64>)
     %5 = stablehlo.compare LT, %2, %4, SIGNED : (tensor<i32>, tensor<i32>) -> tensor<i1>
     stablehlo.return %5 : tensor<i1>
   } do {
-    %6 = stablehlo.dynamic_slice %arg0, %2, sizes = [1] : (tensor<5xf64>, tensor<i32>) -> tensor<1xf64>
-    %7 = stablehlo.reshape %6 : (tensor<1xf64>) -> tensor<f64>
-    %8 = stablehlo.add %3, %7 : tensor<f64>
-    %9 = stablehlo.constant dense<1> : tensor<i32>
-    %10 = stablehlo.add %2, %9 : tensor<i32>
-    stablehlo.return %10, %8 : tensor<i32>, tensor<f64>
+    %6 = stablehlo.constant dense<0> : tensor<i32>
+    %7 = stablehlo.dynamic_slice %arg0, %2, sizes = [1] : (tensor<5xf64>, tensor<i32>) -> tensor<1xf64>
+    %8 = stablehlo.reshape %7 : (tensor<1xf64>) -> tensor<f64>
+    %9 = stablehlo.add %3, %8 : tensor<f64>
+    %10 = stablehlo.constant dense<1> : tensor<i32>
+    %11 = stablehlo.add %2, %10 : tensor<i32>
+    stablehlo.return %11, %9 : tensor<i32>, tensor<f64>
   }
   return %1#1 : tensor<f64>
 }
 -/
-#guard_msgs in #eval IO.println (runningSum.toModule .f64)
+#guard_msgs in #eval IO.println (stablehlo (ft := .f64) runningSum)
+
+end Axle.Tests

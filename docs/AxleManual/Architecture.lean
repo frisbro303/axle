@@ -18,49 +18,47 @@ and everything that is assumed rather than proven sits in one directory, `Axle/T
 
 ```diagram (cssScale := "0.075")
 col (gap := 12) [
-  box `fr "Front · axle% reads Mathlib definitions (planned)" user (minW := 520) (dashed := true),
+  box `tr "Trace · programs, on exact values and traced, the proven compiler, jit" user (minW := 520),
   row (gap := 16) [
     col (gap := 12) [
-      box `te "Term · programs and their meaning" proven (minW := 320),
-      box `op "Op · operations and their meanings" proven (minW := 320),
+      box `se "Semantics · the exact meaning of StableHLO" proven (minW := 320),
       box `tn "Tensor · positions and exact values" math (minW := 320)],
-    box `tr "Trusted\nlower to StableHLO,\nprint, run on XLA" trusted (minW := 184) (minH := 101)],
+    box `ru "Trusted\nprint StableHLO,\nrun on XLA" trusted (minW := 184) (minH := 64)],
   box `sh "StableHLO · typed model of StableHLO programs" proven (minW := 520),
   legend (withExternal := false)]
 ```
 
-Green layers are checked by Lean, amber ones are trusted, blue is what users write, and violet is
-plain mathematics. Reading from the bottom up:
+Green layers are checked by Lean, amber is trusted, blue is what users write, and violet is plain
+mathematics. Reading from the bottom up:
 
-`StableHLO` is a typed model of StableHLO, the language XLA runs: its tensor types, its operations
-and programs built from them. The types of an operation's operands and results are part of its
-type, so every program that can be written in the model is a well-typed StableHLO program. It is
-the foundation: it needs only Lean's core library, not even Mathlib.
+`StableHLO` is a typed model of StableHLO, the language XLA runs: tensor types, operations and
+programs. The types of an operation's operands and result are part of its type, so every program
+that can be written in the model is well-typed StableHLO. It is the foundation: it needs only Lean's
+core library, not even Mathlib.
 
 `Tensor` defines positions and exact values for StableHLO's shapes. A tensor's value is a real
 number at each position, and values of rank zero, one and two are Mathlib's real numbers, vectors
 and matrices.
 
-`Op` defines Axle's operations, each with its exact meaning in Mathlib's terms.
+`Semantics` gives every StableHLO program its exact meaning: floats are real numbers, each
+operation computes its result exactly, and a loop is a `Fin.foldl`. This is a definition, not an
+assumption.
 
-`Term` defines programs: one operation per step, each result a new variable, variables typed by
-their position in scope, and loops over arrays. It also gives their meaning.
+Beside these, `Trusted` prints StableHLO programs as text and runs them on XLA through PJRT. It
+imports neither the meaning nor the compiler, so what is trusted cannot depend on them.
 
-Beside these, `Trusted/Lower` lowers a `Term` to a typed StableHLO program, `Trusted/Print` prints
-that as text, and `Trusted/PJRT` runs it on XLA. That each operation's lowering computes its meaning
-is the central assumption of Axle.
-
-At the top, `axle%` (planned) reads your Mathlib definitions and builds `Term`s from them, with a
-proof, checked by Lean, that each program computes the definition it was read from. It does not
-need to be trusted, since a wrong program would make the proof fail.
+At the top, `Trace` is what you write programs with: `ArrayOps`, the operations programs are
+generic in, with two instances. `Value` gives a program its exact meaning, and `simp` lemmas turn
+that into Mathlib's terms. `Tracer` records the operations a program performs, which the compiler
+turns into StableHLO, with its correctness proof. `jit` runs the result.
 
 The build checks the layers: `lake build Tests.Architecture` fails if a module imports a layer it
 may not, or if `StableHLO` imports anything beyond Lean's core library.
 
-# One operation, two aspects
+# One operation, three aspects
 
-Each operation has two aspects, each given by one total `match` over the type `Op` of operations.
-Adding a constructor to `Op` makes the build fail until the new operation has both.
+Each operation of traced programs (`FOp`) has three aspects, each given by one total `match`, so
+adding a constructor makes the build fail until the new operation has all three.
 
 :::table +header
 *
@@ -70,16 +68,23 @@ Adding a constructor to `Op` makes the build fail until the new operation has bo
   * Status
 *
   * Exact meaning
-  * `Op.meaning`
-  * `Op/Meaning`
+  * `FOp.meaning`
+  * `Trace/Expr`
   * definition
 *
   * StableHLO
-  * `Lower.op`
-  * `Trusted/Lower`
-  * trusted
+  * `FOp.emit`
+  * `Trace/Compile`
+  * definition
+*
+  * Correctness
+  * `FOp.emit_spec`
+  * `Trace/Correct`
+  * theorem
 :::
 
-Most new functionality should not be a new operation at all, but a program built from existing
-ones. A program needs no new trust. The guide on adding an operation walks through the rare case
-where a new operation is needed.
+The StableHLO an operation compiles to is not trusted: `FOp.emit_spec` proves that it computes the
+operation's meaning. What is trusted is that each StableHLO operation prints as text XLA reads as
+that operation. Most new functionality should not be a new operation at all, but a program built
+from existing ones, which needs no new proof. The guide on adding an operation walks through the
+rare case where one is needed.

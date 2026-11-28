@@ -97,6 +97,46 @@ def Value.matrixEquiv (m n : ℕ) : Value [m, n] ≃ Matrix (Fin m) (Fin n) ℝ 
 
 @[simp] theorem Value.toMatrix_zero {m n : ℕ} : (0 : Value [m, n]).toMatrix = 0 := rfl
 
+@[simp] theorem Value.toMatrix_mul {m n : ℕ} (v w : Value [m, n]) :
+    (v * w).toMatrix = Matrix.hadamard v.toMatrix w.toMatrix := rfl
+
+@[simp] theorem Value.toVec_add {n : ℕ} (v w : Value [n]) : (v + w).toVec = v.toVec + w.toVec := rfl
+@[simp] theorem Value.toVec_sub {n : ℕ} (v w : Value [n]) : (v - w).toVec = v.toVec - w.toVec := rfl
+@[simp] theorem Value.toVec_neg {n : ℕ} (v : Value [n]) : (-v).toVec = -v.toVec := rfl
+@[simp] theorem Value.toVec_mul {n : ℕ} (v w : Value [n]) : (v * w).toVec = v.toVec * w.toVec := rfl
+@[simp] theorem Value.toVec_div {n : ℕ} (v w : Value [n]) : (v / w).toVec = v.toVec / w.toVec := rfl
+@[simp] theorem Value.toVec_zero {n : ℕ} : (0 : Value [n]).toVec = 0 := rfl
+
+@[simp] theorem Value.toReal_add (v w : Value []) : (v + w).toReal = v.toReal + w.toReal := rfl
+@[simp] theorem Value.toReal_sub (v w : Value []) : (v - w).toReal = v.toReal - w.toReal := rfl
+@[simp] theorem Value.toReal_neg (v : Value []) : (-v).toReal = -v.toReal := rfl
+@[simp] theorem Value.toReal_mul (v w : Value []) : (v * w).toReal = v.toReal * w.toReal := rfl
+@[simp] theorem Value.toReal_div (v w : Value []) : (v / w).toReal = v.toReal / w.toReal := rfl
+@[simp] theorem Value.toReal_zero : (0 : Value []).toReal = 0 := rfl
+
+/-- An entrywise function, read through the bridges. -/
+@[simp] theorem Value.toReal_map (f : ℝ → ℝ) (v : Value []) :
+    Value.toReal (fun i => f (v i)) = f v.toReal := rfl
+
+@[simp] theorem Value.toVec_map {n : ℕ} (f : ℝ → ℝ) (v : Value [n]) :
+    Value.toVec (fun i => f (v i)) = fun j => f (v.toVec j) := rfl
+
+@[simp] theorem Value.toMatrix_map {m n : ℕ} (f : ℝ → ℝ) (v : Value [m, n]) :
+    Value.toMatrix (fun i => f (v i)) = v.toMatrix.map f := rfl
+
+@[simp] theorem Value.toReal_const (c : ℝ) : Value.toReal (fun _ => c) = c := rfl
+
+/-- An entry of a rank-2 value is an entry of its matrix. -/
+@[simp] theorem Value.apply_matrix {m n : ℕ} (v : Value [m, n]) (i : Fin m) (j : Fin n) :
+    v (i, j, ()) = v.toMatrix i j := rfl
+
+/-- An entry of a rank-1 value is an entry of its vector. -/
+@[simp] theorem Value.apply_vec {n : ℕ} (v : Value [n]) (i : Fin n) : v (i, ()) = v.toVec i := rfl
+
+/-- A row of a rank-2 value, as a vector, is a row of its matrix. -/
+@[simp] theorem Value.toVec_row {m n : ℕ} (v : Value [m, n]) (i : Fin m) :
+    Value.toVec (fun j => v (i, j)) = v.toMatrix i := rfl
+
 /-- A sum over the positions of a vector is a sum over `Fin n`. -/
 theorem Index.sum_vector {n : ℕ} (f : Index [n] → ℝ) : ∑ l, f l = ∑ j : Fin n, f (j, ()) :=
   Fintype.sum_equiv (Equiv.prodPUnit (Fin n)) _ _ fun _ => rfl

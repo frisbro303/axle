@@ -7,15 +7,17 @@ program (`Axle/StableHLO/Syntax.lean`) as a module in StableHLO's textual form, 
 receives. Every value gets a fresh name `%0`, `%1`, …, and the inputs are `%arg0`, `%arg1`, ….
 
 What is trusted: each constructor of `Op` prints as the StableHLO operation its docstring names,
-with the operands, attributes and types it describes, and a program prints its operations in order,
-each reading the values its variables point to. Float literals print as their exact bits. -/
+with the operands, attributes and types it describes; a program prints its operations in order,
+each reading the values its variables point to; and `loop n` prints as a `stablehlo.while` whose
+`i32` counter runs `0, …, n - 1` (exact below `2³¹`). A float literal prints as the float of the
+tensor's type nearest to it (for `f32`, up to double rounding). -/
 
 namespace Axle.StableHLO
 
 /-- The MLIR name of an element type. -/
 def ElemType.mlir : ElemType → String
-  | .f32 => "f32"
-  | .f64 => "f64"
+  | .float .f32 => "f32"
+  | .float .f64 => "f64"
   | .i1 => "i1"
   | .i32 => "i32"
 
@@ -33,12 +35,15 @@ def hexDigits (digits n : Nat) : String :=
   let d := Nat.toDigits 16 n
   "0x" ++ String.ofList (List.replicate (digits - d.length) '0' ++ d)
 
-/-- A literal. Floats print as their bits, so the printed constant is exactly the literal. -/
+/-- A float literal as a `Float`: `num / den`, correctly rounded. -/
+def FloatLit.toFloat (x : FloatLit) : Float := Float.ofInt x.num / Float.ofNat x.den
+
+/-- A literal. Floats print as the bits of the nearest float of their type. -/
 def ElemType.litMlir : (e : ElemType) → e.Lit → String
-  | .f32, x => hexDigits 8 (Float32.toBits x).toNat
-  | .f64, x => hexDigits 16 (Float.toBits x).toNat
+  | .float .f32, x => hexDigits 8 x.toFloat.toFloat32.toBits.toNat
+  | .float .f64, x => hexDigits 16 x.toFloat.toBits.toNat
   | .i1, b => toString b
-  | .i32, n => toString n.toInt
+  | .i32, n => toString n
 
 def UnaryFn.mlir : UnaryFn → String
   | .negate => "negate"
@@ -52,6 +57,10 @@ def BinaryFn.mlir : BinaryFn → String
   | .multiply => "multiply"
   | .divide => "divide"
 
+def ReduceFn.mlir : ReduceFn → String
+  | .add => "add"
+  | .multiply => "multiply"
+
 def CompareDir.mlir : CompareDir → String
   | .eq => "EQ"
   | .ne => "NE"
@@ -62,7 +71,7 @@ def CompareDir.mlir : CompareDir → String
 
 /-- How `stablehlo.compare` compares entries of type `e`. -/
 def ElemType.compareType : ElemType → String
-  | .f32 | .f64 => "FLOAT"
+  | .float _ => "FLOAT"
   | .i1 => "UNSIGNED"
   | .i32 => "SIGNED"
 
@@ -72,16 +81,16 @@ def dimRange (a n : Nat) : List Nat := (List.range n).map (a + ·)
 def dimsMlir (ds : List Nat) : String := "[" ++ ", ".intercalate (ds.map toString) ++ "]"
 
 /-- **The StableHLO of an operation** (trusted), applied to the operands named `a`. -/
-def Op.mlir {ins outs : List TensorType} (o : Op ins outs) (a : List String) : String :=
+def Op.mlir {ins : List TensorType} {out : TensorType} (o : Op ins out) (a : List String) : String :=
   let x := a.getD 0 ""
   let y := a.getD 1 ""
   let z := a.getD 2 ""
-  let sig := s!"({typesMlir ins}) -> {typesMlir outs}"
+  let sig := s!"({typesMlir ins}) -> {out.mlir}"
   match o with
   | .constant t c => s!"stablehlo.constant dense<{t.elem.litMlir c}> : {t.mlir}"
-  | .iota s e dim => s!"stablehlo.iota dim = {dim.val} : {TensorType.mlir ⟨s, e⟩}"
-  | .unary f t => s!"stablehlo.{f.mlir} {x} : {t.mlir}"
-  | .binary f t => s!"stablehlo.{f.mlir} {x}, {y} : {t.mlir}"
+  | .iota _ dim => s!"stablehlo.iota dim = {dim.val} : {out.mlir}"
+  | .unary f _ _ => s!"stablehlo.{f.mlir} {x} : {out.mlir}"
+  | .binary f _ _ => s!"stablehlo.{f.mlir} {x}, {y} : {out.mlir}"
   | .compare d t => s!"stablehlo.compare {d.mlir}, {x}, {y}, {t.elem.compareType} : {sig}"
   | .select t => s!"stablehlo.select {x}, {y}, {z} : {TensorType.mlir ⟨t.shape, .i1⟩}, {t.mlir}"
   | .broadcast _ s t =>
@@ -115,33 +124,49 @@ def resultNames (v : String) (k : Nat) : String × List String :=
 
 def indent (lines : List String) : List String := lines.map ("  " ++ ·)
 
-/-- The lines of a program, given the names of the values in scope and the operation that
-returns its results (`return` in a function, `stablehlo.return` in a region). -/
-def Prog.lines : {Γ : Scope} → {r : List TensorType} → Prog Γ r → List String → String →
-    StateM Nat (List String)
-  | _, r, .ret xs, names, term =>
-    pure [if r.isEmpty then term else s!"{term} {", ".intercalate (xs.names names)} : {typesMlir r}"]
-  | _, _, @Prog.op _ _ outs _ o xs body, names, term => do
-    let (bind, outNames) := resultNames (← fresh) outs.length
-    let rest ← body.lines (outNames ++ names) term
-    pure (s!"{bind} = {o.mlir (xs.names names)}" :: rest)
-  | _, _, @Prog.whileLoop _ ts _ init cond step body, names, term => do
-    let (bind, outNames) := resultNames (← fresh) ts.length
-    let mut iters := []
-    for _ in ts do iters := iters ++ [← fresh]
-    let condLines ← cond.lines (iters ++ names) "stablehlo.return"
-    let stepLines ← step.lines (iters ++ names) "stablehlo.return"
-    let rest ← body.lines (outNames ++ names) term
-    let binds := ", ".intercalate ((iters.zip (init.names names)).map fun (i, v) => s!"{i} = {v}")
-    pure ([s!"{bind} = stablehlo.while({binds}) : {typesMlir ts}", "cond {"] ++ indent condLines ++
-      ["} do {"] ++ indent stepLines ++ ["}"] ++ rest)
+/-- The lines of a program and the names of its results, given the names of the values in
+scope. -/
+def Prog.lines : {Γ : Scope} → {r : List TensorType} → Prog Γ r → List String →
+    StateM Nat (List String × List String)
+  | _, _, .ret xs, names => pure ([], xs.names names)
+  | _, _, .op o xs body, names => do
+    let v ← fresh
+    let (rest, res) ← body.lines (v :: names)
+    pure (s!"{v} = {o.mlir (xs.names names)}" :: rest, res)
+  | _, _, @Prog.loop _ ts _ n init step body, names => do
+    let z ← fresh
+    let (bind, outNames) := resultNames (← fresh) (ts.length + 1)
+    let k ← fresh
+    let mut states := []
+    for _ in ts do states := states ++ [← fresh]
+    let bound ← fresh
+    let cmp ← fresh
+    let (stepLines, stepRes) ← step.lines (k :: states ++ names)
+    let one ← fresh
+    let next ← fresh
+    let (rest, res) ← body.lines (outNames.drop 1 ++ names)
+    let binds := ", ".intercalate ((k :: states).zip (z :: init.names names) |>.map
+      fun (i, v) => s!"{i} = {v}")
+    let types := typesMlir (.scalar .i32 :: ts)
+    pure ([s!"{z} = stablehlo.constant dense<0> : tensor<i32>",
+        s!"{bind} = stablehlo.while({binds}) : {types}", "cond {"] ++
+      indent [s!"{bound} = stablehlo.constant dense<{n}> : tensor<i32>",
+        s!"{cmp} = stablehlo.compare LT, {k}, {bound}, SIGNED : (tensor<i32>, tensor<i32>) -> tensor<i1>",
+        s!"stablehlo.return {cmp} : tensor<i1>"] ++
+      ["} do {"] ++
+      indent (stepLines ++ [s!"{one} = stablehlo.constant dense<1> : tensor<i32>",
+        s!"{next} = stablehlo.add {k}, {one} : tensor<i32>",
+        s!"stablehlo.return {", ".intercalate (next :: stepRes)} : {types}"]) ++
+      ["}"] ++ rest, res)
 
 /-- **The StableHLO module** of a program: one function `main` whose arguments are the values in
 scope, innermost first. -/
 def Prog.toModule {ins r : List TensorType} (p : Prog ins r) : String :=
   let names := (List.range ins.length).map fun j => s!"%arg{j}"
   let params := ", ".intercalate ((names.zip ins).map fun (n, t) => s!"{n}: {t.mlir}")
-  let body := (p.lines names "return").run' 0
-  s!"func.func @main({params}) -> ({typesMlir r}) \{\n" ++ "\n".intercalate (indent body) ++ "\n}\n"
+  let (body, res) := (p.lines names).run' 0
+  let ret := if r.isEmpty then "return" else s!"return {", ".intercalate res} : {typesMlir r}"
+  s!"func.func @main({params}) -> ({typesMlir r}) \{\n" ++
+    "\n".intercalate (indent (body ++ [ret])) ++ "\n}\n"
 
 end Axle.StableHLO

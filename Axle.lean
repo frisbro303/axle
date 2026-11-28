@@ -1,16 +1,15 @@
-import Axle.Term.Meaning
-import Axle.Trusted.PJRT
+import Axle.Trace.Jit
 
-/-! # Axle: Mathlib definitions, compiled to StableHLO
+/-! # Axle: verified JAX in Lean
 
-Under development (see the status table in `README.md`). Currently:
+Write numerical programs as Lean functions of traced arrays, as in JAX, run them on XLA with `jit`,
+and prove what they compute with Mathlib. Layers, from the foundation up:
 
-* a typed model of StableHLO programs, the foundation (`Axle/StableHLO`);
-* shapes, positions and exact values (`Axle/Tensor`);
-* operations (`Op`) and their meanings in Mathlib's terms (`Axle/Op`);
-* programs (`Term`) and their meaning (`Axle/Term`);
-* lowering programs to StableHLO, printing it, and running it on XLA (`Axle/Trusted`).
-
-The reader that compiles Mathlib definitions to programs comes next.
+* a typed model of StableHLO programs (`Axle/StableHLO`), with Lean's core library only;
+* positions and exact values of tensors, with bridges to Mathlib (`Axle/Tensor`);
+* the exact meaning of StableHLO programs (`Axle/Semantics`);
+* traced programs, their meaning, and the compiler to StableHLO with its correctness proof
+  (`Axle/Trace`);
+* printing StableHLO and running it on XLA (`Axle/Trusted`).
 
 What is assumed rather than proven is exactly `Axle/Trusted/` and the C bridge `c/`. -/

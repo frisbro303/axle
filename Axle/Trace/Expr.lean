@@ -1,0 +1,141 @@
+import Axle.Semantics.Meaning
+
+/-! # Traced programs
+
+What a user's function builds when it is traced: an expression (`Expr s`) over tensors of real
+numbers, made of operations (`FOp`), entries of arrays at loop counters, shared values and loops.
+Its meaning (`Expr.eval`) is an ordinary Mathlib value, stated with Mathlib's own operations so that
+`simp` unfolds it. `Expr.compile` (`Axle/Trace/Compile.lean`) turns it into a StableHLO program
+with the same meaning, and that is proven once for all programs. -/
+
+namespace Axle
+
+open StableHLO
+
+/-- Names of inputs and of the variables `loop` and `share` introduce. -/
+inductive Ident where
+  /-- Input `i` of a traced function. -/
+  | input (i : ℕ)
+  /-- A variable bound by `loop` or `share`. -/
+  | local (k : ℕ)
+  deriving DecidableEq, Repr
+
+/-- **The operations of traced programs**, on tensors of real numbers, with the shapes of their
+inputs and of their result. Each compiles to one StableHLO operation, or a few. -/
+inductive FOp : List Shape → Shape → Type
+  /-- Every entry the rational `c`. -/
+  | const (s : Shape) (c : ℚ) : FOp [] s
+  /-- The `n × n` identity matrix. -/
+  | eye (n : ℕ) : FOp [] [n, n]
+  /-- An entrywise function of one tensor. -/
+  | unary (f : UnaryFn) (s : Shape) : FOp [s] s
+  /-- An entrywise function of two tensors of the same shape. -/
+  | binary (f : BinaryFn) (s : Shape) : FOp [s, s] s
+  /-- A tensor of shape `t` repeated over new leading dimensions `s`. -/
+  | broadcast (s t : Shape) : FOp [t] (s ++ t)
+  /-- Contraction of the trailing dimensions `k` of the first tensor with the leading
+  dimensions `k` of the second: matrix products, matrix–vector products, dot products. -/
+  | contract (m k n : Shape) : FOp [m ++ k, k ++ n] (m ++ n)
+  /-- The leading dimensions `s` swapped with the trailing ones `t`. -/
+  | transpose (s t : Shape) : FOp [s ++ t] (t ++ s)
+  /-- The sum over the trailing dimensions `t`. -/
+  | sum (s t : Shape) : FOp [s ++ t] s
+  /-- The same entries, in row-major order, in another shape. -/
+  | reshape (s t : Shape) (h : s.size = t.size) : FOp [s] t
+
+/-- **What an operation means**: its exact result on exact inputs. -/
+noncomputable def FOp.meaning : {ins : List Shape} → {s : Shape} → FOp ins s → Values ins → Value s
+  | _, _, .const _ c, _ => fun _ => (c : ℝ)
+  | _, _, .eye _, _ => fun i => if i.1 = i.2.1 then 1 else 0
+  | _, _, .unary f _, v => fun i => f.eval (v.1 i)
+  | _, _, .binary f _, v => fun i => f.eval (v.1 i) (v.2.1 i)
+  | _, _, .broadcast _ t, v => fun i => v.1 (Index.snd t i)
+  | _, _, .contract _ k n, v => fun i =>
+    ∑ j : Index k, v.1 (Index.append k (Index.fst n i) j) * v.2.1 (Index.append n j (Index.snd n i))
+  | _, _, .transpose s t, v => fun i => v.1 (Index.append t (Index.snd s i) (Index.fst s i))
+  | _, _, .sum _ t, v => fun i => ∑ j : Index t, v.1 (Index.append t i j)
+  | _, _, .reshape s t h, v => fun i =>
+    v.1 ((Index.equivFin s).symm (Fin.cast h.symm (Index.equivFin t i)))
+
+mutual
+
+/-- **Traced programs**: an expression for a tensor of shape `s`. -/
+inductive Expr : Shape → Type
+  /-- A named value: an input, or a variable of `loop` or `share`. -/
+  | arg {s : Shape} (n : Ident) : Expr s
+  /-- An operation applied to tensors. -/
+  | op {ins : List Shape} {s : Shape} (o : FOp ins s) (args : Exprs ins) : Expr s
+  /-- Entry `i` of the array `a`, where `i` names a loop counter (clamped to the array). -/
+  | index {n : ℕ} {s : Shape} (a : Expr (n :: s)) (i : Ident) : Expr s
+  /-- `v`, computed once and named `b` in `body`. -/
+  | share {s t : Shape} (b : Ident) (v : Expr t) (body : Expr s) : Expr s
+  /-- From `init`, `n` steps of `step`, in which `x` names both the counter and the state. -/
+  | loop {s : Shape} (n : ℕ) (x : Ident) (init step : Expr s) : Expr s
+
+/-- Several traced programs. -/
+inductive Exprs : List Shape → Type
+  /-- None. -/
+  | nil : Exprs []
+  /-- One more, `e`, in front of `es`. -/
+  | cons {s : Shape} {ss : List Shape} (e : Expr s) (es : Exprs ss) : Exprs (s :: ss)
+
+end
+
+/-- Values for names: tensors (at every shape) and loop counters. -/
+structure NEnv where
+  /-- The value of each name, at each shape. -/
+  val : (s : Shape) → Ident → Value s
+  /-- The value of each name as a loop counter. -/
+  ctr : Ident → ℕ
+
+instance : Inhabited NEnv := ⟨⟨fun _ _ _ => 0, fun _ => 0⟩⟩
+
+/-- `ρ` with `x : s` set to `v`. -/
+noncomputable def NEnv.set (ρ : NEnv) (s : Shape) (x : Ident) (v : Value s) : NEnv where
+  val t n := if h : t = s ∧ n = x then h.1 ▸ v else ρ.val t n
+  ctr := ρ.ctr
+
+/-- `ρ` with counter `x` set to `k`. -/
+def NEnv.setCtr (ρ : NEnv) (x : Ident) (k : ℕ) : NEnv where
+  val := ρ.val
+  ctr n := if n = x then k else ρ.ctr n
+
+theorem exists_foldLoop :
+    ∃ g : (α : Type) → (n : ℕ) → (α → Fin n → α) → α → α, g = fun _ n => Fin.foldl n :=
+  ⟨_, rfl⟩
+
+/-- `Fin.foldl`, as a function that neither Lean's elaborator nor its kernel unfolds. -/
+noncomputable def foldLoopFn : (α : Type) → (n : ℕ) → (α → Fin n → α) → α → α :=
+  Classical.choose exists_foldLoop
+
+/-- `n` steps of `f` from `x`: the meaning of a loop. It is `Fin.foldl` (`foldLoop_eq`), but is
+never unfolded by definition, so that checking that two loops are equal compares their steps once
+rather than unrolling `n` of them. -/
+noncomputable def foldLoop {α : Type} (n : ℕ) (f : α → Fin n → α) (x : α) : α :=
+  foldLoopFn α n f x
+
+theorem foldLoop_eq {α : Type} (n : ℕ) (f : α → Fin n → α) (x : α) :
+    foldLoop n f x = Fin.foldl n f x := by
+  unfold foldLoop foldLoopFn
+  rw [Classical.choose_spec exists_foldLoop]
+
+mutual
+
+/-- **What a traced program means.** -/
+noncomputable def Expr.eval (ρ : NEnv) : {s : Shape} → Expr s → Value s
+  | s, .arg n => ρ.val s n
+  | _, .op o args => o.meaning (Exprs.eval ρ args)
+  | _, .index (n := n) a i => fun j =>
+    if h : 0 < n then a.eval ρ (clampIndex n h (ρ.ctr i), j) else 0
+  | _, .share (t := t) b v body => body.eval (ρ.set t b (v.eval ρ))
+  | s, .loop n x init step =>
+    foldLoop n (fun M k => step.eval ((ρ.setCtr x k).set s x M)) (init.eval ρ)
+
+/-- What several traced programs mean. -/
+noncomputable def Exprs.eval (ρ : NEnv) : {ss : List Shape} → Exprs ss → Values ss
+  | _, .nil => ()
+  | _, .cons e es => (e.eval ρ, Exprs.eval ρ es)
+
+end
+
+end Axle

@@ -14,26 +14,7 @@ abbrev Shape.size (s : Shape) : Nat := s.prod
 
 namespace StableHLO
 
-/-- The element types of tensors. -/
-inductive ElemType where
-  /-- 32-bit IEEE floats. -/
-  | f32
-  /-- 64-bit IEEE floats. -/
-  | f64
-  /-- Booleans. -/
-  | i1
-  /-- 32-bit signed integers. -/
-  | i32
-  deriving DecidableEq, Repr
-
-/-- A literal of element type `e`, as Lean represents it. -/
-@[reducible] def ElemType.Lit : ElemType → Type
-  | .f32 => Float32
-  | .f64 => Float
-  | .i1 => Bool
-  | .i32 => Int32
-
-/-- The floating-point element types, in which Axle's programs compute. -/
+/-- The floating-point types. -/
 inductive FloatType where
   /-- 32-bit IEEE floats. -/
   | f32
@@ -41,10 +22,30 @@ inductive FloatType where
   | f64
   deriving DecidableEq, Repr
 
-/-- The element type of a floating-point type. -/
-def FloatType.elem : FloatType → ElemType
-  | .f32 => .f32
-  | .f64 => .f64
+/-- The element types of tensors. -/
+inductive ElemType where
+  /-- Floats. -/
+  | float (ft : FloatType)
+  /-- Booleans. -/
+  | i1
+  /-- 32-bit signed integers. -/
+  | i32
+  deriving DecidableEq, Repr
+
+/-- A float literal: the rational number `num / den`. It prints as the nearest float of the
+tensor's type. -/
+structure FloatLit where
+  /-- The numerator. -/
+  num : Int
+  /-- The denominator. -/
+  den : Nat
+  deriving DecidableEq, Repr
+
+/-- A literal of element type `e`. -/
+@[reducible] def ElemType.Lit : ElemType → Type
+  | .float _ => FloatLit
+  | .i1 => Bool
+  | .i32 => Int
 
 /-- The type of a tensor: its shape and its element type. -/
 structure TensorType where
@@ -56,6 +57,9 @@ structure TensorType where
 
 /-- The type of a scalar of element type `e` (a tensor of shape `[]`). -/
 abbrev TensorType.scalar (e : ElemType) : TensorType := ⟨[], e⟩
+
+/-- The type of a float tensor of shape `s`. -/
+abbrev ty (ft : FloatType) (s : Shape) : TensorType := ⟨s, .float ft⟩
 
 end StableHLO
 

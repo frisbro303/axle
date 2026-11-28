@@ -1,6 +1,6 @@
 // Axle ⇄ OpenXLA bridge: compile and run StableHLO via a PJRT plugin.
-// Axle computes in f32. Buffers cross as raw little-endian f32 bytes, exactly Lean's `Float32`:
-// nothing is converted, so no rounding happens outside the program.
+// Axle computes in f32 or f64. Buffers cross as raw little-endian bytes, exactly Lean's `Float32`
+// or `Float`: nothing is converted, so no rounding happens outside the program.
 //
 // Compiled executables are cached by module text, so a `jit`ted function compiles once and every
 // later call only uploads, executes and downloads. Every PJRT buffer, event and error is freed.
@@ -117,9 +117,9 @@ static PJRT_LoadedExecutable *compile_cached(const char *code, size_t len) {
   return exe;
 }
 
-static PJRT_Buffer *upload(const void *data, const int64_t *dims, size_t ndims) {
+static PJRT_Buffer *upload(const void *data, PJRT_Buffer_Type type, const int64_t *dims, size_t ndims) {
   PJRT_Client_BufferFromHostBuffer_Args ba = {.struct_size = PJRT_Client_BufferFromHostBuffer_Args_STRUCT_SIZE,
-    .client = client, .data = data, .type = PJRT_Buffer_Type_F32, .dims = dims, .num_dims = ndims,
+    .client = client, .data = data, .type = type, .dims = dims, .num_dims = ndims,
     .host_buffer_semantics = PJRT_HostBufferSemantics_kImmutableOnlyDuringCall, .device = device};
   if (failed(api->PJRT_Client_BufferFromHostBuffer(&ba))) return NULL;
   // With `kImmutableOnlyDuringCall` the host data is already copied; the event only needs freeing.
@@ -189,6 +189,12 @@ LEAN_EXPORT float axle_f32_get(b_lean_obj_arg bytes, size_t i) {
   return x;
 }
 
+LEAN_EXPORT double axle_f64_get(b_lean_obj_arg bytes, size_t i) {
+  double x;
+  memcpy(&x, lean_sarray_cptr(bytes) + 8 * i, 8);
+  return x;
+}
+
 /* f32 bytes to a Lean `FloatArray` (f64, exact). */
 LEAN_EXPORT lean_obj_res axle_f32_to_floatarray(b_lean_obj_arg bytes) {
   size_t n = lean_sarray_size(bytes) / 4;
@@ -209,11 +215,13 @@ LEAN_EXPORT lean_obj_res axle_floatarray_to_f32(b_lean_obj_arg a) {
   return arr;
 }
 
-/* Run a (cached) StableHLO program. `ins`: row-major f32 bytes of each input; `shapes`: each
-   input's dimensions; `outSizes`: the number of entries of each result. Returns each result's
-   bytes. */
+/* Run a (cached) StableHLO program. `ins`: row-major bytes of each input; `shapes`: each
+   input's dimensions; `outSizes`: the number of entries of each result; `elem`: the float type
+   (0 for f32, 1 for f64). Returns each result's bytes. */
 LEAN_EXPORT lean_obj_res axle_pjrt_run(b_lean_obj_arg code, b_lean_obj_arg ins, b_lean_obj_arg shapes,
-    b_lean_obj_arg out_sizes, lean_obj_arg world) {
+    b_lean_obj_arg out_sizes, uint8_t elem, lean_obj_arg world) {
+  PJRT_Buffer_Type type = elem == 1 ? PJRT_Buffer_Type_F64 : PJRT_Buffer_Type_F32;
+  size_t esize = elem == 1 ? sizeof(double) : sizeof(float);
   lean_obj_res err;
   if (!ensure_loaded(&err)) return err;
   PJRT_LoadedExecutable *exe = compile_cached(lean_string_cstr(code), lean_string_size(code) - 1);
@@ -228,7 +236,7 @@ LEAN_EXPORT lean_obj_res axle_pjrt_run(b_lean_obj_arg code, b_lean_obj_arg ins, 
     if (nd > 16) { ok = 0; break; }
     int64_t dims[16];
     for (size_t d = 0; d < nd && d < 16; d++) dims[d] = (int64_t)lean_unbox_usize(lean_array_get_core(shape, d));
-    bufs[a] = upload(lean_sarray_cptr(lean_array_get_core(ins, a)), dims, nd);
+    bufs[a] = upload(lean_sarray_cptr(lean_array_get_core(ins, a)), type, dims, nd);
     ok = bufs[a] != NULL;
   }
   int bad = ok ? execute(exe, bufs, n, outs, nout) : 1;
@@ -238,7 +246,7 @@ LEAN_EXPORT lean_obj_res axle_pjrt_run(b_lean_obj_arg code, b_lean_obj_arg ins, 
   if (bad) { free(outs); return io_err("execution failed"); }
   lean_object *res = lean_alloc_array(nout, nout);
   for (size_t i = 0; i < nout; i++) {
-    size_t bytes = lean_unbox_usize(lean_array_get_core(out_sizes, i)) * sizeof(float);
+    size_t bytes = lean_unbox_usize(lean_array_get_core(out_sizes, i)) * esize;
     lean_object *arr = lean_alloc_sarray(1, bytes, bytes);
     if (download(outs[i], lean_sarray_cptr(arr), bytes)) bad = 1;
     destroy_buffer(outs[i]);

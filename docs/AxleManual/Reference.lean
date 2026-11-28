@@ -12,26 +12,69 @@ tag := "reference"
 %%%
 
 This part lists Axle's definitions, grouped by layer, with each definition's documentation as it
-appears in the source. The user-facing API, `axle%` and running a compiled definition, will be
-listed here once it exists. What follows is the core it builds on.
+appears in the source.
 
-# StableHLO
+# Writing and running programs
 
-{docstring Axle.Shape}
+{docstring Axle.ArrayOps}
 
-{docstring Axle.StableHLO.ElemType}
+{docstring Axle.Arr.matmul}
 
-{docstring Axle.StableHLO.TensorType}
+{docstring Axle.Arr.mulVec}
 
-{docstring Axle.StableHLO.Op}
+{docstring Axle.Arr.dot}
 
-{docstring Axle.StableHLO.Prog}
+{docstring Axle.Arr.transpose}
 
-{docstring Axle.StableHLO.Var}
+{docstring Axle.Arr.sum}
 
-{docstring Axle.StableHLO.Args}
+{docstring Axle.Arr.eye}
+
+{docstring Axle.Arr.loop}
+
+{docstring Axle.Arr.share}
+
+{docstring Axle.jitOf}
+
+{docstring Axle.stablehloOf}
+
+{docstring Axle.Tensor}
+
+{docstring Axle.Tensor.ofFn}
+
+{docstring Axle.Tensor.ofList}
+
+{docstring Axle.Tensor.fill}
+
+{docstring Axle.Tensor.get}
+
+{docstring Axle.Tensor.toList}
+
+# Meaning and correctness
+
+{docstring Axle.compileFn_computes}
+
+{docstring Axle.meaning}
+
+{docstring Axle.compileFn}
+
+{docstring Axle.compileFn_meaning}
+
+{docstring Axle.Tracer}
+
+{docstring Axle.Expr}
+
+{docstring Axle.FOp}
+
+{docstring Axle.FOp.meaning}
+
+{docstring Axle.Expr.eval}
+
+{docstring Axle.Expr.compile}
 
 # Tensors and values
+
+{docstring Axle.Shape}
 
 {docstring Axle.Index}
 
@@ -51,56 +94,26 @@ listed here once it exists. What follows is the core it builds on.
 
 {docstring Axle.Index.sum_matrix}
 
-# Operations
+# StableHLO
 
-{docstring Axle.Op}
+{docstring Axle.StableHLO.ElemType}
 
-{docstring Axle.UnOp}
+{docstring Axle.StableHLO.TensorType}
 
-{docstring Axle.BinOp}
+{docstring Axle.StableHLO.Op}
 
-{docstring Axle.Op.meaning}
+{docstring Axle.StableHLO.Prog}
 
-{docstring Axle.UnOp.eval}
+{docstring Axle.StableHLO.Var}
 
-{docstring Axle.BinOp.eval}
+{docstring Axle.StableHLO.Args}
 
-# Programs
+{docstring Axle.StableHLO.Op.meaning}
 
-{docstring Axle.Term}
-
-{docstring Axle.Var}
-
-{docstring Axle.Args}
-
-{docstring Axle.Scope}
-
-{docstring Axle.Term.meaning}
-
-# Lowering, printing and running
-
-{docstring Axle.Lower.op}
-
-{docstring Axle.Lower.term}
-
-{docstring Axle.Term.toStableHLO}
+{docstring Axle.StableHLO.Prog.meaning}
 
 {docstring Axle.StableHLO.Op.mlir}
 
 {docstring Axle.StableHLO.Prog.toModule}
 
-{docstring Axle.Term.toModule}
-
-{docstring Axle.Term.run}
-
-{docstring Axle.Tensor}
-
-{docstring Axle.Tensor.ofFn}
-
-{docstring Axle.Tensor.fill}
-
-{docstring Axle.Tensor.get}
-
-{docstring Axle.Tensor.toList}
-
-{docstring Axle.Tensors}
+{docstring Axle.StableHLO.Prog.run}

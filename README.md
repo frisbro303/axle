@@ -5,63 +5,69 @@
   </picture>
 </h1>
 
-Write numerical algorithms as ordinary Mathlib definitions, prove things about them, and run them
-fast on OpenXLA.
+SciLean, fast: numerical programs are ordinary Lean definitions that are also the mathematics they
+compute, and they run on OpenXLA, the compiler behind JAX.
 
 **[Read the manual](https://frisbro303.github.io/axle/)**
 
 ```lean
-def defect (X : Matrix (Fin 4) (Fin 3) ℝ) : ℝ :=
-  ∑ i, ∑ j, ((Xᵀ * X - 1 : Matrix (Fin 3) (Fin 3) ℝ) i j) ^ 2
+def defect {A} [ArrayOps A] (X : A [4, 3]) : A [] :=
+  share (matmul (transpose X) X - eye 3) fun G => sum (G * G)
 
-def defectXLA := axle% defect
-#eval defectXLA.run X
+#eval jit defect X
+
+theorem defect_formula (X : Value [4, 3]) :
+    (defect X).toReal =
+      ∑ i, ∑ j, ((X.toMatrixᵀ * X.toMatrix - 1 : Matrix (Fin 3) (Fin 3) ℝ) i j) ^ 2 := by
+  simp [defect, Index.sum_matrix, sq]
 ```
 
-The definition is both the mathematics and the program. You prove theorems about `defect` with
-Mathlib, as usual, and they apply to what runs: when Axle compiles a definition, it also proves
-that the StableHLO program it produces computes that definition, and Lean checks the proof. You
-never write that proof, and you need no theorem at all to run a program.
+A program is written once, as in JAX, generic in how its arrays are represented. On exact values
+(`Value`) it is the mathematics: a function of real tensors, about which you prove things with
+Mathlib. `jit` runs the same definition on XLA. You need no theorem to run a program, and none to
+connect it to what runs: the compiler to StableHLO is proven correct once, for all programs
+(`compileFn_computes`), and Lean checks the proof.
 
-**Status: under development.** The example above is the goal, not yet working. The order of work:
+**Status: under development.** The order of work:
 
 | Step | | Status |
 |---|---|---|
-| 1 | Operations with meanings in Mathlib's terms, programs with loops over arrays, StableHLO printer | done |
-| 2 | Typed StableHLO syntax, `f32` and `f64` | done (running on XLA is `f32` only) |
-| 3 | `axle%`: reading Mathlib definitions, with a generated, checked proof | next |
-| 4 | Remove the old traced front end | done (early) |
-| 5 | Loops in the reader (`Fin.foldl n (fun x k => step (ts k) x) x₀`) | planned |
-| 6 | Tests on XLA in both element types, and the manual | planned |
+| 1 | Typed model of StableHLO, with an exact meaning over `ℝ` | done |
+| 2 | Programs generic in `ArrayOps` (JAX-style API, loops, sharing): exact on `Value`, traced on `Tracer` | done |
+| 3 | Compiler to StableHLO, proven correct | done |
+| 4 | `jit` on XLA, in `f32` and `f64` | done |
+| 5 | `grad`: reverse-mode differentiation, proven to compute Mathlib's derivative | next |
+| 6 | `vmap`: batching | planned |
 
 ## How it works
 
-1. **Reading.** `axle% f` reads the definition of `f`, recognises the Mathlib operations in it
-   (`+`, `-`, `•`, matrix products, `*ᵥ`, `ᵀ`, `⬝ᵥ`, `∑`, `Real.sqrt`, `Real.exp`, `let`,
-   `Fin.foldl`), and builds an Axle program. Anything it does not recognise is an error naming the
-   construct.
-2. **Proving.** It states that the program computes `f` and proves it with `simp`, from one lemma
-   per operation. Lean's kernel checks the proof, so the reader itself does not need to be trusted:
-   if it built the wrong program, compilation fails.
-3. **Running.** The program lowers to a typed StableHLO program, well typed by construction,
-   which prints as a StableHLO module. XLA compiles it for your hardware through a PJRT plugin: by
-   default XLA's CPU plugin, which the build fetches.
+1. **Writing.** A program is a Lean definition generic in `{A} [ArrayOps A]`, written as in JAX:
+   entrywise arithmetic, `matmul`, `dot`, `sum`, `loop` (JAX's `fori_loop`), `a[i]` and `share`.
+   At `A := Value` it is a function of exact real tensors, which `simp` turns into Mathlib's terms.
+2. **Tracing.** At `A := Tracer` it builds a traced program (`Expr`) instead, whose meaning is the
+   program at `Value`, by `rfl`.
+3. **Compiling.** `Expr.compile` turns the traced program into a typed StableHLO program
+   (`StableHLO.Prog`), which is well typed by construction and has its own exact meaning. The
+   compiler is proven to preserve meaning.
+4. **Running.** The StableHLO program prints as a module, which XLA compiles for your hardware
+   through a PJRT plugin: by default XLA's CPU plugin, which the build fetches.
 
 ## What is trusted
 
-Exactly `Axle/Trusted/`, the C bridge `c/`, and XLA: that each operation lowers to StableHLO
-computing its meaning, that programs and loops lower and print faithfully, that buffers cross to
-the device unchanged, and that XLA implements StableHLO. That the StableHLO is well typed is not
-assumed: Lean checks it. Floating point is not analysed: theorems are about
-the exact mathematics over `ℝ`, which XLA computes in floating point. See [the manual](https://frisbro303.github.io/axle/How-Axle-works/Trust/).
+Exactly `Axle/Trusted/`, the C bridge `c/`, and XLA: that the printed text is the typed StableHLO
+program, that buffers cross to the device unchanged, and that XLA computes each StableHLO
+operation's meaning. The compiler and the typing of the StableHLO are not trusted: Lean checks them.
+Floating point is not analysed: theorems are about the exact mathematics over `ℝ`, which XLA
+computes in floating point. See [the manual](https://frisbro303.github.io/axle/How-Axle-works/Trust/).
 
 The build checks the boundary: `lake build Tests.Trust` fails if any file outside `Axle/Trusted/`
-contains `sorry`, `axiom`, `@[extern]` or another way out of Lean's logic.
+contains `sorry`, `axiom`, `@[extern]` or another way out of Lean's logic, and `Tests.Meaning`
+fails if the compiler's correctness theorem depends on more than Lean's standard axioms.
 
 The build also checks the layers: `lake build Tests.Architecture` fails if a module imports a layer
-it may not (for example `Term` importing `Trusted`, or `Trusted` importing the reader), or if
-`StableHLO`, the foundation, imports anything beyond Lean's core library. The allowed imports are
-the table `layers` in `Tests/Architecture.lean`.
+it may not (for example `Trusted` importing the compiler), or if `StableHLO`, the foundation,
+imports anything beyond Lean's core library. The allowed imports are the table `layers` in
+`Tests/Architecture.lean`.
 
 ## Layout
 
@@ -71,9 +77,9 @@ From the foundation up:
 |---|---|
 | `Axle/StableHLO` | A typed model of StableHLO: shapes, tensor types, operations and programs (core Lean only) |
 | `Axle/Tensor` | Positions and exact values, with bridges to `ℝ`, `Fin n → ℝ` and `Matrix` |
-| `Axle/Op` | Axle's operations (`Op`) and their meanings, in Mathlib's terms |
-| `Axle/Term` | Programs (`Term`), with loops over arrays, and their meaning |
-| `Axle/Trusted` | Lowering programs to StableHLO, printing it, and running it on XLA (trusted) |
+| `Axle/Semantics` | The exact meaning of StableHLO programs |
+| `Axle/Trusted` | Printing StableHLO and running it on XLA (trusted) |
+| `Axle/Trace` | `ArrayOps` and its two instances (`Value`, `Tracer`), the compiler and its proof, `jit` |
 | `c/` | The PJRT C bridge (trusted) |
 
 ## Building and testing
@@ -84,7 +90,8 @@ lake build Tests
 ```
 
 The first builds the library. The second also runs the golden tests of the printed StableHLO, runs
-programs on XLA (`Tests.Run`), and runs the trust, architecture and no-comments checks.
+programs on XLA in `f32` and `f64` (`Tests.Run`), proves what they compute (`Tests.Meaning`), and
+runs the trust, architecture and no-comments checks.
 
 Running programs needs no setup. Like JAX, Axle does not copy XLA into its source: the first build
 fetches, from one XLA commit pinned in `lakefile.lean` (`xlaCommit`), the PJRT C API header that

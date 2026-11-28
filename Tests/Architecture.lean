@@ -31,15 +31,15 @@ structure Layer where
 subdirectory can be given its own rules by adding it here.
 
 `Axle.StableHLO`, the typed model of StableHLO, is the foundation: it imports nothing, not even
-Mathlib. `Axle.Trusted` lowers, prints and runs programs, and must never depend on the untrusted
-reader. `Axle.Front` is the reader (planned): untrusted, since its output is proof-checked. -/
+Mathlib. `Axle.Semantics` gives it its exact meaning. `Axle.Trusted` prints and runs StableHLO and
+must never depend on the verified layers above it, so that what is trusted stays small.
+`Axle.Trace` is what users write: traced programs, their meaning, the proven compiler, and `jit`. -/
 def layers : List Layer :=
   [ ⟨`Axle.StableHLO, [], false⟩,
     ⟨`Axle.Tensor,    [`Axle.StableHLO], true⟩,
-    ⟨`Axle.Op,        [`Axle.StableHLO, `Axle.Tensor], true⟩,
-    ⟨`Axle.Term,      [`Axle.StableHLO, `Axle.Tensor, `Axle.Op], true⟩,
-    ⟨`Axle.Trusted,   [`Axle.StableHLO, `Axle.Tensor, `Axle.Op, `Axle.Term], true⟩,
-    ⟨`Axle.Front,     [`Axle.StableHLO, `Axle.Tensor, `Axle.Op, `Axle.Term, `Axle.Trusted], true⟩ ]
+    ⟨`Axle.Semantics, [`Axle.StableHLO, `Axle.Tensor], true⟩,
+    ⟨`Axle.Trusted,   [`Axle.StableHLO, `Axle.Tensor], true⟩,
+    ⟨`Axle.Trace,     [`Axle.StableHLO, `Axle.Tensor, `Axle.Semantics, `Axle.Trusted], true⟩ ]
 
 /-- The layer of module `m`: the declared layer with the longest prefix of `m`. -/
 def layerOf (m : Name) : Option Layer :=
@@ -97,16 +97,16 @@ def checkArchitecture : IO String := do
 /-! The checker itself catches what it should. -/
 
 /--
-info: Axle.Term.Term (Axle.Term) imports Axle.Trusted.PJRT (Axle.Trusted); Axle.Term may import [Axle.StableHLO, Axle.Tensor, Axle.Op]
-Axle.Trusted.Lower (Axle.Trusted) imports Axle.Front.Reader (Axle.Front); Axle.Trusted may import [Axle.StableHLO, Axle.Tensor, Axle.Op, Axle.Term]
+info: Axle.Trusted.Print (Axle.Trusted) imports Axle.Trace.Api (Axle.Trace); Axle.Trusted may import [Axle.StableHLO, Axle.Tensor]
+Axle.Semantics.Meaning (Axle.Semantics) imports Axle.Trace.Expr (Axle.Trace); Axle.Semantics may import [Axle.StableHLO, Axle.Tensor]
 Axle.StableHLO.Syntax (Axle.StableHLO) imports Mathlib; Axle.StableHLO may import only Lean's core library besides Axle
 Axle.StableHLO.Type (Axle.StableHLO) imports Axle.Tensor.Shape (Axle.Tensor); Axle.StableHLO may import []
 Axle.Tensor.Shape imports Tests.Check, which is in no layer
 Axle.Misc.Foo is in no layer (declare its directory in `layers`)
 -/
 #guard_msgs in #eval IO.println <| "\n".intercalate <| violations
-  [ (`Axle.Term.Term, #[`Axle.Op.Meaning, `Axle.Trusted.PJRT]),
-    (`Axle.Trusted.Lower, #[`Axle.Term.Term, `Axle.Front.Reader]),
+  [ (`Axle.Trusted.Print, #[`Axle.StableHLO.Syntax, `Axle.Trace.Api]),
+    (`Axle.Semantics.Meaning, #[`Axle.StableHLO.Syntax, `Axle.Trace.Expr]),
     (`Axle.StableHLO.Syntax, #[`Init.Core, `Mathlib]),
     (`Axle.StableHLO.Type, #[`Axle.Tensor.Shape]),
     (`Axle.Tensor.Shape, #[`Mathlib, `Tests.Check]),
@@ -116,5 +116,5 @@ end Axle.Tests.Architecture
 
 /-! The check, on the actual sources. -/
 
-/-- info: "10 modules respect the layers" -/
+/-- info: "13 modules respect the layers" -/
 #guard_msgs in #eval Axle.Tests.Architecture.checkArchitecture

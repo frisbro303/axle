@@ -16,76 +16,76 @@ hyperbolic tangent, which StableHLO calls `tanh`.
 
 # First, consider a program instead
 
-Most new functionality should not be a new operation. A definition built from Mathlib operations
-Axle already compiles needs no new trust. Add an operation only when StableHLO
-has something that cannot be built from the existing ones, or that is much faster as one
-operation.
+Most new functionality should not be a new operation. A function built from Axle's existing
+operations needs no new proof and no new trust. Add an operation only when StableHLO has
+something that cannot be built from the existing ones, or that is much faster as one operation.
 
 # Entrywise functions
 
-Entrywise functions are grouped in `UnOp` (one argument) and `BinOp` (two), so adding one touches
-three short `match`es and nothing else. Each is total, so the build fails until all three are
-given.
+Entrywise functions are StableHLO's `UnaryFn` (one operand) and `BinaryFn` (two). Adding one touches
+the model of StableHLO, its meaning, its printing, and the API. Each `match` involved is total, so
+the build fails until all are given.
 
-First, add the constructor to `UnOp` in `Axle/Op/Op.lean`:
+First, add the constructor to `UnaryFn` in `Axle/StableHLO/Syntax.lean`:
 
 ```
-inductive UnOp where
-  | neg
+inductive UnaryFn where
+  | negate
   | abs
   | sqrt
-  | exp
+  | exponential
   | tanh
 ```
 
-Second, give its exact meaning in `UnOp.eval`, in `Axle/Op/Meaning.lean`. This is a
-definition, about real numbers, and it must be exactly the Mathlib function the operation stands
-for, so that the proofs `axle%` generates go through:
+Second, give its exact meaning in `UnaryFn.eval`, in `Axle/Semantics/Meaning.lean`. This is a
+definition, about real numbers, and it should be exactly the Mathlib function the operation stands
+for, so that `simp` turns programs into Mathlib's terms:
 
 ```
   | .tanh, x => Real.tanh x
 ```
 
-Third, lower it to StableHLO in `Lower.unary`, in `Axle/Trusted/Lower.lean`:
+Third, give its StableHLO name in `UnaryFn.mlir`, in `Axle/Trusted/Print.lean`:
 
 ```
-  | .tanh => .tanh
+  | .tanh => "tanh"
 ```
 
 This line is trusted: nothing checks that `stablehlo.tanh` computes `Real.tanh`. Check its
-semantics in the StableHLO specification. If Axle's model of StableHLO lacks the operation, add it
-first: a constructor of `UnaryFn` in `Axle/StableHLO/Syntax.lean`, and its name in `UnaryFn.mlir`,
-in `Axle/Trusted/Print.lean`.
+semantics in the StableHLO specification.
+
+Finally, add `Arr.tanh` to `Axle/Trace/Ops.lean`, as `sqrt` and `exp` are, and a `simp` lemma
+`tanh_value` to `Axle/Trace/Value.lean`, saying that on exact values it is `Real.tanh`. Compiling and its correctness proof need no change: an
+entrywise function compiles to the StableHLO operation of the same name, and its meaning is the
+same by definition.
 
 # Other operations
 
-An operation that is not entrywise is a new constructor of `Op`, in `Axle/Op/Op.lean`, with its
-input and result shapes in its type and a docstring. Give its meaning in `Op.meaning`, stated with
-Mathlib's own operations, and its lowering in `Lower.op`. Keep the StableHLO to one operation when
-possible. If the model of StableHLO lacks an operation it needs, add a constructor to
-`StableHLO.Op`, with the types of its operands and results in its type, and its text in
-`StableHLO.Op.mlir`. Then add a bridge lemma next to the others in `Axle/Op/Meaning.lean`, saying
-that its meaning, read through `toVec` or `toMatrix`, is the Mathlib operation. It should hold by
-`rfl`.
-
-# Teaching the reader
-
-Once `axle%` exists, it must also recognise the Mathlib function the operation stands for, here
-`Real.tanh`, and the bridge lemma it uses in its proofs must say that the operation's meaning is
-that function. Until then, these steps are all there is.
+An operation that is not entrywise is a new field of `ArrayOps` and a new constructor of `FOp`, in
+`Axle/Trace/Expr.lean`, with its input and result shapes in its type and a docstring. Give its
+meaning in `FOp.meaning`, stated with Mathlib's operations, and the same formula in the `Value`
+instance of `ArrayOps`, so that tracing a program still means the program by `rfl`. Give its
+tracing in the `Tracer` instance and its StableHLO in `FOp.emit`, and prove the case of
+`FOp.emit_spec`, which says the StableHLO computes the meaning. Keep the StableHLO to one operation when possible:
+the proof is then usually `op1_spec`. If the model of StableHLO lacks an operation it needs, add a
+constructor to `StableHLO.Op`, with the types of its operands and result in its type, its meaning
+in `Op.meaning`, and its text in `Op.mlir`. Then add `simp` lemmas saying that its meaning, read
+through `toVec` or `toMatrix`, is the Mathlib operation.
 
 # Recording what it prints
 
 Finally, add a golden test to `Tests/Ops.lean` showing the exact text the operation prints as:
 
 ```
+def opTanh (a : A [2]) : A [2] := tanh a
+
 /--
 info: func.func @main(%arg0: tensor<2xf32>) -> (tensor<2xf32>) {
   %0 = stablehlo.tanh %arg0 : tensor<2xf32>
   return %0 : tensor<2xf32>
 }
 -/
-#guard_msgs in #eval emit (.unary .tanh [2])
+#guard_msgs in #eval IO.println (stablehlo opTanh)
 ```
 
 This is what a reviewer checks against the StableHLO specification, and the build fails if the

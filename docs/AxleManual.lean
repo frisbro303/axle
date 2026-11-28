@@ -11,41 +11,45 @@ open Verso.Genre.Manual.InlineLean
 open Axle
 open AxleManual.Dia
 
-#doc (Manual) "Axle: Mathlib definitions, compiled to StableHLO" =>
+#doc (Manual) "Axle: verified JAX in Lean" =>
 
 %%%
 shortTitle := "Axle"
 %%%
 
-Axle is a Lean 4 library for writing numerical algorithms as ordinary Mathlib definitions and
-running them fast on OpenXLA, the compiler behind JAX. The definition is both the mathematics and
-the program:
+Axle is SciLean, fast: numerical programs are ordinary Lean definitions that are also the
+mathematics they compute, and they run on OpenXLA, the compiler behind JAX. A program is written
+once, as in JAX, generic in how its arrays are represented:
 
 ```
-def defect (X : Matrix (Fin 4) (Fin 3) ℝ) : ℝ :=
-  ∑ i, ∑ j, ((Xᵀ * X - 1 : Matrix (Fin 3) (Fin 3) ℝ) i j) ^ 2
+def defect {A} [ArrayOps A] (X : A [4, 3]) : A [] :=
+  share (matmul (transpose X) X - eye 3) fun G => sum (G * G)
 
-def defectXLA := axle% defect
-#eval defectXLA.run X
+#eval jit defect X
+
+theorem defect_formula (X : Value [4, 3]) :
+    (defect X).toReal =
+      ∑ i, ∑ j, ((X.toMatrixᵀ * X.toMatrix - 1 : Matrix (Fin 3) (Fin 3) ℝ) i j) ^ 2 := by
+  simp [defect, Index.sum_matrix, sq]
 ```
 
-You need no theorem to run a program. If you want to prove something about it, you prove it about
-`defect`, with Mathlib, as usual, and the theorem applies to what runs. When Axle compiles a
-definition, it also proves that the StableHLO program it produces computes that definition, and
-Lean checks the proof. You never see or write that proof.
+On exact values (`Value`), `defect` is the mathematics: a function of real matrices, about which you
+prove things with Mathlib, as usual. `jit defect` runs the same definition on XLA. You need no theorem
+to run a program, and none to connect it to what runs: the compiler from programs to StableHLO is
+proven correct, once, for all programs, and Lean checks that proof. What remains trusted is small:
+printing StableHLO as text, and XLA itself.
 
-*Status: under development.* `axle%` does not exist yet; the repository's `README.md` lists the
-order of work. What exists today is the core that `axle%` will build on: a
-typed model of StableHLO, the operations programs are made of, programs and their meaning, and
-lowering programs to StableHLO and running them on XLA. This manual describes Axle as designed. Examples that use `axle%` are
-shown but not checked until it exists. All other Lean examples are checked against Axle when the
+*Status: under development.* The core works: a typed model of StableHLO with an exact meaning,
+programs with loops and sharing, the proven compiler, simp lemmas that turn programs into Mathlib's
+terms, and `jit` running on XLA in `f32` and `f64`. Automatic differentiation and batching
+(`grad`, `vmap`) come next. All Lean examples in this manual are checked against Axle when the
 manual is built, so they cannot drift out of date.
 
-*How this manual is organised.* *Getting started* installs Axle and follows one definition from
-Mathlib to XLA. *How Axle works* explains how a definition becomes a program, why it computes the
-definition, and what is trusted. *Guides* cover writing definitions Axle can compile, adding an
-operation, and the library's sharp edges. *Reference* lists the API with each definition's
-documentation.
+*How this manual is organised.* *Getting started* installs Axle and follows one program from Lean to
+a theorem and to XLA. *How Axle works* explains the layers, the operations, how a program is
+compiled and why that is correct, and what is trusted. *Guides* cover writing programs and proving
+things about them, adding an operation, and the library's sharp edges. *Reference* lists the API
+with each definition's documentation.
 
 *Acknowledgements.* Axle stands on the shoulders of
 [SciLean](https://github.com/lecopivo/SciLean), Tomáš Skřivan's library for scientific computing in

@@ -4,94 +4,89 @@ import AxleManual.Diagrams
 
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
-open Axle
+open Axle Arr
 open AxleManual.Dia
 open scoped Matrix
 
-#doc (Manual) "How a definition is compiled" =>
+#doc (Manual) "How a program is compiled" =>
 
 %%%
 tag := "meaning"
 %%%
 
-This chapter explains what `axle%` does with a definition: the program it builds, the meaning of
-that program, the proof that the program computes the definition, and the StableHLO program that
-XLA receives. None of this is something you write or need to look at. It is how Axle keeps its
-promise.
+This chapter explains what happens between a program and the StableHLO XLA runs: tracing, the
+meaning of a traced program, compiling it to a typed StableHLO program, the proof that the compiled
+program computes the program on exact values, and printing it.
 
 ```diagram (cssScale := "0.075")
-row (gap := 70) [box `f "your definition\nover ℝ, vectors, matrices" user,
-     box `t "Term\none step per operation" proven,
-     box `s "StableHLO program\ntyped" proven,
+row (gap := 90) [box `f "your program\ngeneric in ArrayOps" user,
+     box `e "traced program\nExpr, with a meaning" proven,
+     box `s "StableHLO program\ntyped, with a meaning" proven,
      box `h "StableHLO text\nwhat XLA runs" external]
-|> arrows [(`f, `t, "read, with proof"), (`t, `s, "lower"), (`s, `h, "print")]
+|> arrows [(`f, `e, "trace"), (`e, `s, "compile, proven"), (`s, `h, "print, trusted")]
 ```
 
-# Programs
+# Tracing
 
-`axle%` reads a definition and recognises the Mathlib operations in it: `+`, `*`, `*ᵥ`, `ᵀ`, `∑`,
-`Real.exp`, `Fin.foldl` and so on. From them it builds a program, a `Term`, in which every step
-applies one operation, and so lowers to one StableHLO operation, or a few. For
-
-```
-def affine (A : Matrix (Fin 2) (Fin 2) ℝ) (x b : Fin 2 → ℝ) : Fin 2 → ℝ := A *ᵥ x + b
-```
-
-the program is the following. Its type says the shapes of its inputs and of its results:
+A program is generic in `ArrayOps`. At `A := Tracer`, a tensor is an expression (`Expr s`): a tree
+of operations whose leaves are the inputs, and running the program on traced inputs `x₀, x₁, …`
+builds the expression it computes, as JAX's tracing does. For
 
 ```lean
-def affineTerm : Term [[2, 2], [2], [2]] [[2]] :=
-  .op (.mulVec 2 2) (.cons .here (.cons (.there .here) .nil))
-    (.op (.binary .add [2])
-      (.cons .here (.cons (.there (.there (.there .here))) .nil))
-      (.ret (.cons .here .nil)))
+def affine {A} [ArrayOps A] (M : A [2, 2]) (x b : A [2]) : A [2] := mulVec M x + b
 ```
 
-It reads as two assignments and a return: multiply the matrix by the first vector, add the second
-vector, return the sum. A variable is not a name but a position in the scope, counted from the
-innermost: `.here` is the newest value, `.there .here` the one before it. Shapes and scope are part
-of the types, so a program that multiplies a matrix by a vector of the wrong length, or reads a
-value that is not in scope, does not typecheck.
+the traced program is `mulVec x₀ x₁ + x₂`. A loop is one node, whose step is traced once with a
+symbolic counter and state, so its size does not grow with the number of steps. `share` binds a
+value to a name, so that it is computed once.
 
-A program is built in three ways:
+# What a traced program means
 
-* `ret xs` returns the variables `xs`.
-* `op o xs body` applies the operation `o` to the variables `xs`. Its results become new variables,
-  in front of the scope, for the rest of the program `body`.
-* `loop n arrays init step body` runs `step` `n` times, starting from the state `init`. Step `k`
-  sees entry `k` of each array in `arrays`, then the current state. `body` sees the final state.
-  This is what `Fin.foldl` compiles to.
-
-# What a program means, and the proof
-
-Every program has a {tech}[meaning], `Term.meaning`: the function of exact real tensors it computes,
-defined step by step from the meaning of each operation. A loop means `Fin.foldl`.
-
-When `axle%` builds a program, it also states and proves that its meaning is the definition it was
-read from. For `affine`, the statement is the following, and since every operation's meaning is
-stated with Mathlib's own operations, it holds by definition:
+Every traced program has a {tech}[meaning], `Expr.eval`, built from the meaning of each operation.
+`meaning f` is the meaning of `f`'s trace, as a function of its inputs' values. It is the program
+itself on exact values, by definition, so Lean checks it with `rfl`:
 
 ```lean
-example (A : Value [2, 2]) (x b : Value [2]) :
-    (affineTerm.meaning (A, x, b, ())).1.toVec =
-      A.toMatrix *ᵥ x.toVec + b.toVec := rfl
+example (M : Value [2, 2]) (x b : Value [2]) :
+    meaning (affine (A := Tracer)) M x b = affine M x b := rfl
 ```
 
-`Value [2, 2]` is an exact matrix, a real number at each position, and `toMatrix` and `toVec` read
-values as Mathlib matrices and vectors. Lean's kernel checks the proof when the definition is
-compiled. So the reader itself does not need to be trusted: if it built the wrong program, the
-proof would fail and compilation would stop with an error.
+This holds for every program, but not as one theorem: it is a fact about each program that Lean
+checks by computing. `Value` and `Expr.eval` give every operation literally the same meaning, and a
+loop the same `Fin.foldl`, in a form that Lean compares step against step rather than unrolling.
+
+# Compiling
+
+`Expr.compile` turns a traced program into a program of Axle's typed model of StableHLO,
+`StableHLO.Prog`, computing in `f32` or `f64`. Each operation becomes one StableHLO operation or a
+few, each name a variable in scope, and a loop a StableHLO loop. The model's types record the type
+of every operand and result, so the program is well-typed StableHLO by construction.
+
+The model has its own exact meaning, `Prog.meaning`, defined operation by operation over the real
+numbers (`Axle/Semantics/`). `Expr.compile_spec` proves that the compiled program's meaning is the
+traced program's, for every operation, loop and shared value, once and for all programs. With the
+step above, the StableHLO that `jit f` runs computes `f` on exact values:
+
+```lean
+example (xs : Values [[2, 2], [2], [2]])
+    (p : StableHLO.Prog [StableHLO.ty .f32 [2, 2], StableHLO.ty .f32 [2], StableHLO.ty .f32 [2]]
+      [StableHLO.ty .f32 [2]])
+    (h : compileFn .f32 (affine (A := Tracer)) = some p) :
+    p.meaning (toVals .f32 xs) =
+      StableHLO.Vals.single (ValueFn.uncurry [[2, 2], [2], [2]] affine xs) :=
+  compileFn_computes .f32 affine affine rfl h xs
+```
+
+It depends on Lean's standard axioms only, which the build checks. Compiling fails only if a
+program reads a name it never bound, which programs written against `ArrayOps` never do.
 
 # What XLA receives
 
-`Term.toStableHLO` lowers a program to a program of Axle's typed model of StableHLO, one or a few
-StableHLO operations per step, computing in `f32` or `f64`. The model's types record the type of
-every operand and result, so the lowered program is well-typed StableHLO by construction.
-`Term.toModule` prints it as a StableHLO module. This is the module for `affine`, and the output is
-checked when the manual is built:
+`Prog.toModule` prints a typed StableHLO program as a module, and `stablehlo f` is the module
+`jit f` runs. This is the module for `affine`, and the output is checked when the manual is built:
 
 ```lean (name := affineHlo)
-#eval IO.println affineTerm.toModule
+#eval IO.println (stablehlo affine)
 ```
 
 ```leanOutput affineHlo (whitespace := Lean.Elab.Tactic.GuardMsgs.WhitespaceMode.lax)
@@ -102,11 +97,10 @@ func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tensor<2xf3
 }
 ```
 
-The matrix–vector product is StableHLO's `dot_general`, and the addition its `add`. A loop lowers
-to one `stablehlo.while`, whose counter `k` runs from `0` to `n - 1`, and the entries step `k` reads
-are taken with `dynamic_slice`.
+The matrix–vector product is StableHLO's `dot_general`, and the addition its `add`. A loop prints
+as one `stablehlo.while`, whose `i32` counter runs from `0` to `n - 1`.
 
-That the module computes the program's meaning is not proven. It is assumed, step by step: each
-operation's StableHLO computes its meaning, the program computes the steps in order, and the printed
-text is the typed program. The chapter on trust states these assumptions precisely. Together with
-the checked proof, they make a theorem about your definition a theorem about what XLA computes.
+That the printed text is the typed program, and that XLA computes each StableHLO operation's
+meaning, is assumed. The chapter on trust states these assumptions precisely. Together with the
+checked proof, they make a theorem about a program on exact values a theorem about what XLA
+computes.
