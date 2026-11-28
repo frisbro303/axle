@@ -1,0 +1,88 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Restore Lake build
+        uses: actions/cache@v6
+        with:
+          path: |
+            .lake
+            !.lake/packages/mathlib/.lake/build
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.lean') }}-${{ github.sha }}
+          restore-keys: |
+            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.lean') }}-
+
+      - name: Fetch prebuilt Mathlib
+        run: lake exe cache get
+
+      - name: Build the library
+        run: lake build
+
+      - name: Run the tests
+        run: lake build Tests
+
+  kernel:
+    name: Replay through the kernel
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Check whether Lean code changed
+        id: changed
+        run: |
+          if [ "${{ github.event_name }}" != "push" ] || \
+             git diff --name-only HEAD~1 HEAD | grep -qE '\.lean$|^lean-toolchain$|^lake-manifest\.json$'; then
+            echo "lean=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install elan
+        if: steps.changed.outputs.lean == 'true'
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Restore Lake build
+        if: steps.changed.outputs.lean == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            .lake
+            !.lake/packages/mathlib/.lake/build
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.lean') }}-${{ github.sha }}
+
+      - name: Fetch prebuilt Mathlib
+        if: steps.changed.outputs.lean == 'true'
+        run: lake exe cache get
+
+      - name: Build the library (from the cache)
+        if: steps.changed.outputs.lean == 'true'
+        run: lake build
+
+      - name: Replay Axle's declarations through Lean's kernel
+        if: steps.changed.outputs.lean == 'true'
+        run: lake env leanchecker Axle

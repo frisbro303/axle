@@ -36,6 +36,7 @@ jobs:
           key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'docs/lake-manifest.json', 'lakefile.lean', 'docs/lakefile.lean') }}-${{ github.sha }}
           restore-keys: |
             lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'docs/lake-manifest.json', 'lakefile.lean', 'docs/lakefile.lean') }}-
+            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.lean') }}-
 
       - name: Fetch prebuilt Mathlib
         run: lake exe cache get

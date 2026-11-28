@@ -1,24 +1,26 @@
 import Axle
+import Lean.Meta.Constructions.CtorIdx
 
 /-! # The trust checks
 
-Checks that fail the build if Axle's trust story changes (`lake build Tests.Trust`, no PJRT
-plugin needed). Until the reader `axle%` exists there is one:
+Fails the build if anything outside `Axle/Trusted/` steps outside what Lean checks
+(`lake build Tests.Trust`, no PJRT plugin needed). The checks read Lean's environment, not the
+source text, so they see exactly what Lean elaborated:
 
-* **Only `Axle/Trusted/` may escape Lean's logic.** No other source file may contain `axiom`,
-  `sorry`, `opaque`, `unsafe`, `@[extern]`, `implemented_by` or `native_decide`.
+* **Axioms.** Every declaration of a module of `Axle` outside `Axle.Trusted` depends only on Lean's
+  standard axioms, `propext`, `Classical.choice` and `Quot.sound`. A `sorry` (`sorryAx`) or a
+  `native_decide` (which adds an axiom of its own) anywhere underneath would show up here.
+* **Escape hatches.** No such declaration is an `axiom`, an `opaque` constant (which `partial`
+  definitions are), `unsafe`, `@[extern]` or `@[implemented_by]`. These are the ways to give Lean a
+  value or an implementation it does not check, and only `Axle/Trusted/` may use them. The one
+  exception is the `ctorIdx` function Lean itself generates for every inductive type.
 
-Once the reader exists, a second check returns: the theorems it generates for a set of test
-functions depend only on Lean's standard axioms. -/
+That Lean's kernel accepted every declaration, and nothing was added to the environment without
+it, is checked by replaying them through the kernel: `lake env leanchecker Axle`. -/
 
-open Axle
-
+open Lean
 
 namespace Axle.Tests
-
-/-- Words that let a Lean file step outside what Lean checks. -/
-def escapeHatches : List String :=
-  ["axiom ", "sorry", "opaque ", "unsafe ", "@[extern", "implemented_by", "native_decide"]
 
 /-- The `.lean` files under `dir`, recursively. -/
 partial def leanFiles (dir : System.FilePath) : IO (Array System.FilePath) := do
@@ -28,19 +30,102 @@ partial def leanFiles (dir : System.FilePath) : IO (Array System.FilePath) := do
     else if e.path.extension == some "lean" then out := out.push e.path
   return out
 
-/-- Every file outside `Axle/Trusted/` is free of escape hatches. -/
-def checkTrustBoundary : IO String := do
+/-- Lean's standard axioms. -/
+def standardAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
+
+/-- The module a declaration comes from. -/
+def moduleOf? (env : Environment) (n : Name) : Option Name :=
+  (env.getModuleIdxFor? n).map fun i => env.header.moduleNames[i.toNat]!
+
+/-- Declarations of `Axle`'s modules outside `Axle.Trusted`. -/
+def checkedDecls (env : Environment) : Array Name :=
+  env.constants.map₁.fold (init := #[]) fun acc n _ =>
+    match moduleOf? env n with
+    | some m => if (`Axle).isPrefixOf m && !(`Axle.Trusted).isPrefixOf m then acc.push n else acc
+    | none => acc
+
+/-- Whether `n` is the `ctorIdx` function Lean generates for an inductive type, or its runtime
+implementation `ctorIdx._impl` (the only declarations Lean itself marks `@[implemented_by]` and
+`unsafe` in Axle). -/
+def isGeneratedCtorIdx (env : Environment) (n : Name) : Bool :=
+  match n with
+  | .str ctorIdx "_impl" => (isCtorIdxCore? env ctorIdx).isSome
+  | _ => (isCtorIdxCore? env n).isSome &&
+      Compiler.getImplementedBy? env n == some (.str n "_impl")
+
+/-- The ways declaration `n` itself escapes Lean's checking, if any. -/
+def escapes (env : Environment) (n : Name) : List String :=
+  if isGeneratedCtorIdx env n then [] else
+  let kind := match env.find? n with
+    | some (.axiomInfo _) => ["is an axiom"]
+    | some (.opaqueInfo _) => ["is opaque"]
+    | _ => []
+  let unsafeFlag := if (env.find? n).any (·.isUnsafe) then ["is unsafe"] else []
+  let extern := if isExtern env n then ["is @[extern]"] else []
+  let implBy := if (Compiler.getImplementedBy? env n).isSome then ["is @[implemented_by]"] else []
+  kind ++ unsafeFlag ++ extern ++ implBy
+
+/-- The violations among `names`: declarations that escape Lean's checking or depend on more than
+the standard axioms. -/
+def violationsOf (names : Array Name) : CoreM (Array String) := do
+  let env ← getEnv
   let mut bad := #[]
-  for f in ← leanFiles "Axle" do
-    if (f.toString.splitOn "Axle/Trusted/").length > 1 then continue
-    let src ← IO.FS.readFile f
-    for w in escapeHatches do
-      if (src.splitOn w).length > 1 then bad := bad.push s!"{f}: {w}"
+  for n in names do
+    for e in escapes env n do
+      bad := bad.push s!"{n} {e}"
+    for ax in ← collectAxioms n do
+      unless standardAxioms.contains ax do
+        bad := bad.push s!"{n} depends on the axiom {ax}"
+  return bad
+
+/-- The check: how many declarations were checked, or the violations. -/
+def checkTrust : CoreM String := do
+  let bad ← violationsOf (checkedDecls (← getEnv))
   unless bad.isEmpty do
-    throw (IO.userError s!"escape hatches outside Axle/Trusted/: {bad.toList}")
-  return "only Axle/Trusted/ escapes Lean's logic"
+    throwError m!"outside Axle/Trusted/:\n{"\n".intercalate bad.toList}"
+  return s!"{(checkedDecls (← getEnv)).size} declarations outside Axle/Trusted/ use only Lean's \
+    standard axioms and no escape hatch"
+
+/-! The checker catches each way out of Lean's logic. -/
+
+namespace Bad
+
+theorem usesSorry : 1 = 2 := sorry
+
+axiom anAxiom : 1 = 2
+
+theorem usesAxiom : 1 = 2 := anAxiom
+
+theorem usesNativeDecide : 2 + 2 = 4 := by native_decide
+
+@[extern "axle_bad"] opaque anExtern : Nat → Nat
+
+unsafe def anUnsafe : Nat := 0
+
+@[implemented_by anUnsafe] def anImplementedBy : Nat := 0
+
+def fine : Nat := 0
+
+end Bad
+
+/--
+info: Axle.Tests.Bad.usesSorry depends on the axiom sorryAx
+Axle.Tests.Bad.anAxiom is an axiom
+Axle.Tests.Bad.anAxiom depends on the axiom Axle.Tests.Bad.anAxiom
+Axle.Tests.Bad.usesAxiom depends on the axiom Axle.Tests.Bad.anAxiom
+Axle.Tests.Bad.usesNativeDecide depends on the axiom Axle.Tests.Bad.usesNativeDecide._native.native_decide.ax_1_1
+Axle.Tests.Bad.anExtern is opaque
+Axle.Tests.Bad.anExtern is @[extern]
+Axle.Tests.Bad.anUnsafe is unsafe
+Axle.Tests.Bad.anImplementedBy is @[implemented_by]
+-/
+#guard_msgs in #eval do
+  let names := #[``Bad.usesSorry, ``Bad.anAxiom, ``Bad.usesAxiom, ``Bad.usesNativeDecide,
+    ``Bad.anExtern, ``Bad.anUnsafe, ``Bad.anImplementedBy, ``Bad.fine]
+  IO.println ("\n".intercalate (← violationsOf names).toList)
 
 end Axle.Tests
 
-/-- info: "only Axle/Trusted/ escapes Lean's logic" -/
-#guard_msgs in #eval Axle.Tests.checkTrustBoundary
+/-! The check, on Axle. -/
+
+#eval Axle.Tests.checkTrust

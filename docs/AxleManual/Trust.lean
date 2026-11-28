@@ -59,9 +59,16 @@ zero, square roots of negative numbers, and overflow. The chapter on sharp bits 
 
 # The build checks the boundary
 
-`lake build Tests.Trust` fails if any file outside `Axle/Trusted/` contains `axiom`, `sorry`,
-`opaque`, `unsafe`, `@[extern]`, `implemented_by` or `native_decide`, which are the ways a Lean file
-can step outside what Lean checks. It needs no PJRT plugin.
+`lake build Tests.Trust` reads Lean's environment and fails if any declaration outside
+`Axle/Trusted/` depends on an axiom other than Lean's standard ones (`propext`, `Classical.choice`
+and `Quot.sound`), or is itself an `axiom`, `opaque`, `unsafe`, `@[extern]` or
+`@[implemented_by]`. A `sorry` or a `native_decide` anywhere shows up as an axiom. These are the
+ways a Lean file can step outside what Lean checks. The test also checks that it catches each of
+them. It needs no PJRT plugin.
 
-`lake build Tests.Meaning` also checks that the compiler's correctness theorem, `compileFn_computes`,
-depends only on Lean's standard axioms, `propext`, `Classical.choice` and `Quot.sound`.
+`lake build Tests.Meaning` checks in the same way that the compiler's correctness theorem,
+`compileFn_computes`, depends only on the standard axioms.
+
+Finally, `lake env leanchecker Axle` replays every declaration of Axle through Lean's kernel, which
+catches anything added to the environment without the kernel's check. The checks run on every
+push.
