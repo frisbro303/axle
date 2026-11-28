@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include "pjrt_c_api.h"
+#include "xla/pjrt/c/pjrt_c_api.h"
 
 static const PJRT_Api *api = NULL;
 static PJRT_Client *client = NULL;
@@ -155,10 +155,19 @@ static lean_obj_res io_err(const char *what) {
   return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(msg)));
 }
 
+// The plugin named by `AXLE_PJRT_PLUGIN`, or else the CPU plugin the build fetched (its path is
+// built in as `AXLE_PJRT_DEFAULT_PLUGIN`; there is none on platforms without a prebuilt plugin).
 static int ensure_loaded(lean_obj_res *err) {
   if (api) return 1;
   const char *path = getenv("AXLE_PJRT_PLUGIN");
-  if (!path) { *err = io_err("could not load PJRT plugin (set AXLE_PJRT_PLUGIN)"); return 0; }
+  if (path && !*path) path = NULL;
+#ifdef AXLE_PJRT_DEFAULT_PLUGIN
+  if (!path) path = AXLE_PJRT_DEFAULT_PLUGIN;
+#endif
+  if (!path) {
+    *err = io_err("no PJRT plugin for this platform (set AXLE_PJRT_PLUGIN to one)");
+    return 0;
+  }
   int rc = load_plugin(path);
   if (rc) {
     static const char *steps[] = {"", "dlopen", "GetPjrtApi missing", "plugin initialize",

@@ -39,7 +39,7 @@ assumes.
   * The C bridge passes buffers to and from the plugin unchanged.
   * `c/axle_pjrt.c`
 *
-  * The PJRT plugin and XLA implement StableHLO's semantics in `f32`.
+  * The PJRT plugin and XLA implement StableHLO's semantics in `f32`, and the plugin implements the PJRT C API of the XLA commit pinned in `lakefile.lean`. By default the plugin is XLA's CPU plugin as prebuilt by zml/pjrt-artifacts; the build fetches it and the header and checks both by SHA-256.
   * external
 :::
 

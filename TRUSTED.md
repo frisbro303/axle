@@ -10,7 +10,7 @@ this boundary (`Tests/Trust.lean`, no PJRT plugin needed): no file outside `Axle
 | 2 | **Programs as StableHLO modules.** A program prints as its steps in order, as `Term.meaning` composes them. A loop prints as one `stablehlo.while`, and step `k` reads entry `k` of the loop's arrays. Loop counters are `i32` (exact below `2³¹`). | `Axle/Trusted/EmitProgram.lean` |
 | 3 | **Host tensors and the FFI.** Tensors are row-major little-endian `Float32` bytes, and the two `@[extern]` functions read an entry and run a module. | `Axle/Trusted/PJRT.lean` |
 | 4 | **The PJRT C bridge** passes buffers to and from the plugin unchanged. | `c/axle_pjrt.c` |
-| 5 | **The PJRT plugin and XLA** implement StableHLO's semantics in `f32`. | external |
+| 5 | **The PJRT plugin and XLA** implement StableHLO's semantics in `f32`, and the plugin implements the PJRT C API of the XLA commit pinned in `lakefile.lean` (`xlaCommit`). By default the plugin is XLA's CPU plugin as prebuilt by zml/pjrt-artifacts; the build fetches it and the header and checks both by SHA-256. | external |
 
 `Tests/Ops.lean` shows the exact StableHLO printed for every operation, for a program and for a
 loop, so assumptions 1 and 2 can be reviewed against the StableHLO specification. The build fails

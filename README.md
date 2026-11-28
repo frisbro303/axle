@@ -38,7 +38,7 @@ never write that proof, and you need no theorem at all to run a program.
    per operation. Lean's kernel checks the proof, so the reader itself does not need to be trusted:
    if it built the wrong program, compilation fails.
 3. **Running.** The program prints as a StableHLO module, which XLA compiles for your hardware
-   through any PJRT plugin.
+   through a PJRT plugin: by default XLA's CPU plugin, which the build fetches.
 
 ## What is trusted
 
@@ -71,9 +71,16 @@ lake build
 lake build Tests
 ```
 
-The first builds the library. The second runs the golden tests of the printed StableHLO, the trust
-and architecture checks, and the no-comments check. Neither needs a PJRT plugin. Running programs
-does: set `AXLE_PJRT_PLUGIN` to its path.
+The first builds the library. The second also runs the golden tests of the printed StableHLO, runs
+programs on XLA (`Tests.Run`), and runs the trust, architecture and no-comments checks.
+
+Running programs needs no setup. Like JAX, Axle does not copy XLA into its source: the first build
+fetches, from one XLA commit pinned in `lakefile.lean` (`xlaCommit`), the PJRT C API header that
+the C bridge is compiled against and a prebuilt CPU plugin for your platform (from
+[zml/pjrt-artifacts](https://github.com/zml/pjrt-artifacts), about 50 MB), and checks both against
+pinned SHA-256s. This needs network access once, `curl`, `tar`, `sha256sum` or `shasum`, and a C
+compiler. To run on other hardware, set `AXLE_PJRT_PLUGIN` to another PJRT plugin. To move to a
+newer XLA, change the pins in `lakefile.lean` together.
 
 ## No comments
 

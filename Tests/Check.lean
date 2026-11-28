@@ -1,7 +1,7 @@
 import Axle
 
 /-! Shared helpers. Each test is an `#eval` that throws on failure, so a failing check fails
-`lake build Tests` (which needs `AXLE_PJRT_PLUGIN`). -/
+`lake build Tests`. -/
 
 namespace Axle.Tests
 

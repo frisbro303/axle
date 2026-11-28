@@ -13,11 +13,88 @@ the trusted `Trusted`.
 It is one library (not one per layer) because the backend must be precompiled so that `#eval`
 can call into PJRT, and Lake cannot precompile one library whose modules a second one re-exports. -/
 
+/-- The OpenXLA commit Axle is built against: the PJRT C API header and the CPU plugin both come from
+it. Like JAX, Axle does not copy XLA into its source; the build fetches what it needs, pinned by
+SHA-256. To move to a newer XLA, change this commit, `pjrtCApiSha256`, `pjrtRelease` and
+`pjrtCpuPlugins` together. -/
+def xlaCommit : String := "6b73c4c49eb0c5aee1963c1e34c7cc8ba92ac202"
+
+/-- The SHA-256 of `xla/pjrt/c/pjrt_c_api.h` at `xlaCommit`. -/
+def pjrtCApiSha256 : String := "a38827698466b7ac81b2402ad144d027a8566714d94d649fba74a37be464ece4"
+
+/-- The release of prebuilt PJRT plugins (https://github.com/zml/pjrt-artifacts) whose CPU plugin
+is built from `xlaCommit` (see `openxla/commits.env` at that tag). -/
+def pjrtRelease : String := "v18.0.0"
+
+/-- The CPU plugin of `pjrtRelease` for each platform: the prefix of Lean's target triple, the
+archive, the SHA-256 of the archive, and the library inside it. -/
+def pjrtCpuPlugins : List (String × String × String × String) := [
+  ("arm64-apple-darwin", "pjrt-cpu_darwin-arm64.tar.gz",
+    "5105e69cfa929b2310a0bff85c03a9fbfae38b5669a935b0022ac5e83d7eedfa", "libpjrt_cpu.dylib"),
+  ("x86_64-apple-darwin", "pjrt-cpu_darwin-amd64.tar.gz",
+    "b201056931f11e03ee95561468704d2b496c19191c0265bee025dadb0729ef3c", "libpjrt_cpu.dylib"),
+  ("x86_64-unknown-linux", "pjrt-cpu_linux-amd64.tar.gz",
+    "6fbaa0cd1ff4d84fa7000ce5acc00e817bdf74c85cef1cc42c7cccc376c56431", "libpjrt_cpu.so"),
+  ("aarch64-unknown-linux", "pjrt-cpu_linux-arm64.tar.gz",
+    "8941d08046f8a6f114a3952b0ff9b9562e81e40ab7d0a836bb5621d048ce0472", "libpjrt_cpu.so")]
+
+/-- The CPU plugin for the platform Lean runs on, if `pjrtRelease` has one. -/
+def pjrtCpuPlugin? : Option (String × String × String) :=
+  (pjrtCpuPlugins.find? fun (p, _) => System.Platform.target.startsWith p).map (·.2)
+
+/-- The SHA-256 of `file`, from `sha256sum` or, where that is missing (macOS), `shasum`. -/
+def sha256 (file : System.FilePath) : LogIO String := do
+  let out ← match ← captureProc? { cmd := "sha256sum", args := #[file.toString] } with
+    | some out => pure out
+    | none => captureProc { cmd := "shasum", args := #["-a", "256", file.toString] }
+  return (out.splitOn " ").headD ""
+
+/-- Downloads `url` to `file` and fails, deleting it, unless its SHA-256 is `expected`. -/
+def downloadChecked (url : String) (file : System.FilePath) (expected : String) : LogIO Unit := do
+  download url file
+  let actual ← sha256 file
+  unless actual == expected do
+    IO.FS.removeFile file
+    error s!"{url} has SHA-256 {actual}, expected {expected}"
+
+/-- XLA's `pjrt_c_api.h` at `xlaCommit`, under `.lake/build/include` at its path in XLA, so that the
+bridge includes it as `xla/pjrt/c/pjrt_c_api.h`, as XLA and JAX do. -/
+target pjrt_c_api.h pkg : System.FilePath := Job.async do
+  let file := pkg.buildDir / "include" / "xla" / "pjrt" / "c" / "pjrt_c_api.h"
+  let url := s!"https://raw.githubusercontent.com/openxla/xla/{xlaCommit}/xla/pjrt/c/pjrt_c_api.h"
+  addPureTrace pjrtCApiSha256 "pjrtCApiSha256"
+  buildFileUnlessUpToDate' file (text := true) (downloadChecked url file pjrtCApiSha256)
+  return file
+
+/-- Where the CPU plugin for this platform goes, if `pjrtRelease` has one. -/
+def pjrtCpuFile? (pkg : Package) : Option System.FilePath :=
+  pjrtCpuPlugin?.map fun (_, _, lib) => pkg.buildDir / "pjrt" / pjrtRelease / lib
+
+/-- The CPU plugin for this platform, under `.lake/build/pjrt` (nothing where there is none). The
+bridge loads it when `AXLE_PJRT_PLUGIN` names no other plugin. -/
+target pjrt_cpu pkg : Unit := Job.async do
+  let some (archive, sha, _) := pjrtCpuPlugin? | return
+  let some file := pjrtCpuFile? pkg | return
+  let dir := file.parent.getD pkg.buildDir
+  addPureTrace sha "pjrtCpuSha256"
+  buildFileUnlessUpToDate' file do
+    let tarball := dir / archive
+    downloadChecked
+      s!"https://github.com/zml/pjrt-artifacts/releases/download/{pjrtRelease}/{archive}"
+      tarball sha
+    untar tarball dir
+    IO.FS.removeFile tarball
+
+/-- The C bridge, compiled against the fetched header, with the path of the CPU plugin built in. -/
 target axle_pjrt.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "c" / "axle_pjrt.o"
+  let headerJob ← pjrt_c_api.h.fetch
+  let pluginJob ← pjrt_cpu.fetch
   let srcJob ← inputTextFile <| pkg.dir / "c" / "axle_pjrt.c"
-  let weakArgs := #["-I", (← getLeanIncludeDir).toString, "-I", (pkg.dir / "c").toString]
-  buildO oFile srcJob weakArgs #["-fPIC"] "cc"
+  let srcJob := (srcJob.zipWith (fun src _ => src) headerJob).zipWith (fun src _ => src) pluginJob
+  let weakArgs := #["-I", (← getLeanIncludeDir).toString, "-I", (pkg.buildDir / "include").toString]
+  let define := (pjrtCpuFile? pkg).toArray.map fun p => s!"-DAXLE_PJRT_DEFAULT_PLUGIN=\"{p}\""
+  buildO oFile srcJob weakArgs (#["-fPIC"] ++ define) "cc"
 
 extern_lib libaxle_pjrt pkg := do
   let o ← axle_pjrt.o.fetch
@@ -29,8 +106,7 @@ lean_lib Axle where
   globs := #[.andSubmodules `Axle]
   precompileModules := true
 
-/-- Golden tests of the printed StableHLO, and the trust checks (`lake build Tests`, no PJRT plugin
-needed). -/
+/-- Golden tests of the printed StableHLO, runs on XLA, and the trust checks (`lake build Tests`). -/
 lean_lib Tests where
   globs := #[.submodules `Tests]
 

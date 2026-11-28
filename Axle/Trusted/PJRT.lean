@@ -5,8 +5,9 @@ import Axle.Trusted.EmitProgram
 **Everything in `Axle/Trusted/` is assumed, not proven.** Host tensors are row-major
 little-endian `Float32` bytes, exactly what PJRT reads and writes, so data crosses to the device
 as one copy, unconverted. `Term.run` prints a program (`Backend.toModule`) and hands it with the
-input bytes to the C bridge (`c/axle_pjrt.c`), which compiles it with the PJRT plugin named by
-`AXLE_PJRT_PLUGIN` (cached by module text) and returns the result bytes.
+input bytes to the C bridge (`c/axle_pjrt.c`), which compiles it (cached by module text) with the
+PJRT plugin named by `AXLE_PJRT_PLUGIN`, or else the CPU plugin the build fetched, and returns the
+result bytes.
 
 What is trusted: the bridge passes buffers to and from the plugin unchanged, and the plugin
 implements StableHLO's semantics in `f32`. -/
