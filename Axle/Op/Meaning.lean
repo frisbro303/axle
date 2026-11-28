@@ -1,4 +1,4 @@
-import Axle.StableHLO.Op
+import Axle.Op.Op
 
 /-! # What each operation means
 

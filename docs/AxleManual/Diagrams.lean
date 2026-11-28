@@ -47,10 +47,10 @@ def label (s : String) (size : Float := fs) (mono : Bool := false) (color : Colo
 
 /-- **A named, labelled box.** Arrows refer to it by `n`. -/
 def box (n : Lean.Name) (s : String) (fill : Color := plain) (mono : Bool := false)
-    (minW : Float := 0) (dashed : Bool := false) : D :=
+    (minW : Float := 0) (minH : Float := 0) (dashed : Bool := false) : D :=
   let (w, h) := textSize s (mono := mono)
   let w := max minW (w + 18)
-  let h := h + 10
+  let h := max minH (h + 10)
   let shape : D := roundedRect w h 5 (fill := .solid { color := fill })
     (stroke := { color := ink, width := 1, dash := if dashed then .dashed else .solid }) (name := some n)
   atop (label s (mono := mono)) shape
@@ -77,10 +77,11 @@ def group (title : String) (d : D) (fill : Color := Color.rgba 0 0 0 0.03) : D :
 def row (ds : List D) (gap : Float := 50) : D := hsep gap ds
 def col (ds : List D) (gap : Float := 34) : D := vsep gap ds
 
-/-- A legend of the palette. -/
-def legend : D :=
-  row (gap := 10) [box `lg1 "proven" proven, box `lg2 "trusted" trusted,
-    box `lg3 "external" external, box `lg4 "user code" user, box `lg5 "mathematics" math]
+/-- A legend of the palette, optionally without `external`. -/
+def legend (withExternal : Bool := true) : D :=
+  row (gap := 10) ([box `lg1 "proven" proven, box `lg2 "trusted" trusted] ++
+    (if withExternal then [box `lg3 "external" external] else []) ++
+    [box `lg4 "user code" user, box `lg5 "mathematics" math])
   |>.scopeNames
 
 end AxleManual.Dia

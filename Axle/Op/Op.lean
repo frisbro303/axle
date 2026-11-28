@@ -1,15 +1,15 @@
 import Axle.Tensor.Shape
 
-/-! # StableHLO's operations, as Axle models them
+/-! # Axle's operations
 
-The operations programs are made of, each on concrete shapes. Each is one StableHLO operation, or
-a short sequence of them (`identity`, `scale`, `sum`), and each has an exact meaning on real tensors
-(`Axle/StableHLO/Meaning.lean`). That the StableHLO printed for an operation computes its meaning is
-the central trusted assumption (`Axle/Trusted/EmitOp.lean`).
+The operations programs are made of, each on concrete shapes, with an exact meaning on real tensors
+(`Axle/Op/Meaning.lean`). Each lowers to one StableHLO operation, or a short sequence of them
+(`identity`, `scale`, `sum`), in `Axle/Trusted/Lower.lean`. That the lowered StableHLO computes the
+meaning is the central trusted assumption.
 
 An operation has two aspects, each one total `match` over this type, so adding a constructor makes
 the build fail until the new operation has both: its meaning (`Op.meaning`) and its StableHLO
-(`Backend.emitOp`). Entrywise functions are grouped in `UnOp` and `BinOp`, so adding one is one
+(`Lower.op`). Entrywise functions are grouped in `UnOp` and `BinOp`, so adding one is one
 constructor there. -/
 
 namespace Axle

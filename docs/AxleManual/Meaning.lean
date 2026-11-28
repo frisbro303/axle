@@ -15,22 +15,23 @@ tag := "meaning"
 %%%
 
 This chapter explains what `axle%` does with a definition: the program it builds, the meaning of
-that program, the proof that the program computes the definition, and the StableHLO module that
+that program, the proof that the program computes the definition, and the StableHLO program that
 XLA receives. None of this is something you write or need to look at. It is how Axle keeps its
 promise.
 
 ```diagram (cssScale := "0.075")
-row [box `f "your definition\nover ℝ, vectors, matrices" user,
+row (gap := 70) [box `f "your definition\nover ℝ, vectors, matrices" user,
      box `t "Term\none step per operation" proven,
-     box `h "StableHLO module\nwhat XLA runs" trusted]
-|> arrows [(`f, `t, "read, with a proof"), (`t, `h, "print")]
+     box `s "StableHLO program\ntyped" proven,
+     box `h "StableHLO text\nwhat XLA runs" external]
+|> arrows [(`f, `t, "read, with proof"), (`t, `s, "lower"), (`s, `h, "print")]
 ```
 
 # Programs
 
 `axle%` reads a definition and recognises the Mathlib operations in it: `+`, `*`, `*ᵥ`, `ᵀ`, `∑`,
 `Real.exp`, `Fin.foldl` and so on. From them it builds a program, a `Term`, in which every step
-applies one operation, and so prints as one line of StableHLO, or a few. For
+applies one operation, and so lowers to one StableHLO operation, or a few. For
 
 ```
 def affine (A : Matrix (Fin 2) (Fin 2) ℝ) (x b : Fin 2 → ℝ) : Fin 2 → ℝ := A *ᵥ x + b
@@ -83,26 +84,29 @@ proof would fail and compilation would stop with an error.
 
 # What XLA receives
 
-`Backend.toModule` prints a program as a StableHLO module, one operation per step. This is the
-module for `affine`, and the output is checked when the manual is built:
+`Term.toStableHLO` lowers a program to a program of Axle's typed model of StableHLO, one or a few
+StableHLO operations per step, computing in `f32` or `f64`. The model's types record the type of
+every operand and result, so the lowered program is well-typed StableHLO by construction.
+`Term.toModule` prints it as a StableHLO module. This is the module for `affine`, and the output is
+checked when the manual is built:
 
 ```lean (name := affineHlo)
-#eval IO.println (Backend.toModule affineTerm)
+#eval IO.println affineTerm.toModule
 ```
 
 ```leanOutput affineHlo (whitespace := Lean.Elab.Tactic.GuardMsgs.WhitespaceMode.lax)
-func.func @main(%x0: tensor<2x2xf32>, %x1: tensor<2xf32>, %x2: tensor<2xf32>) -> (tensor<2xf32>) {
-    %vo = stablehlo.dot_general %x0, %x1, contracting_dims = [1] x [0] : (tensor<2x2xf32>, tensor<2xf32>) -> tensor<2xf32>
-    %vno = stablehlo.add %vo, %x2 : tensor<2xf32>
-    return %vno : tensor<2xf32>
+func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tensor<2xf32>) -> (tensor<2xf32>) {
+  %0 = stablehlo.dot_general %arg0, %arg1, contracting_dims = [1] x [0] : (tensor<2x2xf32>, tensor<2xf32>) -> tensor<2xf32>
+  %1 = stablehlo.add %0, %arg2 : tensor<2xf32>
+  return %1 : tensor<2xf32>
 }
 ```
 
-The matrix–vector product is StableHLO's `dot_general`, and the addition its `add`. A loop prints
-as one `stablehlo.while`, whose counter `k` runs from `0` to `n - 1`, and the entries step `k` reads
+The matrix–vector product is StableHLO's `dot_general`, and the addition its `add`. A loop lowers
+to one `stablehlo.while`, whose counter `k` runs from `0` to `n - 1`, and the entries step `k` reads
 are taken with `dynamic_slice`.
 
 That the module computes the program's meaning is not proven. It is assumed, step by step: each
-operation's StableHLO computes its meaning, and the module computes the steps in order. The chapter
-on trust states these assumptions precisely. Together with the checked proof, they make a theorem
-about your definition a theorem about what XLA computes.
+operation's StableHLO computes its meaning, the program computes the steps in order, and the printed
+text is the typed program. The chapter on trust states these assumptions precisely. Together with
+the checked proof, they make a theorem about your definition a theorem about what XLA computes.

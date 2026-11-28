@@ -28,8 +28,8 @@ never write that proof, and you need no theorem at all to run a program.
 | Step | | Status |
 |---|---|---|
 | 1 | Operations with meanings in Mathlib's terms, programs with loops over arrays, StableHLO printer | done |
-| 2 | Typed StableHLO syntax, `f32` and `f64` | next |
-| 3 | `axle%`: reading Mathlib definitions, with a generated, checked proof | planned |
+| 2 | Typed StableHLO syntax, `f32` and `f64` | done (running on XLA is `f32` only) |
+| 3 | `axle%`: reading Mathlib definitions, with a generated, checked proof | next |
 | 4 | Remove the old traced front end | done (early) |
 | 5 | Loops in the reader (`Fin.foldl n (fun x k => step (ts k) x) x₀`) | planned |
 | 6 | Tests on XLA in both element types, and the manual | planned |
@@ -43,31 +43,37 @@ never write that proof, and you need no theorem at all to run a program.
 2. **Proving.** It states that the program computes `f` and proves it with `simp`, from one lemma
    per operation. Lean's kernel checks the proof, so the reader itself does not need to be trusted:
    if it built the wrong program, compilation fails.
-3. **Running.** The program prints as a StableHLO module, which XLA compiles for your hardware
-   through a PJRT plugin: by default XLA's CPU plugin, which the build fetches.
+3. **Running.** The program lowers to a typed StableHLO program, well typed by construction,
+   which prints as a StableHLO module. XLA compiles it for your hardware through a PJRT plugin: by
+   default XLA's CPU plugin, which the build fetches.
 
 ## What is trusted
 
-Exactly `Axle/Trusted/`, the C bridge `c/`, and XLA: that each operation prints as StableHLO
-computing its meaning, that programs and loops print faithfully, that buffers cross to the device
-unchanged, and that XLA implements StableHLO. Floating point is not analysed: theorems are about
+Exactly `Axle/Trusted/`, the C bridge `c/`, and XLA: that each operation lowers to StableHLO
+computing its meaning, that programs and loops lower and print faithfully, that buffers cross to
+the device unchanged, and that XLA implements StableHLO. That the StableHLO is well typed is not
+assumed: Lean checks it. Floating point is not analysed: theorems are about
 the exact mathematics over `ℝ`, which XLA computes in floating point. See [the manual](https://frisbro303.github.io/axle/How-Axle-works/Trust/).
 
 The build checks the boundary: `lake build Tests.Trust` fails if any file outside `Axle/Trusted/`
 contains `sorry`, `axiom`, `@[extern]` or another way out of Lean's logic.
 
 The build also checks the layers: `lake build Tests.Architecture` fails if a module imports a layer
-it may not (for example `Term` importing `Trusted`, or `Trusted` importing the reader). The allowed
-imports are the table `layers` in `Tests/Architecture.lean`.
+it may not (for example `Term` importing `Trusted`, or `Trusted` importing the reader), or if
+`StableHLO`, the foundation, imports anything beyond Lean's core library. The allowed imports are
+the table `layers` in `Tests/Architecture.lean`.
 
 ## Layout
 
+From the foundation up:
+
 | Directory | What it holds |
 |---|---|
-| `Axle/Tensor` | Shapes, positions and exact values, with bridges to `ℝ`, `Fin n → ℝ` and `Matrix` |
-| `Axle/StableHLO` | The operations (`Op`) and their meanings, in Mathlib's terms |
+| `Axle/StableHLO` | A typed model of StableHLO: shapes, tensor types, operations and programs (core Lean only) |
+| `Axle/Tensor` | Positions and exact values, with bridges to `ℝ`, `Fin n → ℝ` and `Matrix` |
+| `Axle/Op` | Axle's operations (`Op`) and their meanings, in Mathlib's terms |
 | `Axle/Term` | Programs (`Term`), with loops over arrays, and their meaning |
-| `Axle/Trusted` | Printing programs as StableHLO and running them on XLA (trusted) |
+| `Axle/Trusted` | Lowering programs to StableHLO, printing it, and running it on XLA (trusted) |
 | `c/` | The PJRT C bridge (trusted) |
 
 ## Building and testing

@@ -7,7 +7,7 @@ package axle where
 require mathlib from git
   "https://github.com/leanprover-community/mathlib4" @ "4cf60f1d6ade733526e1322acd03a057c662d204"
 
-/-! Axle is one library in layers (see `README.md`): `Tensor`, `StableHLO`, `Term`, and
+/-! Axle is one library in layers (see `README.md`): `StableHLO`, `Tensor`, `Op`, `Term`, and
 the trusted `Trusted`.
 
 It is one library (not one per layer) because the backend must be precompiled so that `#eval`

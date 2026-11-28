@@ -1,10 +1,9 @@
-import Axle.StableHLO.Meaning
+import Axle.Op.Meaning
 
 /-! # Programs
 
 A program (`Term Γ r`) computes tensors of shapes `r` from the tensors in scope, whose shapes are
-`Γ`. Every intermediate result is named (one operation per step, which is also one StableHLO line),
-and a variable is a position in the scope, so a program can only refer to what is in scope. -/
+`Γ`. Every intermediate result is named (one operation per step, as in StableHLO), and a variable is a position in the scope, so a program can only refer to what is in scope. -/
 
 namespace Axle
 

@@ -27,7 +27,7 @@ Entrywise functions are grouped in `UnOp` (one argument) and `BinOp` (two), so a
 three short `match`es and nothing else. Each is total, so the build fails until all three are
 given.
 
-First, add the constructor to `UnOp` in `Axle/StableHLO/Op.lean`:
+First, add the constructor to `UnOp` in `Axle/Op/Op.lean`:
 
 ```
 inductive UnOp where
@@ -38,7 +38,7 @@ inductive UnOp where
   | tanh
 ```
 
-Second, give its exact meaning in `UnOp.eval`, in `Axle/StableHLO/Meaning.lean`. This is a
+Second, give its exact meaning in `UnOp.eval`, in `Axle/Op/Meaning.lean`. This is a
 definition, about real numbers, and it must be exactly the Mathlib function the operation stands
 for, so that the proofs `axle%` generates go through:
 
@@ -46,21 +46,25 @@ for, so that the proofs `axle%` generates go through:
   | .tanh, x => Real.tanh x
 ```
 
-Third, give StableHLO's name for it in `UnOp.name`, in `Axle/Trusted/EmitOp.lean`:
+Third, lower it to StableHLO in `Lower.unary`, in `Axle/Trusted/Lower.lean`:
 
 ```
-  | .tanh => "tanh"
+  | .tanh => .tanh
 ```
 
 This line is trusted: nothing checks that `stablehlo.tanh` computes `Real.tanh`. Check its
-semantics in the StableHLO specification.
+semantics in the StableHLO specification. If Axle's model of StableHLO lacks the operation, add it
+first: a constructor of `UnaryFn` in `Axle/StableHLO/Syntax.lean`, and its name in `UnaryFn.mlir`,
+in `Axle/Trusted/Print.lean`.
 
 # Other operations
 
-An operation that is not entrywise is a new constructor of `Op`, in `Axle/StableHLO/Op.lean`, with
-its input and result shapes in its type and a docstring. Give its meaning in `Op.meaning`, stated
-with Mathlib's own operations, and its StableHLO in `emitOp`. Keep the StableHLO to one operation
-when possible. Then add a bridge lemma next to the others in `Axle/StableHLO/Meaning.lean`, saying
+An operation that is not entrywise is a new constructor of `Op`, in `Axle/Op/Op.lean`, with its
+input and result shapes in its type and a docstring. Give its meaning in `Op.meaning`, stated with
+Mathlib's own operations, and its lowering in `Lower.op`. Keep the StableHLO to one operation when
+possible. If the model of StableHLO lacks an operation it needs, add a constructor to
+`StableHLO.Op`, with the types of its operands and results in its type, and its text in
+`StableHLO.Op.mlir`. Then add a bridge lemma next to the others in `Axle/Op/Meaning.lean`, saying
 that its meaning, read through `toVec` or `toMatrix`, is the Mathlib operation. It should hold by
 `rfl`.
 
@@ -75,8 +79,13 @@ that function. Until then, these steps are all there is.
 Finally, add a golden test to `Tests/Ops.lean` showing the exact text the operation prints as:
 
 ```
-/-- info: %r = stablehlo.tanh %a : tensor<2xf32> -/
-#guard_msgs in #eval emit (.unary .tanh [2]) ["%a"]
+/--
+info: func.func @main(%arg0: tensor<2xf32>) -> (tensor<2xf32>) {
+  %0 = stablehlo.tanh %arg0 : tensor<2xf32>
+  return %0 : tensor<2xf32>
+}
+-/
+#guard_msgs in #eval emit (.unary .tanh [2])
 ```
 
 This is what a reviewer checks against the StableHLO specification, and the build fails if the

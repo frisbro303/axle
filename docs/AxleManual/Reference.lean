@@ -15,9 +15,23 @@ This part lists Axle's definitions, grouped by layer, with each definition's doc
 appears in the source. The user-facing API, `axle%` and running a compiled definition, will be
 listed here once it exists. What follows is the core it builds on.
 
-# Tensors and values
+# StableHLO
 
 {docstring Axle.Shape}
+
+{docstring Axle.StableHLO.ElemType}
+
+{docstring Axle.StableHLO.TensorType}
+
+{docstring Axle.StableHLO.Op}
+
+{docstring Axle.StableHLO.Prog}
+
+{docstring Axle.StableHLO.Var}
+
+{docstring Axle.StableHLO.Args}
+
+# Tensors and values
 
 {docstring Axle.Index}
 
@@ -63,11 +77,19 @@ listed here once it exists. What follows is the core it builds on.
 
 {docstring Axle.Term.meaning}
 
-# Printing and running
+# Lowering, printing and running
 
-{docstring Axle.Backend.emitOp}
+{docstring Axle.Lower.op}
 
-{docstring Axle.Backend.toModule}
+{docstring Axle.Lower.term}
+
+{docstring Axle.Term.toStableHLO}
+
+{docstring Axle.StableHLO.Op.mlir}
+
+{docstring Axle.StableHLO.Prog.toModule}
+
+{docstring Axle.Term.toModule}
 
 {docstring Axle.Term.run}
 

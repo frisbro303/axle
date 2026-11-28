@@ -1,15 +1,14 @@
 import Mathlib
+import Axle.StableHLO.Type
 
-/-! # Shapes, positions and values
+/-! # Positions and values
 
-A tensor of shape `[d₀, d₁, …]` has a value at every position `(i₀, i₁, …)` with `iₖ < dₖ`.
-Its exact meaning is a real number at each position (`Value`). Rank 2 is a Mathlib matrix,
-rank 1 a vector, rank 0 a real number; the bridges below turn one into the other. -/
+A tensor of shape `[d₀, d₁, …]` (`Shape`, from `Axle/StableHLO/Type.lean`) has a value at every
+position `(i₀, i₁, …)` with `iₖ < dₖ`. Its exact meaning is a real number at each position
+(`Value`). Rank 2 is a Mathlib matrix, rank 1 a vector, rank 0 a real number; the bridges below
+turn one into the other. -/
 
 namespace Axle
-
-/-- The dimensions of a tensor, outermost first. -/
-abbrev Shape := List ℕ
 
 /-- A position in a tensor of shape `s`. -/
 def Index : Shape → Type
@@ -23,9 +22,6 @@ instance Index.instDecidableEq : (s : Shape) → DecidableEq (Index s)
 instance Index.instFintype : (s : Shape) → Fintype (Index s)
   | [] => inferInstanceAs (Fintype Unit)
   | _ :: s => @instFintypeProd _ _ _ (Index.instFintype s)
-
-/-- The number of entries of a tensor of shape `s`. -/
-abbrev Shape.size (s : Shape) : ℕ := s.prod
 
 /-- Positions in row-major order: `(i₀, i₁, …)` is entry `i₀·(d₁·d₂⋯) + i₁·(d₂⋯) + …`. This is
 the layout of tensors in memory and in StableHLO. -/

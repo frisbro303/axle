@@ -39,7 +39,8 @@ example, the entry in row 1, column 2:
 example (X : Value [4, 3]) : X.toMatrix 1 2 = X (1, 2, ()) := rfl
 ```
 
-In memory, and in the StableHLO Axle prints, tensors are laid out in row-major order: position
+Shapes are StableHLO's (`Shape`, from Axle's model of StableHLO). In memory, and in the StableHLO
+Axle prints, tensors are laid out in row-major order: position
 $`(i_0, i_1, \dots)` is entry $`i_0 (d_1 d_2 \cdots) + i_1 (d_2 \cdots) + \cdots`. This is
 `Index.equivFin`, and the host type `Tensor s` stores exactly these bytes.
 
@@ -48,7 +49,8 @@ A sum over all the positions of a tensor is a sum over `Index s`. `Index.sum_vec
 
 # The operations
 
-Every program is built from ten {deftech}_operations_, which model StableHLO's. Each has its input
+Every program is built from ten {deftech}_operations_, each of which lowers to one StableHLO
+operation or a few, given in the table. Each has its input
 and result shapes in its type: `Op [[m, k], [k, n]] [[m, n]]` multiplies an $`m \times k` matrix
 by a $`k \times n` one. Each meaning is stated with Mathlib's own operations.
 

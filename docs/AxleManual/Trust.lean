@@ -27,11 +27,11 @@ assumes.
   * What is assumed
   * Where
 *
-  * Each operation prints as StableHLO that computes its meaning, in `Float32` arithmetic: one StableHLO operation, or for `identity`, `scale` and `sum` a short sequence. Rational literals are rounded to the nearest `Float32`.
-  * `Axle/Trusted/EmitOp.lean`
+  * Each operation lowers to StableHLO that computes its meaning, in floating-point arithmetic (`f32` when running): one StableHLO operation, or for `identity`, `scale` and `sum` a short sequence. Rational literals are rounded to the nearest float. A program lowers to its steps in order, a loop to one `stablehlo.while`, and step `k` of a loop reads entry `k` of its arrays. Loop counters are `i32`, exact below $`2^{31}`.
+  * `Axle/Trusted/Lower.lean`
 *
-  * A program prints as its steps in order, a loop as one `stablehlo.while`, and step `k` of a loop reads entry `k` of its arrays. Loop counters are `i32`, exact below $`2^{31}`.
-  * `Axle/Trusted/EmitProgram.lean`
+  * A typed StableHLO program prints as the StableHLO operations its constructors name, in order, with the operands its variables point to. Float literals print as their exact bits.
+  * `Axle/Trusted/Print.lean`
 *
   * Host tensors are row-major little-endian `Float32` bytes, and two foreign functions read an entry and run a module.
   * `Axle/Trusted/PJRT.lean`
@@ -46,6 +46,10 @@ assumes.
 The central assumption is the first. Each operation's StableHLO is short, and `Tests.Ops` shows the
 exact text printed for every operation, for a program and for a loop, so it can be reviewed against
 the StableHLO specification. The build fails if that text changes.
+
+What is not assumed is that the StableHLO is well typed. Axle's model of StableHLO
+(`Axle/StableHLO/`) records the types of every operand and result, so the lowered program is well
+typed by construction, and Lean checks it.
 
 # What is not covered
 

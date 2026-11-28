@@ -29,6 +29,39 @@ def ofList (s : Shape) (xs : List Float32) : Tensor s :=
   let (r, ()) ← runningSum.run (ofList [5] [1, 2, 3, 4, 5], ofList [] [0], ())
   IO.println (repr r)
 
+/-! Operations that lower to several StableHLO operations, or to constants. -/
+
+/-- info: [[1.000000, 0.000000], [0.000000, 1.000000]] -/
+#guard_msgs in #eval do
+  let t : Term [] [[2, 2]] := .op (.identity 2) .nil (.ret (.cons .here .nil))
+  let (r, ()) ← t.run ()
+  IO.println (repr r)
+
+/-- info: [0.500000, 0.500000] -/
+#guard_msgs in #eval do
+  let t : Term [] [[2]] := .op (.const [2] (1/2)) .nil (.ret (.cons .here .nil))
+  let (r, ()) ← t.run ()
+  IO.println (repr r)
+
+/-- info: [2.000000, 6.000000] -/
+#guard_msgs in #eval do
+  let t : Term [[], [2]] [[2]] :=
+    .op (.scale [2]) (.cons .here (.cons (.there .here) .nil)) (.ret (.cons .here .nil))
+  let (r, ()) ← t.run (ofList [] [2], ofList [2] [1, 3], ())
+  IO.println (repr r)
+
+/-- info: [6.000000] -/
+#guard_msgs in #eval do
+  let t : Term [[3]] [[]] := .op (.sum 3) (.cons .here .nil) (.ret (.cons .here .nil))
+  let (r, ()) ← t.run (ofList [3] [1, 2, 3], ())
+  IO.println (repr r)
+
+/-- info: [[1.000000, 4.000000], [2.000000, 5.000000], [3.000000, 6.000000]] -/
+#guard_msgs in #eval do
+  let t : Term [[2, 3]] [[3, 2]] := .op (.transpose 2 3) (.cons .here .nil) (.ret (.cons .here .nil))
+  let (r, ()) ← t.run (ofList [2, 3] [1, 2, 3, 4, 5, 6], ())
+  IO.println (repr r)
+
 /-! `addRows` on random inputs agrees with the same sum computed in Lean. -/
 #eval do
   let rows := random [3, 2] 1

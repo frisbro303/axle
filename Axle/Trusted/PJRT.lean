@@ -1,10 +1,10 @@
-import Axle.Trusted.EmitProgram
+import Axle.Trusted.Lower
 
 /-! # Trusted: running programs on a PJRT backend
 
 **Everything in `Axle/Trusted/` is assumed, not proven.** Host tensors are row-major
 little-endian `Float32` bytes, exactly what PJRT reads and writes, so data crosses to the device
-as one copy, unconverted. `Term.run` prints a program (`Backend.toModule`) and hands it with the
+as one copy, unconverted. `Term.run` prints a program (`Term.toModule`) and hands it with the
 input bytes to the C bridge (`c/axle_pjrt.c`), which compiles it (cached by module text) with the
 PJRT plugin named by `AXLE_PJRT_PLUGIN`, or else the CPU plugin the build fetched, and returns the
 result bytes.
@@ -94,7 +94,7 @@ end Internal
 /-- **Run a program on the backend**: its inputs are the variables in scope. -/
 def Term.run {ins r : List Shape} (t : Term ins r) (xs : Tensors ins) :
     IO (Tensors r) := do
-  let outs ← Internal.runRaw (Backend.toModule t) (Internal.tensorsData xs)
+  let outs ← Internal.runRaw (t.toModule .f32) (Internal.tensorsData xs)
     (Internal.shapesArray ins) (r.map (·.size.toUSize)).toArray
   return Internal.ofResults r outs.toList
 
