@@ -17,9 +17,9 @@ open AxleManual.Dia
 shortTitle := "Axle"
 %%%
 
-Axle is SciLean, fast: numerical programs are ordinary Lean definitions that are also the
-mathematics they compute, and they run on OpenXLA, the compiler behind JAX. A program is written
-once, as in JAX, generic in how its arrays are represented:
+In Axle, numerical programs are ordinary Lean definitions that are also the mathematics they
+compute, and they run fast on OpenXLA, the compiler behind JAX. A program is written once, as in
+JAX, generic in how its arrays are represented:
 
 ```
 def defect {A} [ArrayOps A] (X : A [4, 3]) : A [] :=
@@ -38,6 +38,8 @@ prove things with Mathlib, as usual. `jit defect` runs the same definition on XL
 to run a program, and none to connect it to what runs: the compiler from programs to StableHLO is
 proven correct, once, for all programs, and Lean checks that proof. What remains trusted is small:
 printing StableHLO as text, and XLA itself.
+
+Axle's source is at [github.com/frisbro303/axle](https://github.com/frisbro303/axle).
 
 *Status: under development.* The core works: a typed model of StableHLO with an exact meaning,
 programs with loops and sharing, the proven compiler, simp lemmas that turn programs into Mathlib's

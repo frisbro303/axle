@@ -45,6 +45,8 @@ inductive UnaryFn where
   | sqrt
   /-- `stablehlo.exponential`. -/
   | exponential
+  /-- `stablehlo.sign`: `-1`, `0` or `1`. -/
+  | sign
   deriving DecidableEq, Repr
 
 /-- Entrywise operations of two float operands. -/

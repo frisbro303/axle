@@ -18,8 +18,8 @@ deliberately left out, and explains how the build makes sure nothing else is ass
 
 # What is assumed
 
-Axle's {deftech}_trusted base_ is exactly the directory `Axle/Trusted/`, the C bridge `c/`, and
-XLA itself. Everything else is checked by Lean. Each trusted file begins by stating what it
+Axle's {deftech}_trusted base_ is exactly the directory `Axle/Trusted/`, which includes the C bridge
+to PJRT, and XLA itself. Everything else is checked by Lean. Each trusted file begins by stating what it
 assumes.
 
 :::table +header
@@ -34,7 +34,7 @@ assumes.
   * `Axle/Trusted/PJRT.lean`
 *
   * The C bridge passes buffers to and from the plugin unchanged.
-  * `c/axle_pjrt.c`
+  * `Axle/Trusted/axle_pjrt.c`
 *
   * The PJRT plugin and XLA compute each StableHLO operation's meaning (`Op.meaning`, `Axle/Semantics/`) in floating point, and the plugin implements the PJRT C API of the XLA commit pinned in `lakefile.lean`. By default the plugin is XLA's CPU plugin as prebuilt by zml/pjrt-artifacts; the build fetches it and the header and checks both by SHA-256.
   * external

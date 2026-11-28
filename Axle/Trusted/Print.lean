@@ -50,6 +50,7 @@ def UnaryFn.mlir : UnaryFn → String
   | .abs => "abs"
   | .sqrt => "sqrt"
   | .exponential => "exponential"
+  | .sign => "sign"
 
 def BinaryFn.mlir : BinaryFn → String
   | .add => "add"

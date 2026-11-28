@@ -3,9 +3,9 @@ import Axle.Trace.Tracer
 /-! # Writing programs
 
 A program is an ordinary Lean function, generic in how arrays are represented: its tensors have
-type `A s` for any `A` with `[ArrayOps A]`, as SciLean's programs are generic in their scalars.
-It is written as in JAX: entrywise arithmetic (`+`, `-`, `*`, `/`), `matmul`, `dot`, `sum`, `loop`
-(JAX's `fori_loop`), `a[i]` for entry `i` of an array, and `share` to compute a value once.
+type `A s` for any `A` with `[ArrayOps A]`. It is written as in JAX: entrywise arithmetic (`+`, `-`,
+`*`, `/`), `matmul`, `dot`, `sum`, `loop` (JAX's `fori_loop`), `a[i]` for entry `i` of an array, and
+`share` to compute a value once.
 
 ```
 def defect {A} [ArrayOps A] (X : A [4, 3]) : A [] :=
@@ -115,6 +115,8 @@ def abs (a : A s) : A s := ArrayOps.unary .abs a
 def sqrt (a : A s) : A s := ArrayOps.unary .sqrt a
 /-- Entrywise exponential. -/
 def exp (a : A s) : A s := ArrayOps.unary .exponential a
+/-- Entrywise sign: `-1`, `0` or `1`. -/
+def sign (a : A s) : A s := ArrayOps.unary .sign a
 
 /-- Copies of `a` along new leading dimensions `p`. -/
 def broadcast (p : Shape) (a : A s) : A (p ++ s) := ArrayOps.broadcast p a

@@ -56,6 +56,8 @@ variable (a b : Value s)
 @[simp] theorem abs_value : Arr.abs a = fun i => |a i| := rfl
 @[simp] theorem sqrt_value : Arr.sqrt a = fun i => Real.sqrt (a i) := rfl
 @[simp] theorem exp_value : Arr.exp a = fun i => Real.exp (a i) := rfl
+@[simp] theorem unary_sign_value : ArrayOps.unary .sign a = fun i => (SignType.sign (a i) : ℝ) := rfl
+@[simp] theorem sign_value : Arr.sign a = fun i => (SignType.sign (a i) : ℝ) := rfl
 
 @[simp] theorem const_value (c : ℚ) : (ArrayOps.const s c : Value s) = fun _ => (c : ℝ) := rfl
 @[simp] theorem arr_const_value (c : ℚ) : (Arr.const s c : Value s) = fun _ => (c : ℝ) := rfl

@@ -12,4 +12,5 @@ and prove what they compute with Mathlib. Layers, from the foundation up:
   (`Axle/Trace`);
 * printing StableHLO and running it on XLA (`Axle/Trusted`).
 
-What is assumed rather than proven is exactly `Axle/Trusted/` and the C bridge `c/`. -/
+What is assumed rather than proven is exactly `Axle/Trusted/`, which includes the C bridge to
+PJRT. -/

@@ -67,7 +67,7 @@ operation or a few, with a proof that these compute the meaning.
   * `iota`, `compare`, `select`
 *
   * `unary f s`
-  * `f` at each position: `negate`, `abs`, `sqrt`, `exponential`
+  * `f` at each position: `negate`, `abs`, `sqrt`, `exponential`, `sign`
   * the same
 *
   * `binary f s`

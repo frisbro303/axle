@@ -34,6 +34,7 @@ inductive UnaryFn where
   | abs
   | sqrt
   | exponential
+  | sign
   | tanh
 ```
 

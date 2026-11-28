@@ -6,7 +6,7 @@ import Axle.Tensor.Shape
 **Everything in `Axle/Trusted/` is assumed, not proven.** Host tensors are row-major
 little-endian `f32` or `f64` bytes, exactly what PJRT reads and writes, so data crosses to the
 device as one copy, unconverted. `Prog.run` prints a program (`Prog.toModule`) and hands it with the
-input bytes to the C bridge (`c/axle_pjrt.c`), which compiles it (cached by module text) with the
+input bytes to the C bridge (`Axle/Trusted/axle_pjrt.c`), which compiles it (cached by module text) with the
 PJRT plugin named by `AXLE_PJRT_PLUGIN`, or else the CPU plugin the build fetched, and returns the
 result bytes.
 

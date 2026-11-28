@@ -34,32 +34,23 @@ so.
 
 # Adding Axle to a project
 
-Add Axle as a dependency in your project's `lakefile.lean`, either from its git repository or from
-a local checkout:
+Axle's source is at [github.com/frisbro303/axle](https://github.com/frisbro303/axle). Add it as a
+dependency in your project's `lakefile.lean`:
 
 ```
-require axle from "../axle"
+require axle from git "https://github.com/frisbro303/axle" @ "main"
 ```
 
 Then `import Axle` gives the whole library, including Mathlib.
 
 # Running on other hardware
 
-Axle runs programs through PJRT, XLA's interface to hardware. A PJRT plugin is a shared library
-that exports the standard entry point `GetPjrtApi`. By default Axle loads the CPU plugin it
-fetched. To use another, such as a GPU plugin or Apple's Metal plugin, name it in the environment
-variable `AXLE_PJRT_PLUGIN`:
+Axle runs on the CPU out of the box. To run on a GPU or other hardware, point `AXLE_PJRT_PLUGIN` at
+that hardware's PJRT plugin:
 
 ```
 export AXLE_PJRT_PLUGIN=/path/to/pjrt_c_api_gpu_plugin.so
 ```
-
-Axle is compiled against the PJRT C API of the pinned XLA commit. PJRT keeps that API compatible
-across minor versions, since every argument structure carries its own size, so a plugin built from
-a nearby XLA works. The CPU plugin runs every operation; another plugin may not support every
-StableHLO operation Axle emits. On a platform without a prebuilt CPU plugin, everything except
-running programs still works until you set `AXLE_PJRT_PLUGIN`: you can write programs, print their
-StableHLO, prove theorems about them, and build this manual.
 
 # Checking the installation
 

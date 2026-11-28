@@ -63,6 +63,7 @@ noncomputable def UnaryFn.eval : UnaryFn → ℝ → ℝ
   | .abs, x => |x|
   | .sqrt, x => Real.sqrt x
   | .exponential, x => Real.exp x
+  | .sign, x => (SignType.sign x : ℝ)
 
 /-- What an entrywise operation of two operands computes. -/
 noncomputable def BinaryFn.eval : BinaryFn → ℝ → ℝ → ℝ

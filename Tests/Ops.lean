@@ -19,6 +19,7 @@ def opNeg (a : A [2]) : A [2] := -a
 def opAbs (a : A [2]) : A [2] := abs a
 def opSqrt (a : A [2]) : A [2] := sqrt a
 def opExp (a : A [2]) : A [2] := exp a
+def opSign (a : A [2]) : A [2] := sign a
 def opAdd (a b : A [2]) : A [2] := a + b
 def opSub (a b : A [2]) : A [2] := a - b
 def opMul (a b : A [2]) : A [2] := a * b
@@ -97,6 +98,14 @@ info: func.func @main(%arg0: tensor<2xf32>) -> (tensor<2xf32>) {
 }
 -/
 #guard_msgs in #eval IO.println (stablehlo opExp)
+
+/--
+info: func.func @main(%arg0: tensor<2xf32>) -> (tensor<2xf32>) {
+  %0 = stablehlo.sign %arg0 : tensor<2xf32>
+  return %0 : tensor<2xf32>
+}
+-/
+#guard_msgs in #eval IO.println (stablehlo opSign)
 
 /--
 info: func.func @main(%arg0: tensor<2xf32>, %arg1: tensor<2xf32>) -> (tensor<2xf32>) {

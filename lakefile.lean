@@ -87,10 +87,10 @@ target pjrt_cpu pkg : Unit := Job.async do
 
 /-- The C bridge, compiled against the fetched header, with the path of the CPU plugin built in. -/
 target axle_pjrt.o pkg : System.FilePath := do
-  let oFile := pkg.buildDir / "c" / "axle_pjrt.o"
+  let oFile := pkg.buildDir / "Trusted" / "axle_pjrt.o"
   let headerJob ← pjrt_c_api.h.fetch
   let pluginJob ← pjrt_cpu.fetch
-  let srcJob ← inputTextFile <| pkg.dir / "c" / "axle_pjrt.c"
+  let srcJob ← inputTextFile <| pkg.dir / "Axle" / "Trusted" / "axle_pjrt.c"
   let srcJob := (srcJob.zipWith (fun src _ => src) headerJob).zipWith (fun src _ => src) pluginJob
   let weakArgs := #["-I", (← getLeanIncludeDir).toString, "-I", (pkg.buildDir / "include").toString]
   let define := (pjrtCpuFile? pkg).toArray.map fun p => s!"-DAXLE_PJRT_DEFAULT_PLUGIN=\"{p}\""

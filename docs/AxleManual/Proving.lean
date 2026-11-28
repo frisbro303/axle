@@ -41,7 +41,7 @@ numbers. In its body it can use:
   * `sum a`, `sumLast s t a`
   * the sum of all entries, or over trailing dimensions
 *
-  * `sqrt a`, `exp a`, `abs a`
+  * `sqrt a`, `exp a`, `abs a`, `sign a`
   * entrywise functions
 *
   * `eye n`, `broadcast p a`, `reshape t a`

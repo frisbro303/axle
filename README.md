@@ -5,8 +5,8 @@
   </picture>
 </h1>
 
-SciLean, fast: numerical programs are ordinary Lean definitions that are also the mathematics they
-compute, and they run on OpenXLA, the compiler behind JAX.
+Numerical programs that are ordinary Lean definitions, are the mathematics they compute, and run
+fast on OpenXLA, the compiler behind JAX.
 
 **[Read the manual](https://frisbro303.github.io/axle/)**
 
@@ -54,7 +54,7 @@ connect it to what runs: the compiler to StableHLO is proven correct once, for a
 
 ## What is trusted
 
-Exactly `Axle/Trusted/`, the C bridge `c/`, and XLA: that the printed text is the typed StableHLO
+Exactly `Axle/Trusted/` (which includes the C bridge to PJRT) and XLA: that the printed text is the typed StableHLO
 program, that buffers cross to the device unchanged, and that XLA computes each StableHLO
 operation's meaning. The compiler and the typing of the StableHLO are not trusted: Lean checks them.
 Floating point is not analysed: theorems are about the exact mathematics over `ℝ`, which XLA
@@ -78,9 +78,8 @@ From the foundation up:
 | `Axle/StableHLO` | A typed model of StableHLO: shapes, tensor types, operations and programs (core Lean only) |
 | `Axle/Tensor` | Positions and exact values, with bridges to `ℝ`, `Fin n → ℝ` and `Matrix` |
 | `Axle/Semantics` | The exact meaning of StableHLO programs |
-| `Axle/Trusted` | Printing StableHLO and running it on XLA (trusted) |
+| `Axle/Trusted` | Printing StableHLO and running it on XLA, with the PJRT C bridge (trusted) |
 | `Axle/Trace` | `ArrayOps` and its two instances (`Value`, `Tracer`), the compiler and its proof, `jit` |
-| `c/` | The PJRT C bridge (trusted) |
 
 ## Building and testing
 
@@ -113,15 +112,10 @@ lake exe axle-manual
 
 It writes the site to `docs/_out/html-multi`.
 
-## No comments
+## Contributing
 
-Lean files have no plain comments (`--`, `/- -/`). Docstrings and module docs are allowed.
-`lake build Tests` fails on a plain comment, and a pre-commit hook rejects commits that contain
-one. Enable the hook once per clone:
-
-```sh
-git config core.hooksPath .githooks
-```
+Lean files have no plain comments, only docstrings. Run `git config core.hooksPath .githooks` once
+to have a hook check this before each commit.
 
 ## Acknowledgements
 
