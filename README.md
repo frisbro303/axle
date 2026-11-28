@@ -75,10 +75,11 @@ From the foundation up:
 
 | Directory | What it holds |
 |---|---|
-| `Axle/StableHLO` | A typed model of StableHLO: shapes, tensor types, operations and programs (core Lean only) |
+| `Axle/Trusted/StableHLO` | A typed model of StableHLO: shapes, tensor types, operations and programs (core Lean only; trusted) |
 | `Axle/Tensor` | Positions and exact values, with bridges to `ℝ`, `Fin n → ℝ` and `Matrix` |
-| `Axle/Semantics` | The exact meaning of StableHLO programs |
-| `Axle/Trusted` | Printing StableHLO and running it on XLA, with the PJRT C bridge (trusted) |
+| `Axle/Trusted/Semantics` | The exact meaning of StableHLO programs (trusted) |
+| `Axle/Trusted/Print` | Printing StableHLO as text (core Lean only; trusted) |
+| `Axle/Trusted/Runtime` | Running StableHLO on XLA, with the PJRT C bridge (trusted) |
 | `Axle/Trace` | `ArrayOps` and its two instances (`Value`, `Tracer`), the compiler and its proof, `jit` |
 
 ## Building and testing

@@ -3,17 +3,19 @@ import Lean.Meta.Constructions.CtorIdx
 
 /-! # The trust checks
 
-Fails the build if anything outside `Axle/Trusted/` steps outside what Lean checks
+Fails the build if anything outside `Axle/Trusted/Runtime/` steps outside what Lean checks
 (`lake build Tests.Trust`, no PJRT plugin needed). The checks read Lean's environment, not the
 source text, so they see exactly what Lean elaborated:
 
-* **Axioms.** Every declaration of a module of `Axle` outside `Axle.Trusted` depends only on Lean's
-  standard axioms, `propext`, `Classical.choice` and `Quot.sound`. A `sorry` (`sorryAx`) or a
-  `native_decide` (which adds an axiom of its own) anywhere underneath would show up here.
+* **Axioms.** Every declaration of a module of `Axle` outside `Axle.Trusted.Runtime` depends only
+  on Lean's standard axioms, `propext`, `Classical.choice` and `Quot.sound`. A `sorry` (`sorryAx`)
+  or a `native_decide` (which adds an axiom of its own) anywhere underneath would show up here.
 * **Escape hatches.** No such declaration is an `axiom`, an `opaque` constant (which `partial`
   definitions are), `unsafe`, `@[extern]` or `@[implemented_by]`. These are the ways to give Lean a
-  value or an implementation it does not check, and only `Axle/Trusted/` may use them. The one
-  exception is the `ctorIdx` function Lean itself generates for every inductive type.
+  value or an implementation it does not check, and only the runtime, `Axle/Trusted/Runtime/`, may
+  use them. The model of StableHLO, its meaning and the printer are trusted to match StableHLO, but
+  they are ordinary Lean definitions and are checked like the rest. The one exception is the
+  `ctorIdx` function Lean itself generates for every inductive type.
 
 That Lean's kernel accepted every declaration, and nothing was added to the environment without
 it, is checked by replaying them through the kernel: `lake env leanchecker Axle`. -/
@@ -37,11 +39,12 @@ def standardAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 def moduleOf? (env : Environment) (n : Name) : Option Name :=
   (env.getModuleIdxFor? n).map fun i => env.header.moduleNames[i.toNat]!
 
-/-- Declarations of `Axle`'s modules outside `Axle.Trusted`. -/
+/-- Declarations of `Axle`'s modules outside `Axle.Trusted.Runtime`. -/
 def checkedDecls (env : Environment) : Array Name :=
   env.constants.map₁.fold (init := #[]) fun acc n _ =>
     match moduleOf? env n with
-    | some m => if (`Axle).isPrefixOf m && !(`Axle.Trusted).isPrefixOf m then acc.push n else acc
+    | some m =>
+      if (`Axle).isPrefixOf m && !(`Axle.Trusted.Runtime).isPrefixOf m then acc.push n else acc
     | none => acc
 
 /-- Whether `n` is the `ctorIdx` function Lean generates for an inductive type, or its runtime
@@ -82,8 +85,8 @@ def violationsOf (names : Array Name) : CoreM (Array String) := do
 def checkTrust : CoreM String := do
   let bad ← violationsOf (checkedDecls (← getEnv))
   unless bad.isEmpty do
-    throwError m!"outside Axle/Trusted/:\n{"\n".intercalate bad.toList}"
-  return s!"{(checkedDecls (← getEnv)).size} declarations outside Axle/Trusted/ use only Lean's \
+    throwError m!"outside Axle/Trusted/Runtime/:\n{"\n".intercalate bad.toList}"
+  return s!"{(checkedDecls (← getEnv)).size} declarations outside Axle/Trusted/Runtime/ use only Lean's \
     standard axioms and no escape hatch"
 
 /-! The checker catches each way out of Lean's logic. -/

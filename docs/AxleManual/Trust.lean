@@ -31,12 +31,12 @@ assumes.
   * `Axle/Trusted/Print.lean`
 *
   * Host tensors are row-major little-endian `f32` or `f64` bytes, and three foreign functions read an entry and run a module.
-  * `Axle/Trusted/PJRT.lean`
+  * `Axle/Trusted/Runtime/PJRT.lean`
 *
   * The C bridge passes buffers to and from the plugin unchanged.
-  * `Axle/Trusted/axle_pjrt.c`
+  * `Axle/Trusted/Runtime/axle_pjrt.c`
 *
-  * The PJRT plugin and XLA compute each StableHLO operation's meaning (`Op.meaning`, `Axle/Semantics/`) in floating point, and the plugin implements the PJRT C API of the XLA commit pinned in `lakefile.lean`. By default the plugin is XLA's CPU plugin as prebuilt by zml/pjrt-artifacts; the build fetches it and the header and checks both by SHA-256.
+  * The PJRT plugin and XLA compute each StableHLO operation's meaning (`Op.meaning`, `Axle/Trusted/Semantics/`) in floating point, and the plugin implements the PJRT C API of the XLA commit pinned in `lakefile.lean`. By default the plugin is XLA's CPU plugin as prebuilt by zml/pjrt-artifacts; the build fetches it and the header and checks both by SHA-256.
   * external
 :::
 

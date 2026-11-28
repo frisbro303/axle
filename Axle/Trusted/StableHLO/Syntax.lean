@@ -1,4 +1,4 @@
-import Axle.StableHLO.Type
+import Axle.Trusted.StableHLO.Type
 
 /-! # StableHLO programs, typed
 
@@ -13,7 +13,7 @@ Where StableHLO's operations take attributes that fix how dimensions line up (`d
 the attributes when printing, so that no invalid combination can be written. Loops are counted:
 `loop n` runs its step `n` times, and prints as a `stablehlo.while` with an `i32` counter.
 
-The exact meaning of programs is `Prog.meaning` (`Axle/Semantics/`). The printer
+The exact meaning of programs is `Prog.meaning` (`Axle/Trusted/Semantics/`). The printer
 (`Axle/Trusted/Print.lean`) gives each constructor its StableHLO text. -/
 
 namespace Axle.StableHLO

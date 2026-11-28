@@ -4,11 +4,18 @@ import Axle.Tensor.Shape
 /-! # Trusted: running programs on a PJRT backend
 
 **Everything in `Axle/Trusted/` is assumed, not proven.** Host tensors are row-major
-little-endian `f32` or `f64` bytes, exactly what PJRT reads and writes, so data crosses to the
-device as one copy, unconverted. `Prog.run` prints a program (`Prog.toModule`) and hands it with the
-input bytes to the C bridge (`Axle/Trusted/axle_pjrt.c`), which compiles it (cached by module text) with the
-PJRT plugin named by `AXLE_PJRT_PLUGIN`, or else the CPU plugin the build fetched, and returns the
-result bytes.
+little-endian `f32` or `f64` bytes, exactly Lean's `Float32` and `Float` and exactly what PJRT
+reads and writes, so data crosses to the device as one copy, unconverted, and no rounding happens
+outside the program. `Prog.run` prints a program (`Prog.toModule`) and hands it with the input
+bytes to the C bridge (`Axle/Trusted/Runtime/axle_pjrt.c`), which runs it with the PJRT plugin named by
+`AXLE_PJRT_PLUGIN`, or else the CPU plugin the build fetched (its path is built into the bridge),
+and returns the result bytes.
+
+The bridge compiles each module once and caches the executable by its text for the rest of the
+process, so later calls only upload, execute and download. It compiles with one replica and one
+partition (a serialized `xla.CompileOptionsProto`; empty options would leave the replica count at
+0, on which XLA aborts). It frees every PJRT buffer, event and error, and reports the message of a
+failed PJRT call as an `IO` error.
 
 What is trusted: the bridge passes buffers to and from the plugin unchanged, and the plugin
 implements StableHLO's semantics in `f32` and `f64`. -/

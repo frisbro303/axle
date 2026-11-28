@@ -26,7 +26,7 @@ Entrywise functions are StableHLO's `UnaryFn` (one operand) and `BinaryFn` (two)
 the model of StableHLO, its meaning, its printing, and the API. Each `match` involved is total, so
 the build fails until all are given.
 
-First, add the constructor to `UnaryFn` in `Axle/StableHLO/Syntax.lean`:
+First, add the constructor to `UnaryFn` in `Axle/Trusted/StableHLO/Syntax.lean`:
 
 ```
 inductive UnaryFn where
@@ -38,7 +38,7 @@ inductive UnaryFn where
   | tanh
 ```
 
-Second, give its exact meaning in `UnaryFn.eval`, in `Axle/Semantics/Meaning.lean`. This is a
+Second, give its exact meaning in `UnaryFn.eval`, in `Axle/Trusted/Semantics/Meaning.lean`. This is a
 definition, about real numbers, and it should be exactly the Mathlib function the operation stands
 for, so that `simp` turns programs into Mathlib's terms:
 

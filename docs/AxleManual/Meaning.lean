@@ -63,7 +63,7 @@ few, each name a variable in scope, and a loop a StableHLO loop. The model's typ
 of every operand and result, so the program is well-typed StableHLO by construction.
 
 The model has its own exact meaning, `Prog.meaning`, defined operation by operation over the real
-numbers (`Axle/Semantics/`). `Expr.compile_spec` proves that the compiled program's meaning is the
+numbers (`Axle/Trusted/Semantics/`). `Expr.compile_spec` proves that the compiled program's meaning is the
 traced program's, for every operation, loop and shared value, once and for all programs. With the
 step above, the StableHLO that `jit f` runs computes `f` on exact values:
 

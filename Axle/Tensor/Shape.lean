@@ -1,9 +1,9 @@
 import Mathlib
-import Axle.StableHLO.Type
+import Axle.Trusted.StableHLO.Type
 
 /-! # Positions and values
 
-A tensor of shape `[d₀, d₁, …]` (`Shape`, from `Axle/StableHLO/Type.lean`) has a value at every
+A tensor of shape `[d₀, d₁, …]` (`Shape`, from `Axle/Trusted/StableHLO/Type.lean`) has a value at every
 position `(i₀, i₁, …)` with `iₖ < dₖ`. Its exact meaning is a real number at each position
 (`Value`). Rank 2 is a Mathlib matrix, rank 1 a vector, rank 0 a real number; the bridges below
 turn one into the other. -/

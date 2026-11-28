@@ -1,4 +1,4 @@
-import Axle.Semantics.Meaning
+import Axle.Trusted.Semantics.Meaning
 
 /-! # Traced programs
 

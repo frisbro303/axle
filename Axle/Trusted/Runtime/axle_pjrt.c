@@ -1,9 +1,3 @@
-// Axle ⇄ OpenXLA bridge: compile and run StableHLO via a PJRT plugin.
-// Axle computes in f32 or f64. Buffers cross as raw little-endian bytes, exactly Lean's `Float32`
-// or `Float`: nothing is converted, so no rounding happens outside the program.
-//
-// Compiled executables are cached by module text, so a `jit`ted function compiles once and every
-// later call only uploads, executes and downloads. Every PJRT buffer, event and error is freed.
 #include <lean/lean.h>
 #include <dlfcn.h>
 #include <stdint.h>
@@ -16,10 +10,8 @@ static const PJRT_Api *api = NULL;
 static PJRT_Client *client = NULL;
 static PJRT_Device *device = NULL;
 
-// The message of the last failed PJRT call, for error reporting.
 static char last_error[1024];
 
-// Records and frees `err`; returns whether there was an error.
 static int failed(PJRT_Error *err) {
   if (!err) return 0;
   PJRT_Error_Message_Args ma = {.struct_size = PJRT_Error_Message_Args_STRUCT_SIZE, .error = err};
@@ -38,7 +30,6 @@ static void destroy_event(PJRT_Event *ev) {
   failed(api->PJRT_Event_Destroy(&da));
 }
 
-// Waits for `ev` (if any) and frees it; returns whether waiting failed.
 static int await_event(PJRT_Event *ev) {
   if (!ev) return 0;
   PJRT_Event_Await_Args aw = {.struct_size = PJRT_Event_Await_Args_STRUCT_SIZE, .event = ev};
@@ -71,9 +62,6 @@ static int load_plugin(const char *path) {
   return 0;
 }
 
-// A serialized `xla.CompileOptionsProto` with
-//   executable_build_options (field 3) { num_replicas (field 4): 1, num_partitions (field 5): 1 }.
-// Empty options leave num_replicas at 0, which makes XLA abort ("Check failed: replica_count > 0").
 static const char compile_options[] = {0x1a, 0x04, 0x20, 0x01, 0x28, 0x01};
 
 static PJRT_LoadedExecutable *compile(const char *code, size_t len) {
@@ -86,7 +74,6 @@ static PJRT_LoadedExecutable *compile(const char *code, size_t len) {
   return ca.executable;
 }
 
-// Executables by module text. Entries live for the whole process, like `jit`ted functions.
 typedef struct cache_entry {
   uint64_t hash;
   size_t len;
@@ -122,12 +109,10 @@ static PJRT_Buffer *upload(const void *data, PJRT_Buffer_Type type, const int64_
     .client = client, .data = data, .type = type, .dims = dims, .num_dims = ndims,
     .host_buffer_semantics = PJRT_HostBufferSemantics_kImmutableOnlyDuringCall, .device = device};
   if (failed(api->PJRT_Client_BufferFromHostBuffer(&ba))) return NULL;
-  // With `kImmutableOnlyDuringCall` the host data is already copied; the event only needs freeing.
   if (await_event(ba.done_with_host_buffer)) { destroy_buffer(ba.buffer); return NULL; }
   return ba.buffer;
 }
 
-// Runs `exe` on `args`, writing its `nout` results to `outs`; returns whether it failed.
 static int execute(PJRT_LoadedExecutable *exe, PJRT_Buffer **args, size_t nargs,
     PJRT_Buffer **outs, size_t nout) {
   PJRT_ExecuteOptions opts = {.struct_size = PJRT_ExecuteOptions_STRUCT_SIZE};
@@ -155,8 +140,6 @@ static lean_obj_res io_err(const char *what) {
   return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(msg)));
 }
 
-// The plugin named by `AXLE_PJRT_PLUGIN`, or else the CPU plugin the build fetched (its path is
-// built in as `AXLE_PJRT_DEFAULT_PLUGIN`; there is none on platforms without a prebuilt plugin).
 static int ensure_loaded(lean_obj_res *err) {
   if (api) return 1;
   const char *path = getenv("AXLE_PJRT_PLUGIN");
@@ -181,8 +164,6 @@ static int ensure_loaded(lean_obj_res *err) {
   return 1;
 }
 
-/* ---- Host tensors: fast element access and bulk conversion. ---- */
-
 LEAN_EXPORT float axle_f32_get(b_lean_obj_arg bytes, size_t i) {
   float x;
   memcpy(&x, lean_sarray_cptr(bytes) + 4 * i, 4);
@@ -195,29 +176,6 @@ LEAN_EXPORT double axle_f64_get(b_lean_obj_arg bytes, size_t i) {
   return x;
 }
 
-/* f32 bytes to a Lean `FloatArray` (f64, exact). */
-LEAN_EXPORT lean_obj_res axle_f32_to_floatarray(b_lean_obj_arg bytes) {
-  size_t n = lean_sarray_size(bytes) / 4;
-  lean_object *arr = lean_alloc_sarray(sizeof(double), n, n);
-  const uint8_t *src = lean_sarray_cptr(bytes);
-  double *dst = lean_float_array_cptr(arr);
-  for (size_t i = 0; i < n; i++) { float x; memcpy(&x, src + 4 * i, 4); dst[i] = x; }
-  return arr;
-}
-
-/* A Lean `FloatArray` to f32 bytes (each entry rounded to nearest f32). */
-LEAN_EXPORT lean_obj_res axle_floatarray_to_f32(b_lean_obj_arg a) {
-  size_t n = lean_sarray_size(a);
-  lean_object *arr = lean_alloc_sarray(1, 4 * n, 4 * n);
-  const double *src = lean_float_array_cptr(a);
-  uint8_t *dst = lean_sarray_cptr(arr);
-  for (size_t i = 0; i < n; i++) { float x = (float)src[i]; memcpy(dst + 4 * i, &x, 4); }
-  return arr;
-}
-
-/* Run a (cached) StableHLO program. `ins`: row-major bytes of each input; `shapes`: each
-   input's dimensions; `outSizes`: the number of entries of each result; `elem`: the float type
-   (0 for f32, 1 for f64). Returns each result's bytes. */
 LEAN_EXPORT lean_obj_res axle_pjrt_run(b_lean_obj_arg code, b_lean_obj_arg ins, b_lean_obj_arg shapes,
     b_lean_obj_arg out_sizes, uint8_t elem, lean_obj_arg world) {
   PJRT_Buffer_Type type = elem == 1 ? PJRT_Buffer_Type_F64 : PJRT_Buffer_Type_F32;

@@ -61,7 +61,7 @@ lake build Tests
 ```
 
 It builds the library and its checks, including the architecture check and a check that no Lean
-file has a plain comment. Four of them matter most here. `Tests.Ops` prints the StableHLO of every
+or C file has a plain comment. Four of them matter most here. `Tests.Ops` prints the StableHLO of every
 operation, of programs, loops and shared values, and fails if the text differs from what is
 expected. `Tests.Run` runs those programs on XLA, in `f32` and `f64`, and checks their results.
 `Tests.Meaning` proves what they compute, and checks that the compiler's correctness theorem uses

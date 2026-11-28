@@ -1,4 +1,4 @@
-import Axle.StableHLO.Syntax
+import Axle.Trusted.StableHLO.Syntax
 import Axle.Tensor.Shape
 
 /-! # What StableHLO programs mean

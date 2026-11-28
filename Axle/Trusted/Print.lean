@@ -1,9 +1,9 @@
-import Axle.StableHLO.Syntax
+import Axle.Trusted.StableHLO.Syntax
 
 /-! # Trusted: StableHLO programs as text
 
 **Everything in `Axle/Trusted/` is assumed, not proven.** `Prog.toModule` prints a typed StableHLO
-program (`Axle/StableHLO/Syntax.lean`) as a module in StableHLO's textual form, which is what XLA
+program (`Axle/Trusted/StableHLO/Syntax.lean`) as a module in StableHLO's textual form, which is what XLA
 receives. Every value gets a fresh name `%0`, `%1`, …, and the inputs are `%arg0`, `%arg1`, ….
 
 What is trusted: each constructor of `Op` prints as the StableHLO operation its docstring names,
