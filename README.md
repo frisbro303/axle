@@ -1,4 +1,9 @@
-# Axle
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/axle-logo-dark.svg">
+    <img alt="Axle" src="docs/logo/axle-logo.svg" height="80">
+  </picture>
+</h1>
 
 Write numerical algorithms as ordinary Mathlib definitions, prove things about them, and run them
 fast on OpenXLA.
@@ -91,3 +96,16 @@ one. Enable the hook once per clone:
 ```sh
 git config core.hooksPath .githooks
 ```
+
+## Acknowledgements
+
+Axle stands on the shoulders of [SciLean](https://github.com/lecopivo/SciLean), Tomáš Skřivan's
+library for scientific computing in Lean 4. SciLean showed that Lean can be a language for
+numerical computing, not only for proofs: that numerical code can be written as ordinary Lean
+definitions, and that Lean's own machinery, `simp` above all, can turn mathematical
+specifications into programs that run. Axle's approach owes a great deal to that work and to the
+community around it.
+
+Axle runs on [OpenXLA](https://openxla.org) and, like [JAX](https://github.com/jax-ml/jax),
+reaches hardware through PJRT. Its default CPU plugin is prebuilt by
+[zml/pjrt-artifacts](https://github.com/zml/pjrt-artifacts).

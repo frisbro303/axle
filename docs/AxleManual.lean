@@ -47,6 +47,15 @@ definition, and what is trusted. *Guides* cover writing definitions Axle can com
 operation, and the library's sharp edges. *Reference* lists the API with each definition's
 documentation.
 
+*Acknowledgements.* Axle stands on the shoulders of
+[SciLean](https://github.com/lecopivo/SciLean), Tomáš Skřivan's library for scientific computing in
+Lean 4. SciLean showed that Lean can be a language for numerical computing, not only for proofs:
+that numerical code can be written as ordinary Lean definitions, and that Lean's own machinery,
+`simp` above all, can turn mathematical specifications into programs that run. Axle's approach
+owes a great deal to that work and to the community around it. Axle runs on OpenXLA and, like JAX,
+reaches hardware through PJRT; its default CPU plugin is prebuilt by
+[zml/pjrt-artifacts](https://github.com/zml/pjrt-artifacts).
+
 *Conventions.* Examples that run programs on XLA are shown but not run, because building the manual
 does not require a PJRT plugin. A *shape* is a list of dimensions, such as `[4, 3]` for a matrix
 with four rows and three columns.
