@@ -8,6 +8,8 @@
 Write numerical algorithms as ordinary Mathlib definitions, prove things about them, and run them
 fast on OpenXLA.
 
+**[Read the manual](https://frisbro303.github.io/axle/)**
+
 ```lean
 def defect (X : Matrix (Fin 4) (Fin 3) ℝ) : ℝ :=
   ∑ i, ∑ j, ((Xᵀ * X - 1 : Matrix (Fin 3) (Fin 3) ℝ) i j) ^ 2
@@ -86,6 +88,18 @@ the C bridge is compiled against and a prebuilt CPU plugin for your platform (fr
 pinned SHA-256s. This needs network access once, `curl`, `tar`, `sha256sum` or `shasum`, and a C
 compiler. To run on other hardware, set `AXLE_PJRT_PLUGIN` to another PJRT plugin. To move to a
 newer XLA, change the pins in `lakefile.lean` together.
+
+## The manual
+
+The manual is at <https://frisbro303.github.io/axle/>, rebuilt from `docs/` on every push to
+`main`. To build it locally:
+
+```sh
+cd docs
+lake exe axle-manual
+```
+
+It writes the site to `docs/_out/html-multi`.
 
 ## No comments
 

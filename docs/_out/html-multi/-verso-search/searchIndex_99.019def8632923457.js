@@ -1,1 +1,0 @@
-window.docContents[99].resolve({"/Guides/#guides":{"contents":"These guides are recipes for specific tasks. They assume you have taken the tour, and they point to\nthe chapters of the previous part for the ideas behind each step.\n\n\n\n\n\n\n\n","context":"Axle: Mathlib definitions, compiled to StableHLO","header":"3. Guides","id":"/Guides/#guides"}});
