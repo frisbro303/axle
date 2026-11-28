@@ -1,57 +1,43 @@
-import Axle.Operation.Table
+import Axle.StableHLO.Meaning
 
 /-! # Programs
 
-A program (`Term Γ r`) computes the tensors of shapes `r` from the variables in scope `Γ`. Every
-intermediate result is named (one operation per step, which is also one StableHLO line), and a
-variable is a position in the scope, so a program can only refer to what is in scope: there are
-no names to keep apart. Loops carry several tensors and bind a counter. -/
+A program (`Term Γ r`) computes tensors of shapes `r` from the tensors in scope, whose shapes are
+`Γ`. Every intermediate result is named (one operation per step, which is also one StableHLO line),
+and a variable is a position in the scope, so a program can only refer to what is in scope. -/
 
 namespace Axle
 
-/-- What a variable stands for: a tensor of some shape, or a loop counter. -/
-inductive Kind where
-  | tensor (s : Shape)
-  | counter
-  deriving DecidableEq
+/-- The shapes of the tensors in scope, innermost first. -/
+abbrev Scope := List Shape
 
-/-- The variables in scope, innermost first. -/
-abbrev Scope := List Kind
+/-- A variable of shape `s` in scope `Γ`: its position. -/
+inductive Var : Scope → Shape → Type
+  /-- The innermost tensor in scope. -/
+  | here {Γ : Scope} {s : Shape} : Var (s :: Γ) s
+  /-- A variable of the rest of the scope. -/
+  | there {Γ : Scope} {s t : Shape} : Var Γ s → Var (t :: Γ) s
 
-/-- The kinds of a list of tensors. -/
-abbrev Shape.kinds (ss : List Shape) : Scope := ss.map Kind.tensor
-
-/-- A variable of kind `k` in scope `Γ`: its position. -/
-inductive Var : Scope → Kind → Type
-  | here {Γ : Scope} {k : Kind} : Var (k :: Γ) k
-  | there {Γ : Scope} {k k' : Kind} : Var Γ k → Var (k' :: Γ) k
-
-/-- Run-time index arithmetic over loop counters (offsets of `slice` and `updateSlice`). -/
-inductive IndexExpr (Γ : Scope) where
-  | lit (n : ℕ)
-  | var (v : Var Γ .counter)
-  | add (a b : IndexExpr Γ)
-  | mul (a b : IndexExpr Γ)
-  | sub (a b : IndexExpr Γ)
-
-/-- The tensor arguments of an operation: variables of the right shapes. -/
+/-- The arguments of an operation: variables of the right shapes. -/
 inductive Args (Γ : Scope) : List Shape → Type
+  /-- No arguments. -/
   | nil : Args Γ []
-  | cons {s : Shape} {ss : List Shape} (v : Var Γ (.tensor s)) (rest : Args Γ ss) : Args Γ (s :: ss)
+  /-- One more argument, `v`, in front of `rest`. -/
+  | cons {s : Shape} {ss : List Shape} (v : Var Γ s) (rest : Args Γ ss) : Args Γ (s :: ss)
 
-/-- **Programs.** `Term Γ r`: from the variables in `Γ`, compute tensors of shapes `r`.
+/-- Arrays of `n` entries, of shapes `as`. -/
+abbrev Shape.arrays (n : ℕ) (as : List Shape) : List Shape := as.map (n :: ·)
 
-* `ret xs`: the result is the variables `xs`;
-* `op o ι xs body`: apply operation `o` (with run-time indices `ι`) to `xs`, name its results,
-  continue with `body`;
-* `loop n down init step body`: starting from `init`, run `step` `n` times (its counter runs
-  `0, …, n-1`, or down from `n-1`), then continue with `body` on the final state. -/
+/-- **Programs.** `Term Γ r`: from the tensors in scope `Γ`, compute tensors of shapes `r`. -/
 inductive Term : Scope → List Shape → Type
+  /-- The result is the variables `xs`. -/
   | ret {Γ : Scope} {r : List Shape} (xs : Args Γ r) : Term Γ r
-  | op {Γ : Scope} {ins outs r : List Shape} (o : Op ins outs) (ι : Fin o.indices → IndexExpr Γ)
-      (xs : Args Γ ins) (body : Term (Shape.kinds outs ++ Γ) r) : Term Γ r
-  | loop {Γ : Scope} {ss r : List Shape} (n : ℕ) (down : Bool) (init : Args Γ ss)
-      (step : Term (.counter :: Shape.kinds ss ++ Γ) ss) (body : Term (Shape.kinds ss ++ Γ) r) :
-      Term Γ r
+  /-- Apply `o` to `xs`; its results are new variables in `body`. -/
+  | op {Γ : Scope} {ins outs r : List Shape} (o : Op ins outs) (xs : Args Γ ins)
+      (body : Term (outs ++ Γ) r) : Term Γ r
+  /-- `n` steps from the state `init`. Step `k` sees entry `k` of each array of `arrays`, then the
+  state; `body` sees the final state. -/
+  | loop {Γ : Scope} {as ss r : List Shape} (n : ℕ) (arrays : Args Γ (Shape.arrays n as))
+      (init : Args Γ ss) (step : Term (as ++ (ss ++ Γ)) ss) (body : Term (ss ++ Γ) r) : Term Γ r
 
 end Axle

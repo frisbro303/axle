@@ -1,17 +1,14 @@
-import Axle.Tensor.Shape
-import Axle.Float.Model
-import Axle.Float.Sums
-import Axle.Operation.Table
-import Axle.Operation.Certificate
-import Axle.Term.Error
-import Axle.Term.Certificate
-import Axle.Term.Rename
-import Axle.Backend.StableHLO
-import Axle.Backend.Run
-import Axle.Program.Compile
-import Axle.Program.Api
-import Axle.Derivative.Gradient
-import Axle.Program.Gradient
-import Axle.Program.Vmap
-import Axle.LinearAlgebra.Certified
-import Axle.Program.Lemmas
+import Axle.Term.Meaning
+import Axle.Trusted.PJRT
+
+/-! # Axle: Mathlib definitions, compiled to StableHLO
+
+Under redesign (see `DESIGN.md`). Currently:
+
+* operations (`Op`) and their meanings in Mathlib's terms (`Axle/StableHLO`);
+* programs (`Term`) and their meaning (`Axle/Term`);
+* printing programs as StableHLO and running them on XLA (`Axle/Trusted`).
+
+The reader that compiles Mathlib definitions to programs comes next.
+
+What is assumed rather than proven is exactly `Axle/Trusted/` and the C bridge `c/`. -/

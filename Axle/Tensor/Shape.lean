@@ -72,6 +72,14 @@ def Value.toMatrix {m n : ℕ} (v : Value [m, n]) : Matrix (Fin m) (Fin n) ℝ :
     Value.ofMatrix v.toMatrix = v := by
   funext ⟨i, j, u⟩; cases u; rfl
 
+/-- The exact values of a list of tensors. -/
+def Values : List Shape → Type
+  | [] => Unit
+  | s :: ss => Value s × Values ss
+
+/-- One value as a list of one. -/
+def Values.single {s : Shape} (v : Value s) : Values [s] := (v, ())
+
 /-- Rank-2 values are Mathlib matrices. -/
 def Value.matrixEquiv (m n : ℕ) : Value [m, n] ≃ Matrix (Fin m) (Fin n) ℝ where
   toFun := Value.toMatrix
@@ -92,6 +100,18 @@ def Value.matrixEquiv (m n : ℕ) : Value [m, n] ≃ Matrix (Fin m) (Fin n) ℝ 
     (c • v).toMatrix = c • v.toMatrix := rfl
 
 @[simp] theorem Value.toMatrix_zero {m n : ℕ} : (0 : Value [m, n]).toMatrix = 0 := rfl
+
+/-- A sum over the positions of a vector is a sum over `Fin n`. -/
+theorem Index.sum_vector {n : ℕ} (f : Index [n] → ℝ) : ∑ l, f l = ∑ j : Fin n, f (j, ()) :=
+  Fintype.sum_equiv (Equiv.prodPUnit (Fin n)) _ _ fun _ => rfl
+
+/-- A sum over the positions of a matrix is a double sum over rows and columns. -/
+theorem Index.sum_matrix {m n : ℕ} (f : Index [m, n] → ℝ) :
+    ∑ o, f o = ∑ i : Fin m, ∑ j : Fin n, f (i, j, ()) := by
+  calc ∑ o, f o = ∑ p : Fin m × (Fin n × Unit), f p := rfl
+    _ = ∑ i : Fin m, ∑ q : Fin n × Unit, f (i, q) := Fintype.sum_prod_type _
+    _ = _ := Finset.sum_congr rfl fun i _ => by
+      rw [Fintype.sum_prod_type]; simp; rfl
 
 end Axle
 

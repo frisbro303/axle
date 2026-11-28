@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+root=$(git rev-parse --show-toplevel)
+staged=$(mktemp -d)
+trap 'rm -rf "$staged"' EXIT
+git ls-files -z -- '*.lean' | xargs -0 git checkout-index --prefix="$staged/" --
+cd "$root"
+lean --run Tests/Comments.lean "$staged"

@@ -1,0 +1,56 @@
+import VersoManual
+import Axle
+
+open Verso.Genre Manual
+open Verso.Genre.Manual.InlineLean
+
+#doc (Manual) "Sharp bits" =>
+
+%%%
+tag := "sharp-bits"
+%%%
+
+This chapter collects the places where Axle behaves differently from what one might expect. Most
+come from the gap between exact real numbers, which your definitions are about, and `Float32`,
+which XLA computes with.
+
+# Floating point is not analysed
+
+Your definition, and every theorem about it, is about real numbers. XLA computes it in `Float32`,
+rounding the result of each operation, so the numbers it returns differ from the exact values.
+Usually the difference is small. For ill-conditioned problems it can be large, and Axle will not
+tell you.
+
+# Division by zero and square roots of negative numbers
+
+In Mathlib, `x / 0 = 0`, and `Real.sqrt x = 0` for negative `x`. XLA returns infinity or NaN there
+instead. At these inputs the program XLA runs does not compute your definition, and a theorem
+about the definition says nothing about XLA's results. Avoid them, or prove that your inputs avoid
+them.
+
+# Overflow
+
+Real numbers do not overflow, but `Float32` does, above about $`3.4 \times 10^{38}`. A program
+whose intermediate values exceed that returns infinity, whatever the exact value is. `Real.exp`
+overflows already at about $`88`.
+
+# Numerals are exact
+
+A numeral in your definition, such as `1/3`, is an exact real number. XLA uses the nearest
+`Float32`, so it is rounded before any computation happens.
+
+# Dimensions must be concrete
+
+XLA compiles a program for fixed shapes, so the dimensions in a definition's type must be numbers,
+as in `Matrix (Fin 4) (Fin 3) ℝ`. A definition generic in `n` can be proved about once, for all
+`n`, and compiled for each `n` you need.
+
+# Loops are limited to 2³¹ steps
+
+Loop counters are `i32` in StableHLO, so a `Fin.foldl` of $`2^{31}` steps or more does not run as
+written.
+
+# Only `Float32` for now
+
+Programs run in `Float32`. Running in `f64` is the next step of the redesign. Your definition, over
+the real numbers, does not depend on the element type.

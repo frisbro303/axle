@@ -1,312 +1,268 @@
-{"99":
- "<code>Bool.true : Bool</code><span class=\"sep\"></span><code class=\"docstring\">The Boolean value `true`, not to be confused with the proposition `True`.</code>",
+{"99": "<code>ℚ</code>",
  "98":
- "<code>Axle.Term.checkable {Γ : Scope} {r : List Shape} : Term Γ r → Bool</code><span class=\"sep\"></span><code class=\"docstring\">A check: loop-free, of checkable operations only.</code>",
- "97": "<code>t.checkable = true</code>",
- "96": "<code>Term Γ [s]</code>",
- "95":
- "<code>Axle.Term.certify {u : ℝ} (hu : 0 ≤ u) {Γ : Scope} {s : Shape} (t : Term Γ [s]) (hc : t.checkable = true)\n  (hd : Term.DimSafe u t) (x : Env Γ) (hA : (Term.amp u t (AEnv.one Γ)).1 &lt; 2) {C M : Values [s]}\n  (hC : Term.Allowed u t x C) (hM : Term.Allowed u t.majorant (Env.abs Γ x) M) (i : Index s) :\n  |(t.meaning x).1 i| ≤ |C.1 i| + ((Term.amp u t (AEnv.one Γ)).1 - 1) / (2 - (Term.amp u t (AEnv.one Γ)).1) * M.1 i</code><span class=\"sep\"></span><code class=\"docstring\">**The certificate theorem.** Let `t` be a check (`checkable`, with its shape conditions), `x`\nthe float inputs it is applied to (as reals), `C` any result the hardware may return for `t` on\nthem, and `M` any result it may return for the majorant program on their absolute values. Then the\nexact value of the check is bounded by computed quantities only:\n`|t x| ≤ |C| + (A - 1) / (2 - A) · M`, where `A = amp` depends only on `t`'s shapes.</code>",
- "94":
- "<code class=\"docstring\">`bound` tactic for proving inequalities via straightforward recursion on expression structure.\n\nAn example use case is\n\n```\n-- Calc example: A weak lower bound for `z ↦ z^2 + c`\nlemma le_sqr_add (c z : ℝ) (cz : ‖c‖ ≤ ‖z‖) (z3 : 3 ≤ ‖z‖) :\n    2 * ‖z‖ ≤ ‖z^2 + c‖ := by\n  calc ‖z^2 + c‖\n    _ ≥ ‖z^2‖ - ‖c‖ := by bound\n    _ ≥ ‖z^2‖ - ‖z‖ := by  bound\n    _ ≥ (‖z‖ - 1) * ‖z‖ := by\n      rw [mul_comm, mul_sub_one, ← pow_two, ← norm_pow]\n    _ ≥ 2 * ‖z‖ := by bound\n```\n\n`bound` is built on top of `aesop`, and uses\n1. Apply lemmas registered via the `@[bound]` attribute\n2. Forward lemmas registered via the `@[bound_forward]` attribute\n3. Local hypotheses from the context\n4. Optionally: additional hypotheses provided as `bound [h₀, h₁]` or similar. These are added to the\n   context as if by `have := hᵢ`.\n\nThe functionality of `bound` overlaps with `positivity` and `gcongr`, but can jump back and forth\nbetween `0 ≤ x` and `x ≤ y`-type inequalities.  For example, `bound` proves\n  `0 ≤ c → b ≤ a → 0 ≤ a * c - b * c`\nby turning the goal into `b * c ≤ a * c`, then using `mul_le_mul_of_nonneg_right`.  `bound` also\ncontains lemmas for goals of the form `1 ≤ x, 1 &lt; x, x ≤ 1, x &lt; 1`.  Conversely, `gcongr` can prove\ninequalities for more types of relations, supports all `positivity` functionality, and is likely\nfaster since it is more specialized (not built atop `aesop`).</code>",
+ "<code>Axle.Op.const (s : Shape) (c : ℚ) : Op [] [s]</code><span class=\"sep\"></span><code class=\"docstring\">Every entry the rational `c`.</code>",
+ "97":
+ "<code>Axle.Op : List Shape → List Shape → Type</code><span class=\"sep\"></span><code class=\"docstring\">The operations, with the shapes of their inputs and of their results.</code>",
+ "96": "<code>Fin m</code>",
+ "95": "<code>Index [m, n]</code>",
+ "94": "<code>Index [m, n] → ℝ</code>",
  "93":
- "<code>Axle.Values.Close (ss : List Shape) : Values ss → Values ss → Values ss → Prop</code><span class=\"sep\"></span><code class=\"docstring\">Float inputs (as reals) `X` within `E` of exact inputs `x`, entrywise.</code>",
+ "<code>Axle.Index.sum_matrix {m n : ℕ} (f : Index [m, n] → ℝ) : ∑ o, f o = ∑ i, ∑ j, f (i, j, ())</code><span class=\"sep\"></span><code class=\"docstring\">A sum over the positions of a matrix is a double sum over rows and columns.</code>",
  "92":
- "<code>Axle.Term.Safe (u : ℝ) {Γ : Scope} {r : List Shape} : Term Γ r → Env Γ → Env Γ → Prop</code><span class=\"sep\"></span><code class=\"docstring\">The side conditions of `bound`: every operation's shape and data conditions.</code>",
- "91":
- "<code>Axle.Env.Close (Γ : Scope) : Env Γ → Env Γ → Env Γ → Prop</code><span class=\"sep\"></span><code class=\"docstring\">Float values `X` within `E` of exact values `x` (counters equal).</code>",
- "90":
- "<code>Axle.Term.Allowed (u : ℝ) {Γ : Scope} {r : List Shape} : Term Γ r → Env Γ → Values r → Prop</code><span class=\"sep\"></span><code class=\"docstring\">**The results the hardware may return for a program** on float inputs `X` (as reals).</code>",
- "9": "<code>affine (a x b : Axle.Matrix 2 2) : Axle.Matrix 2 2</code>",
- "89": "<code>Term.Allowed u t X C</code>",
- "88": "<code>Values r</code>",
- "87": "<code>Env Γ</code>",
- "86": "<code>Term Γ r</code>",
- "85":
- "<code>LE.le.{u} {α : Type u} [self : LE α] : α → α → Prop</code><span class=\"sep\"></span><code class=\"docstring\">The less-equal relation: `x ≤ y`\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `≤` in identifiers is `le`.</code>",
- "84": "<code>0 ≤ u</code>",
- "83":
- "<code>Axle.Term.error {u : ℝ} (hu : 0 ≤ u) {Γ : Scope} {r : List Shape} {t : Term Γ r} {X : Env Γ} {C : Values r}\n  (hC : Term.Allowed u t X C) {x E : Env Γ} {B : Values r} :\n  Env.Close Γ X x E → Term.Safe u t x E → Term.bound u t x E = some B → Values.Close r C (t.meaning x) B</code><span class=\"sep\"></span><code class=\"docstring\">**The error theorem.** Every result the hardware may return for a loop-free program, on inputs\nwithin `E` of the exact ones, is within `bound` of the program's meaning, entrywise — whatever\norder its sums were computed in.</code>",
- "82":
- "<code>Option.none.{u} {α : Type u} : Option α</code><span class=\"sep\"></span><code class=\"docstring\">No value.</code>",
- "81":
- "<code>Option.{u} (α : Type u) : Type u</code><span class=\"sep\"></span><code class=\"docstring\">Optional values, which are either `some` around a value from the underlying type or `none`.\n\n`Option` can represent nullable types or computations that might fail. In the codomain of a function\ntype, it can also represent partiality.</code>",
- "80":
- "<code>Axle.Env : Scope → Type</code><span class=\"sep\"></span><code class=\"docstring\">Values for the variables in scope.</code>",
- "8":
- "<code class=\"docstring\">A type universe. `Type ≡ Type 0`, `Type u ≡ Sort (u + 1)`.</code>",
- "79":
- "<code>Axle.Scope : Type</code><span class=\"sep\"></span><code class=\"docstring\">The variables in scope, innermost first.</code>",
- "78": "<code>Scope</code>",
- "77":
- "<code>Real : Type</code><span class=\"sep\"></span><code class=\"docstring\">The type `ℝ` of real numbers constructed as equivalence classes of Cauchy sequences of rational\nnumbers.</code>",
- "76": "<code>ℝ</code>",
- "75":
- "<code>Axle.Term.bound (u : ℝ) {Γ : Scope} {r : List Shape} : Term Γ r → Env Γ → Env Γ → Option (Values r)</code><span class=\"sep\"></span><code class=\"docstring\">An entrywise error bound for a loop-free program of rounding operations, from exact values `x`\nof the variables and their errors `E` (`none` for loops and XLA's factorizations).</code>",
- "74":
- "<code>Axle.Values.single {s : Shape} (v : Value s) : Values [s]</code><span class=\"sep\"></span><code class=\"docstring\">One value as a list of one.</code>",
- "73":
- "<code>Axle.Env.ofValues {ss : List Shape} : Values ss → Env (Shape.kinds ss)</code><span class=\"sep\"></span><code class=\"docstring\">The values of several tensors as variables in scope.</code>",
- "72":
- "<code>Axle.Term.meaning {Γ : Scope} {r : List Shape} : Term Γ r → Env Γ → Values r</code><span class=\"sep\"></span><code class=\"docstring\">**The meaning of a program.**</code>",
- "71":
- "<code>Option.some.{u} {α : Type u} (val : α) : Option α</code><span class=\"sep\"></span><code class=\"docstring\">Some value of type `α`.</code>",
- "70":
- "<code>Axle.compileFn {F : Type} {ins : List Shape} {out : Shape} [Traceable F ins out] (f : F) :\n  Option (Term (Shape.kinds ins) [out])</code><span class=\"sep\"></span><code class=\"docstring\">The program `f` compiles to (`none` if it reads a name it never bound, which programs written\nwith `loop`/`share` never do).</code>",
- "7":
- "<code>Nat : Type</code><span class=\"sep\"></span><code class=\"docstring\">The natural numbers, starting at zero.\n\nThis type is special-cased by both the kernel and the compiler, and overridden with an efficient\nimplementation. Both use a fast arbitrary-precision arithmetic library (usually\n[GMP](https://gmplib.org/)); at runtime, `Nat` values that are sufficiently small are unboxed.</code>",
- "69": "<code>compileFn f = some t</code>",
- "68":
- "<code>Axle.Shape.kinds (ss : List Shape) : Scope</code><span class=\"sep\"></span><code class=\"docstring\">The kinds of a list of tensors.</code>",
- "67":
- "<code>Axle.Term : Scope → List Shape → Type</code><span class=\"sep\"></span><code class=\"docstring\">**Programs.** `Term Γ r`: from the variables in `Γ`, compute tensors of shapes `r`.\n\n* `ret xs`: the result is the variables `xs`;\n* `op o ι xs body`: apply operation `o` (with run-time indices `ι`) to `xs`, name its results,\n  continue with `body`;\n* `loop n down init step body`: starting from `init`, run `step` `n` times (its counter runs\n  `0, …, n-1`, or down from `n-1`), then continue with `body` on the final state.</code>",
- "66": "<code>Term (Shape.kinds ins) [out]</code>",
- "65":
- "<code>Axle.compileFn_meaning {F : Type} {ins : List Shape} {out : Shape} [Traceable F ins out] (f : F)\n  {t : Term (Shape.kinds ins) [out]} (h : compileFn f = some t) (xs : Values ins) :\n  t.meaning (Env.ofValues xs) = Values.single (meaning f xs)</code><span class=\"sep\"></span><code class=\"docstring\">**What runs is what the program means.** If `f` compiles (it always does for programs written\nwith Axle's operations, `loop` and `share`), the compiled program — the one `jit` prints as\nStableHLO — means `meaning f`.</code>",
- "64":
- "<code class=\"docstring\">This tactic applies to a goal whose target has the form `x ~ x`,\nwhere `~` is equality, heterogeneous equality or any relation that\nhas a reflexivity lemma tagged with the attribute @[refl].</code>",
- "63": "<code>Axle.Name.input (i : ℕ) : Name</code>",
- "62": "<code>Axle.NEnv.val (self : NEnv) (s : Shape) : Name → Value s</code>",
- "61":
- "<code>Axle.eval_arg {s : Shape} (ρ : NEnv) (n : Name) : Expr.eval ρ (Expr.arg n) = ρ.val s n</code>",
- "60":
- "<code>Axle.toMatrix_eval_mul {m n k : ℕ} (ρ : NEnv) (a : Axle.Matrix m n) (b : Axle.Matrix n k) :\n  (Expr.eval ρ (a * b)).toMatrix = (Expr.eval ρ a).toMatrix * (Expr.eval ρ b).toMatrix</code>",
- "6":
- "<code>Axle.Expr.sum {s : Shape} (x : Expr s) : Scalar</code><span class=\"sep\"></span><code class=\"docstring\">The sum of all entries.</code>",
- "59":
- "<code>Axle.Value.toMatrix_add {m n : ℕ} (v w : Value [m, n]) : (v + w).toMatrix = v.toMatrix + w.toMatrix</code>",
- "58":
- "<code>Axle.eval_add {s : Shape} (ρ : NEnv) (a b : Expr s) : Expr.eval ρ (a + b) = Expr.eval ρ a + Expr.eval ρ b</code>",
- "57":
- "<code>Axle.traceable_expr {s : Shape} (e : Expr s) (i : ℕ) : Traceable.trace e i = e</code>",
- "56":
- "<code>Axle.traceable_fun {s : Shape} {F : Type} {ins : List Shape} {out : Shape} [Traceable F ins out] (f : Expr s → F)\n  (i : ℕ) : Traceable.trace f i = Traceable.trace (f (Expr.arg (Name.input i))) (i + 1)</code>",
- "55":
- "<code>Axle.trace_fun {s : Shape} {F : Type} {ins : List Shape} {out : Shape} [Traceable F ins out] (f : Expr s → F) :\n  trace f = Traceable.trace (f (Expr.arg (Name.input 0))) 1</code>",
- "54":
- "<code class=\"docstring\">The `simp` tactic uses lemmas and hypotheses to simplify the main goal target or\nnon-dependent hypotheses. It has many variants:\n- `simp` simplifies the main goal target using lemmas tagged with the attribute `[simp]`.\n- `simp [h₁, h₂, ..., hₙ]` simplifies the main goal target using the lemmas tagged\n  with the attribute `[simp]` and the given `hᵢ`'s, where the `hᵢ`'s are expressions.-\n- If an `hᵢ` is a defined constant `f`, then `f` is unfolded. If `f` has equational lemmas associated\n  with it (and is not a projection or a `reducible` definition), these are used to rewrite with `f`.\n- `simp [*]` simplifies the main goal target using the lemmas tagged with the\n  attribute `[simp]` and all hypotheses.\n- `simp only [h₁, h₂, ..., hₙ]` is like `simp [h₁, h₂, ..., hₙ]` but does not use `[simp]` lemmas.\n- `simp [-id₁, ..., -idₙ]` simplifies the main goal target using the lemmas tagged\n  with the attribute `[simp]`, but removes the ones named `idᵢ`.\n- `simp at h₁ h₂ ... hₙ` simplifies the hypotheses `h₁ : T₁` ... `hₙ : Tₙ`. If\n  the target or another hypothesis depends on `hᵢ`, a new simplified hypothesis\n  `hᵢ` is introduced, but the old one remains in the local context.\n- `simp at *` simplifies all the hypotheses and the target.\n- `simp [*] at *` simplifies target and all (propositional) hypotheses using the\n  other hypotheses.</code>",
- "53":
- "<code>Axle.trace {F : Type} {ins : List Shape} {out : Shape} [Traceable F ins out] (f : F) : Expr out</code><span class=\"sep\"></span><code class=\"docstring\">The traced program of `f`.</code>",
- "52":
- "<code>Axle.inputEnv (ins : List Shape) : ℕ → Values ins → NEnv</code><span class=\"sep\"></span><code class=\"docstring\">Named values of inputs.</code>",
- "51":
- "<code>Axle.Expr.eval (ρ : NEnv) {s : Shape} : Expr s → Value s</code><span class=\"sep\"></span><code class=\"docstring\">**What a traced program means.**</code>",
- "50":
- "<code class=\"docstring\">* `unfold id` unfolds all occurrences of definition `id` in the target.\n* `unfold id1 id2 ...` is equivalent to `unfold id1; unfold id2; ...`.\n* `unfold id at h` unfolds at the hypothesis `h`.\n\nDefinitions can be either global or local definitions.\n\nFor non-recursive global definitions, this tactic is identical to `delta`.\nFor recursive global definitions, it uses the \"unfolding lemma\" `id.eq_def`,\nwhich is generated for each recursive definition, to unfold according to the recursive definition given by the user.\nOnly one level of unfolding is performed, in contrast to `simp only [id]`, which unfolds definition `id` recursively.</code>",
- "5":
- "<code>Axle.Expr.hadamard {s : Shape} (a b : Expr s) : Expr s</code><span class=\"sep\"></span><code class=\"docstring\">Entrywise product.</code>",
- "49":
- "<code>HAdd.hAdd.{u, v, w} {α : Type u} {β : Type v} {γ : outParam (Type w)} [self : HAdd α β γ] : α → β → γ</code><span class=\"sep\"></span><code class=\"docstring\">`a + b` computes the sum of `a` and `b`.\nThe meaning of this notation is type-dependent.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `+` in identifiers is `add`.</code>",
- "48":
- "<code>HMul.hMul.{u, v, w} {α : Type u} {β : Type v} {γ : outParam (Type w)} [self : HMul α β γ] : α → β → γ</code><span class=\"sep\"></span><code class=\"docstring\">`a * b` computes the product of `a` and `b`.\nThe meaning of this notation is type-dependent.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `*` in identifiers is `mul`.</code>",
- "47":
- "<code>Eq.{u_1} {α : Sort u_1} : α → α → Prop</code><span class=\"sep\"></span><code class=\"docstring\">The equality relation. It has one introduction rule, `Eq.refl`.\nWe use `a = b` as notation for `Eq a b`.\nA fundamental property of equality is that it is an equivalence relation.\n```\nvariable (α : Type) (a b c d : α)\nvariable (hab : a = b) (hcb : c = b) (hcd : c = d)\n\nexample : a = d :=\n  Eq.trans (Eq.trans hab (Eq.symm hcb)) hcd\n```\nEquality is much more than an equivalence relation, however. It has the important property that every assertion\nrespects the equivalence, in the sense that we can substitute equal expressions without changing the truth value.\nThat is, given `h1 : a = b` and `h2 : p a`, we can construct a proof for `p b` using substitution: `Eq.subst h1 h2`.\nExample:\n```\nexample (α : Type) (a b : α) (p : α → Prop)\n        (h1 : a = b) (h2 : p a) : p b :=\n  Eq.subst h1 h2\n\nexample (α : Type) (a b : α) (p : α → Prop)\n    (h1 : a = b) (h2 : p a) : p b :=\n  h1 ▸ h2\n```\nThe triangle in the second presentation is a macro built on top of `Eq.subst` and `Eq.symm`, and you can enter it by typing `\\t`.\nFor more information: [Equality](https://lean-lang.org/theorem_proving_in_lean4/quantifiers_and_equality.html#equality)\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `=` in identifiers is `eq`.</code>",
- "46":
  "<code>Unit.unit : Unit</code><span class=\"sep\"></span><code class=\"docstring\">The only element of the unit type.\n\nIt can be written as an empty tuple: `()`.</code>",
- "45":
+ "91":
  "<code>Prod.mk.{u, v} {α : Type u} {β : Type v} (fst : α) (snd : β) : α × β</code><span class=\"sep\"></span><code class=\"docstring\">Constructs a pair. This is usually written `(x, y)` instead of `Prod.mk x y`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `(a, b)` in identifiers is `mk`.</code>",
- "44":
- "<code>List.cons.{u} {α : Type u} (head : α) (tail : List α) : List α</code><span class=\"sep\"></span><code class=\"docstring\">The list whose first element is `head`, where `tail` is the rest of the list.\nUsually written `head :: tail`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `::` in identifiers is `cons`.\n\n * The recommended spelling of `[a]` in identifiers is `singleton`.</code>",
- "43":
- "<code class=\"docstring\">`by tac` constructs a term of the expected type by running the tactic(s) `tac`.</code>",
- "42":
- "<code>Axle.Value.toMatrix {m n : ℕ} (v : Value [m, n]) : _root_.Matrix (Fin m) (Fin n) ℝ</code>",
- "41": "<code>Value [2, 2]</code>",
- "40": "<code>affine' (a x b : Axle.Matrix 2 2) : Axle.Matrix 2 2</code>",
- "4":
- "<code>Axle.Scalar : Type</code><span class=\"sep\"></span><code class=\"docstring\">A traced scalar.</code>",
- "39":
- "<code>Axle.Value (s : Shape) : Type</code><span class=\"sep\"></span><code class=\"docstring\">The exact value of a tensor of shape `s`: a real number at each position.</code>",
- "38":
- "<code>Axle.Values : List Shape → Type</code><span class=\"sep\"></span><code class=\"docstring\">The exact values of a list of tensors.</code>",
- "37": "<code>Values ins</code>",
- "36":
- "<code>Axle.meaning {F : Type} {ins : List Shape} {out : Shape} [Traceable F ins out] (f : F) (xs : Values ins) : Value out</code><span class=\"sep\"></span><code class=\"docstring\">**What a program means**: the Mathlib function of its inputs' values.</code>",
- "35":
- "<code>Axle.Tensor (s : Shape) : Type</code><span class=\"sep\"></span><code class=\"docstring\">A tensor of `Float32`s in host memory, row-major.</code>",
- "34":
- "<code>IO : Type → Type</code><span class=\"sep\"></span><code class=\"docstring\">A monad that supports arbitrary side effects and throwing exceptions of type `IO.Error`.</code>",
- "33":
- "<code>Axle.Curried : List Shape → Type → Type</code><span class=\"sep\"></span><code class=\"docstring\">A function taking tensors of shapes `ins` one by one.</code>",
- "32": "<code>F</code>",
- "31":
- "<code>Axle.Traceable (F : Type) (ins : outParam (List Shape)) (out : outParam Shape) : Type</code><span class=\"sep\"></span><code class=\"docstring\">Functions of tensors, traced with inputs `x₀, x₁, …`.</code>",
- "30":
- "<code>List.{u} (α : Type u) : Type u</code><span class=\"sep\"></span><code class=\"docstring\">Linked lists: ordered lists, in which each element has a reference to the next element.\n\nMost operations on linked lists take time proportional to the length of the list, because each\nelement must be traversed to find the next element.\n\n`List α` is isomorphic to `Array α`, but they are useful for different things:\n* `List α` is easier for reasoning, and `Array α` is modeled as a wrapper around `List α`.\n* `List α` works well as a persistent data structure, when many copies of the tail are shared. When\n  the value is not shared, `Array α` will have better performance because it can do destructive\n  updates.</code>",
- "3": "<code>ℕ</code>",
- "29": "<code>List Shape</code>",
- "28": "<code>Type</code>",
- "27":
- "<code>Axle.jit {F : Type} {ins : List Shape} {out : Shape} [Traceable F ins out] (f : F) : Curried ins (IO (Tensor out))</code><span class=\"sep\"></span><code class=\"docstring\">**Run a program on XLA**: `jit f A B …` (compiled once per program, then cached).</code>",
- "26": "<code>Expr [3, 3]</code>",
- "25": "<code>Axle.Matrix 3 3</code>",
- "24":
- "<code>pow4 (a : Axle.Matrix 3 3) : Axle.Matrix 3 3</code><span class=\"sep\"></span><code class=\"docstring\">`A⁴` by three products in one loop.</code>",
- "23": "<code>Expr t → Expr s</code>",
- "22": "<code>Expr t</code>",
- "21":
- "<code>Axle.share {s t : Shape} (v : Expr t) (body : Expr t → Expr s) : Expr s</code><span class=\"sep\"></span><code class=\"docstring\">`share v body`: compute `v` once, use it in `body`.</code>",
- "20":
- "<code>Axle.Idx : Type</code><span class=\"sep\"></span><code class=\"docstring\">Run-time index arithmetic over loop counters.</code>",
- "2":
- "<code>Axle.Matrix (m n : ℕ) : Type</code><span class=\"sep\"></span><code class=\"docstring\">A traced `m × n` matrix.</code>",
- "19": "<code>Idx → Expr s → Expr s</code>",
- "184":
- "<code>Axle.Op.eigh (b : Shape) (n : ℕ) : Op [b ++ [n, n]] [b ++ [n, n], b ++ [n]]</code><span class=\"sep\"></span><code class=\"docstring\">An eigendecomposition `A = V diag(λ) Vᵀ` of each symmetric matrix of a batch (XLA's\n`Eigh`).</code>",
- "183":
- "<code>Axle.Op.qr (b : Shape) (m n : ℕ) (h : n ≤ m) : Op [b ++ [m, n]] [b ++ [m, n], b ++ [n, n]]</code><span class=\"sep\"></span><code class=\"docstring\">A QR factorization `A = Q R` of each matrix of a batch (XLA's `Qr`), `Q` with orthonormal\ncolumns.</code>",
- "182":
- "<code>Axle.Op.solveUpper (b : Shape) (n k : ℕ) : Op [b ++ [n, n], b ++ [n, k]] [b ++ [n, k]]</code><span class=\"sep\"></span><code class=\"docstring\">`X` with `U X = B` for upper triangular `U`, for each pair of a batch.</code>",
- "181":
- "<code>Axle.Op.solveLower (b : Shape) (n k : ℕ) : Op [b ++ [n, n], b ++ [n, k]] [b ++ [n, k]]</code><span class=\"sep\"></span><code class=\"docstring\">`X` with `L X = B` for lower triangular `L`, for each pair of a batch (XLA's\n`triangular_solve`).</code>",
- "180":
- "<code>Axle.Op.cholesky (b : Shape) (n : ℕ) : Op [b ++ [n, n]] [b ++ [n, n]]</code><span class=\"sep\"></span><code class=\"docstring\">The Cholesky factor `L` (lower triangular, `L Lᵀ = A`) of each symmetric matrix of a batch\n`b` (XLA).</code>",
- "18":
- "<code>Axle.Expr : Shape → Type</code><span class=\"sep\"></span><code class=\"docstring\">Traced programs.</code>",
- "179":
- "<code>Axle.Op.updateSlice (n w : ℕ) (s : Shape) (h : w ≤ n) : Op [n :: s, w :: s] [n :: s]</code><span class=\"sep\"></span><code class=\"docstring\">`x` with the block starting at a run-time offset (clamped) replaced by `y`.</code>",
- "178": "<code>w ≤ n</code>",
- "177":
- "<code>Axle.Op.slice (n w : ℕ) (s : Shape) (h : w ≤ n) : Op [n :: s] [w :: s]</code><span class=\"sep\"></span><code class=\"docstring\">The block of width `w` along the leading dimension, starting at a run-time offset\n(clamped to fit).</code>",
- "176":
- "<code>Axle.Op.concat (a b : ℕ) (s : Shape) : Op [a :: s, b :: s] [(a + b) :: s]</code><span class=\"sep\"></span><code class=\"docstring\">Concatenation along the leading dimension.</code>",
- "175":
- "<code>Bool : Type</code><span class=\"sep\"></span><code class=\"docstring\">The Boolean values, `true` and `false`.\n\nLogically speaking, this is equivalent to `Prop` (the type of propositions). The distinction is\npublic important for programming: both propositions and their proofs are erased in the code generator,\nwhile `Bool` corresponds to the Boolean type in most programming languages and carries precisely one\nbit of run-time information.</code>",
- "174": "<code>Bool</code>",
- "173":
- "<code>Axle.Op.triangle (b : Shape) (n : ℕ) (lower : Bool) : Op [b ++ [n, n]] [b ++ [n, n]]</code><span class=\"sep\"></span><code class=\"docstring\">The lower (`lower = true`: entries `j ≤ i`) or upper (`i ≤ j`) triangle of each square\nmatrix of a batch `b`; the other entries are `0`.</code>",
- "172":
- "<code>Axle.Op.broadcast (p s : Shape) : Op [s] [p ++ s]</code><span class=\"sep\"></span><code class=\"docstring\">`out[p, i] = x[i]`: copies along new leading dimensions.</code>",
- "171":
+ "90": "<code>Index [n]</code>",
+ "9": "<code>ℝ</code>",
+ "89": "<code>Index [n] → ℝ</code>",
+ "88":
+ "<code>Axle.Index.sum_vector {n : ℕ} (f : Index [n] → ℝ) : ∑ l, f l = ∑ j, f (j, ())</code><span class=\"sep\"></span><code class=\"docstring\">A sum over the positions of a vector is a sum over `Fin n`.</code>",
+ "87":
  "<code>Axle.Shape.size (s : Shape) : ℕ</code><span class=\"sep\"></span><code class=\"docstring\">The number of entries of a tensor of shape `s`.</code>",
- "170": "<code>s.size = t.size</code>",
- "17": "<code>Expr s</code>",
- "169":
- "<code>Axle.Op.reshape (s t : Shape) (h : s.size = t.size) : Op [s] [t]</code><span class=\"sep\"></span><code class=\"docstring\">The same entries, row-major, in another shape.</code>",
- "168":
- "<code>Axle.Op.swap (a x y : Shape) : Op [a ++ x ++ y] [a ++ y ++ x]</code><span class=\"sep\"></span><code class=\"docstring\">Exchange the last two groups of dimensions: `[a, x, y] → [a, y, x]`. With `reshape`, every\ntranspose is a sequence of these.</code>",
- "167":
- "<code>Axle.Op.sum (s t : Shape) : Op [s ++ t] [s]</code><span class=\"sep\"></span><code class=\"docstring\">`out[i] = Σⱼ x[i, j]`: sum over the trailing dimensions.</code>",
- "166":
- "<code>HAppend.hAppend.{u, v, w} {α : Type u} {β : Type v} {γ : outParam (Type w)} [self : HAppend α β γ] : α → β → γ</code><span class=\"sep\"></span><code class=\"docstring\">`a ++ b` is the result of concatenation of `a` and `b`, usually read \"append\".\nThe meaning of this notation is type-dependent.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `++` in identifiers is `append`.</code>",
- "165":
- "<code>Axle.Op.contract (b m k n : Shape) : Op [b ++ m ++ k, b ++ k ++ n] [b ++ m ++ n]</code><span class=\"sep\"></span><code class=\"docstring\">`out[b, i, j] = Σₖ x[b, i, k] · y[b, k, j]`: batched contraction (`dot_general`). Matrix\nproducts, inner and outer products, and every `einsum` reduce to it.</code>",
- "164": "<code>Op [sorry] [sorry]</code>",
- "163":
- "<code>Axle.Op.sign (s : Shape) : Op [s] [s]</code><span class=\"sep\"></span><code class=\"docstring\">Entrywise sign, with `sign 0 = 1`.</code>",
- "162":
- "<code>Axle.Op.abs (s : Shape) : Op [s] [s]</code><span class=\"sep\"></span><code class=\"docstring\">Entrywise absolute value.</code>",
- "161":
- "<code>Axle.Op.sqrt (s : Shape) : Op [s] [s]</code><span class=\"sep\"></span><code class=\"docstring\">Entrywise square root.</code>",
- "160":
- "<code>Axle.Op.divide (s : Shape) : Op [s, s] [s]</code><span class=\"sep\"></span><code class=\"docstring\">Entrywise quotient.</code>",
- "16":
- "<code>Axle.Shape : Type</code><span class=\"sep\"></span><code class=\"docstring\">The dimensions of a tensor, outermost first.</code>",
- "159":
- "<code>Axle.Op.negate (s : Shape) : Op [s] [s]</code><span class=\"sep\"></span><code class=\"docstring\">Entrywise negation.</code>",
- "158":
- "<code>Axle.Op.multiply (s : Shape) : Op [s, s] [s]</code><span class=\"sep\"></span><code class=\"docstring\">Entrywise product.</code>",
- "157":
- "<code>Axle.Op.add (s : Shape) : Op [s, s] [s]</code><span class=\"sep\"></span><code class=\"docstring\">Entrywise sum.</code>",
- "156":
- "<code>Axle.Op.identity (n : ℕ) : Op [] [[n, n]]</code><span class=\"sep\"></span><code class=\"docstring\">The `n × n` identity matrix.</code>",
- "155":
+ "86":
+ "<code>Equiv.{u_1, u_2} (α : Sort u_1) (β : Sort u_2) : Sort (max (max 1 u_1) u_2)</code><span class=\"sep\"></span><code class=\"docstring\">`α ≃ β` is the type of functions from `α → β` with a two-sided inverse.</code>",
+ "85":
+ "<code>Axle.Index.equivFin (s : Shape) : Index s ≃ Fin s.size</code><span class=\"sep\"></span><code class=\"docstring\">Positions in row-major order: `(i₀, i₁, …)` is entry `i₀·(d₁·d₂⋯) + i₁·(d₂⋯) + …`. This is\nthe layout of tensors in memory and in StableHLO.</code>",
+ "84":
  "<code>List.nil.{u} {α : Type u} : List α</code><span class=\"sep\"></span><code class=\"docstring\">The empty list, usually written `[]`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `[]` in identifiers is `nil`.</code>",
- "154":
- "<code>Rat : Type</code><span class=\"sep\"></span><code class=\"docstring\">Rational numbers, implemented as a pair of integers `num / den` such that the\ndenominator is positive and the numerator and denominator are coprime.</code>",
- "153": "<code>ℚ</code>",
- "152":
- "<code>Axle.Op.constant (s : Shape) (c : ℚ) : Op [] [s]</code><span class=\"sep\"></span><code class=\"docstring\">Every entry equal to the rational `c`.</code>",
- "151":
- "<code>Axle.Op : List Shape → List Shape → Type</code><span class=\"sep\"></span><code class=\"docstring\">The operations, with their input and output shapes.</code>",
- "150":
- "<code class=\"docstring\">`decide` attempts to prove the main goal (with target type `p`) by synthesizing an instance of `Decidable p`\nand then reducing that instance to evaluate the truth value of `p`.\nIf it reduces to `isTrue h`, then `h` is a proof of `p` that closes the goal.\n\nThe target is not allowed to contain local variables or metavariables.\nIf there are local variables, you can first try using the `revert` tactic with these local variables to move them into the target,\nor you can use the `+revert` option, described below.\n\nOptions:\n- `decide +revert` begins by reverting local variables that the target depends on,\n  after cleaning up the local context of irrelevant variables.\n  A variable is *relevant* if it appears in the target, if it appears in a relevant variable,\n  or if it is a proposition that refers to a relevant variable.\n- `decide +kernel` uses kernel for reduction instead of the elaborator.\n  It has two key properties: (1) since it uses the kernel, it ignores transparency and can unfold everything,\n  and (2) it reduces the `Decidable` instance only once instead of twice.\n- `decide +native` uses the native code compiler (`#eval`) to evaluate the `Decidable` instance,\n  admitting the result via an axiom.\n  This can be significantly more efficient than using reduction, but it is at the cost of increasing the size\n  of the trusted code base.\n  Namely, it depends on the correctness of the Lean compiler and all definitions with an `@[implemented_by]` attribute.\n  Like with `+kernel`, the `Decidable` instance is evaluated only once.\n\nLimitation: In the default mode or `+kernel` mode, since `decide` uses reduction to evaluate the term,\n`Decidable` instances defined by well-founded recursion might not work because evaluating them requires reducing proofs.\nReduction can also get stuck on `Decidable` instances with `Eq.rec` terms.\nThese can appear in instances defined using tactics (such as `rw` and `simp`).\nTo avoid this, create such instances using definitions such as `decidable_of_iff` instead.\n\n## Examples\n\nProving inequalities:\n```lean\nexample : 2 + 2 ≠ 5 := by decide\n```\n\nTrying to prove a false proposition:\n```lean\nexample : 1 ≠ 1 := by decide\n/-\ntactic 'decide' proved that the proposition\n  1 ≠ 1\nis false\n-/\n```\n\nTrying to prove a proposition whose `Decidable` instance fails to reduce\n```lean\nopaque unknownProp : Prop\n\nopen scoped Classical in\nexample : unknownProp := by decide\n/-\ntactic 'decide' failed for proposition\n  unknownProp\nsince its 'Decidable' instance reduced to\n  Classical.choice ⋯\nrather than to the 'isTrue' constructor.\n-/\n```\n\n## Properties and relations\n\nFor equality goals for types with decidable equality, usually `rfl` can be used in place of `decide`.\n```lean\nexample : 1 + 1 = 2 := by decide\nexample : 1 + 1 = 2 := by rfl\n```</code>",
- "15": "<code>Shape</code>",
- "149":
- "<code>Axle.SmoothEverywhere {s : Shape} (f : Expr s → Scalar) : Bool</code><span class=\"sep\"></span><code class=\"docstring\">`f` uses only operations differentiable everywhere (decidable).</code>",
- "148":
- "<code>Axle.Smooth.of_smoothEverywhere {s : Shape} {f : Expr s → Scalar} (h : SmoothEverywhere f = true) (A : Value s) :\n  Smooth f A</code>",
- "147": "<code>Index [2, 2]</code>",
- "146": "<code>loss (x : Axle.Matrix 2 2) : Scalar</code>",
- "145":
- "<code>HasDerivAt.{u, v} {𝕜 : Type u} [NontriviallyNormedField 𝕜] {F : Type v} [AddCommGroup F] [Module 𝕜 F]\n  [TopologicalSpace F] [ContinuousSMul 𝕜 F] (f : 𝕜 → F) (f' : F) (x : 𝕜) : Prop</code><span class=\"sep\"></span><code class=\"docstring\">`f` has the derivative `f'` at the point `x`.\n\nThat is, `f x' = f x + (x' - x) • f' + o(x' - x)` where `x'` converges to `x`.</code>",
- "144":
- "<code>Axle.HasGradient {s : Shape} (f : Expr s → Scalar) : Bool</code><span class=\"sep\"></span><code class=\"docstring\">`f` has a gradient program (it compiles, without loops). Decidable.</code>",
- "143": "<code>autoParam (HasGradient f = true) grad_correct._auto_1</code>",
- "142":
- "<code>Axle.Smooth {s : Shape} (f : Expr s → Scalar) (A : Value s) : Prop</code><span class=\"sep\"></span><code class=\"docstring\">`f` is differentiable at `A`: its compiled program's operations are.</code>",
- "141": "<code>Smooth f A</code>",
- "140":
- "<code>Axle.grad_correct {s : Shape} (f : Expr s → Scalar) (A D : Value s) (hs : Smooth f A)\n  (hg : HasGradient f = true := by decide) :\n  HasDerivAt (fun τ =&gt; meaning f (Values.single fun i =&gt; A i + τ * D i) ())\n    (∑ i, meaning (grad f) (Values.single A) i * D i) 0</code><span class=\"sep\"></span><code class=\"docstring\">**`grad` computes the gradient.** At every point `A` where `f` is differentiable, and in\nevery direction `D`, the derivative of `τ ↦ meaning f (A + τ D)` at `0` is `Σᵢ (∇f(A))ᵢ Dᵢ`, where\n`∇f(A)` is `meaning (grad f) A`.</code>",
- "14":
- "<code>Axle.loop {s : Shape} (n : ℕ) (init : Expr s) (body : Idx → Expr s → Expr s) : Expr s</code><span class=\"sep\"></span><code class=\"docstring\">`loop n init body`: from `init`, apply `body i X` for `i = 0, …, n - 1` (`X` the current\nstate). One `stablehlo.while` however large `n` is.</code>",
- "139": "<code>Expr s → Scalar</code>",
- "138":
- "<code>Axle.grad {s : Shape} (f : Expr s → Scalar) (A : Expr s) : Expr s</code><span class=\"sep\"></span><code class=\"docstring\">**The gradient of `f` at `A`**, as a program (reverse mode).</code>",
- "137":
- "<code>Float : Type</code><span class=\"sep\"></span><code class=\"docstring\">64-bit floating-point numbers.\n\n`Float` corresponds to the IEEE 754 *binary64* format (`double` in C or `f64` in Rust).\nFloating-point numbers are a finite representation of a subset of the real numbers, extended with\nextra “sentinel” values that represent undefined and infinite results as well as separate positive\nand negative zeroes. Arithmetic on floating-point numbers approximates the corresponding operations\non the real numbers by rounding the results to numbers that are representable, propagating error and\ninfinite values.\n\nFloating-point numbers include [subnormal numbers](https://en.wikipedia.org/wiki/Subnormal_number).\nTheir special values are:\n * `NaN`, which denotes a class of “not a number” values that result from operations such as\n   dividing zero by zero, and\n * `Inf` and `-Inf`, which represent positive and infinities that result from dividing non-zero\n   values by zero.\n\nLike other low-level types, `Float` is special-cased by the Lean compiler to correspond to the C\n`double` type. From the point of view of Lean's logic, `Float` is equivalent to `Float.Model` (via\nthe functions `Float.toModel` and `Float.ofModel`), which is itself a subtype of `UInt64`. Some of\nthe operations on `Float` are defined in terms of their `Float.Model` counterparts, while others\nare opaque to Lean's kernel.</code>",
- "136":
- "<code>Axle.certifyRun {F : Type} {ins : List Shape} {s : Shape} [Traceable F ins s] (f : F) : Curried ins (IO CertResult)</code><span class=\"sep\"></span><code class=\"docstring\">**Run a check on XLA and certify it**: runs the check and its majorant, and combines them as\nin `check_certify`. (The final maximum and scaling are `Float` arithmetic with a `10⁻⁶` margin.)</code>",
- "135":
- "<code>Axle.eighCertified {n : ℕ} (a : Tensor [n, n]) : IO (Tensor [n, n] × Tensor [n] × CertResult × CertResult)</code><span class=\"sep\"></span><code class=\"docstring\">Symmetric eigendecomposition on XLA, with certified bounds on `|A V - V diag(w)|` and\n`|VᵀV - I|`.</code>",
- "134": "<code>Tensor [n, n]</code>",
- "133":
- "<code>Axle.choleskyCertified {n : ℕ} (a : Tensor [n, n]) : IO (Tensor [n, n] × CertResult × CertResult)</code><span class=\"sep\"></span><code class=\"docstring\">Cholesky on XLA, with certified bounds on `|L Lᵀ - A|` and `L` above the diagonal.</code>",
- "132":
- "<code>Axle.CertResult : Type</code><span class=\"sep\"></span><code class=\"docstring\">The result of a certified check: the largest computed entry, and a bound on every exact\nentry.</code>",
- "131":
- "<code>Prod.{u, v} (α : Type u) (β : Type v) : Type (max u v)</code><span class=\"sep\"></span><code class=\"docstring\">The product type, usually written `α × β`. Product types are also called pair or tuple types.\nElements of this type are pairs in which the first element is an `α` and the second element is a\n`β`.\n\nProducts nest to the right, so `(x, y, z) : α × β × γ` is equivalent to `(x, (y, z)) : α × (β × γ)`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `×` in identifiers is `Prod`.</code>",
- "130": "<code>n ≤ m</code>",
- "13":
- "<code>Axle.Expr.transpose {m n : ℕ} (a : Axle.Matrix m n) : Axle.Matrix n m</code><span class=\"sep\"></span><code class=\"docstring\">The transpose of a matrix.</code>",
- "129": "<code>Tensor [m, n]</code>",
- "128":
- "<code>Axle.qrCertified {m n : ℕ} (a : Tensor [m, n]) (h : n ≤ m) :\n  IO (Tensor [m, n] × Tensor [n, n] × CertResult × CertResult × CertResult)</code><span class=\"sep\"></span><code class=\"docstring\">QR on XLA, with certified bounds on `|QR - A|`, `|QᵀQ - I|` and `R` below the diagonal.</code>",
- "127": "<code>Value s</code>",
- "126":
- "<code>Float32 : Type</code><span class=\"sep\"></span><code class=\"docstring\">32-bit floating-point numbers.\n\n`Float32` corresponds to the IEEE 754 *binary32* format (`float` in C or `f32` in Rust).\nFloating-point numbers are a finite representation of a subset of the real numbers, extended with\nextra “sentinel” values that represent undefined and infinite results as well as separate positive\nand negative zeroes. Arithmetic on floating-point numbers approximates the corresponding operations\non the real numbers by rounding the results to numbers that are representable, propagating error and\ninfinite values.\n\nFloating-point numbers include [subnormal numbers](https://en.wikipedia.org/wiki/Subnormal_number).\nTheir special values are:\n * `NaN`, which denotes a class of “not a number” values that result from operations such as\n   dividing zero by zero, and\n * `Inf` and `-Inf`, which represent positive and infinities that result from dividing non-zero\n   values by zero.\n\nLike other low-level types, `Float32` is special-cased by the Lean compiler to correspond to the C\n`float` type. From the point of view of Lean's logic, `Float32` is equivalent to `Float32.Model`\n(via the functions `Float32.toModel` and `Float32.ofModel`), which is itself a subtype of `UInt32`.\nSome of the operations on `Float32` are defined in terms of their `Float32.Model` counterparts,\nwhile others are opaque to Lean's kernel.</code>",
- "125":
- "<code>Term.Allowed (↑u32Q) t.majorant (Env.abs (Shape.kinds ins) (Env.ofValues x)) M</code>",
- "124": "<code>Term.Allowed (↑u32Q) t (Env.ofValues x) C</code>",
- "123": "<code>Axle.AEnvQ.one (Γ : Scope) : AEnvQ Γ</code>",
- "122":
- "<code>Axle.Term.ampQ (u : ℚ) {Γ : Scope} {r : List Shape} : Term Γ r → AEnvQ Γ → AmplQ r</code><span class=\"sep\"></span><code class=\"docstring\">`Term.amp` with a rational unit roundoff (computable).</code>",
- "121":
- "<code>(Term.ampQ u32Q t (AEnvQ.one (Shape.kinds ins))).1 &lt; 2</code>",
- "120":
- "<code>Axle.u32Q : ℚ</code><span class=\"sep\"></span><code class=\"docstring\">The unit roundoff of `Float32`, as a rational.</code>",
- "12": "<code>Axle.Matrix 4 3</code>",
- "119":
- "<code>Axle.Term.dimSafeQ (u : ℚ) {Γ : Scope} {r : List Shape} : Term Γ r → Bool</code>",
- "118": "<code>Term.dimSafeQ u32Q t = true</code>",
- "117": "<code>Term (Shape.kinds ins) [s]</code>",
- "116":
- "<code>Axle.check_certify {F : Type} {ins : List Shape} {s : Shape} [Traceable F ins s] (f : F)\n  {t : Term (Shape.kinds ins) [s]} (ht : compileFn f = some t) (hc : t.checkable = true)\n  (hd : Term.dimSafeQ u32Q t = true) (hA : (Term.ampQ u32Q t (AEnvQ.one (Shape.kinds ins))).1 &lt; 2) (x : Values ins)\n  {C M : Values [s]} (hC : Term.Allowed (↑u32Q) t (Env.ofValues x) C)\n  (hM : Term.Allowed (↑u32Q) t.majorant (Env.abs (Shape.kinds ins) (Env.ofValues x)) M) (i : Index s) :\n  |meaning f x i| ≤\n    |C.1 i| +\n      ↑(((Term.ampQ u32Q t (AEnvQ.one (Shape.kinds ins))).1 - 1) /\n            (2 - (Term.ampQ u32Q t (AEnvQ.one (Shape.kinds ins))).1)) *\n        M.1 i</code><span class=\"sep\"></span><code class=\"docstring\">**The certificate theorem for a check written as a program.** If the check `f` compiles to\n`t` (a check of size within `Float32`'s range: `t.checkable`, `t.dimSafeQ u32Q`, amplification\n`A &lt; 2`), then for any float inputs `x` (as reals), any result `C` the hardware may return for\n`t`, and any result `M` it may return for `t`'s majorant on `|x|`:\n`|meaning f x| ≤ |C| + (A - 1) / (2 - A) · M`, entrywise.</code>",
- "115":
- "<code>HDiv.hDiv.{u, v, w} {α : Type u} {β : Type v} {γ : outParam (Type w)} [self : HDiv α β γ] : α → β → γ</code><span class=\"sep\"></span><code class=\"docstring\">`a / b` computes the result of dividing `a` by `b`.\nThe meaning of this notation is type-dependent.\n* For most types like `Nat`, `Int`, `Rat`, `Real`, `a / 0` is defined to be `0`.\n* For `Nat`, `a / b` rounds downwards.\n* For `Int`, `a / b` rounds downwards if `b` is positive or upwards if `b` is negative.\n  It is implemented as `Int.ediv`, the unique function satisfying\n  `a % b + b * (a / b) = a` and `0 ≤ a % b &lt; natAbs b` for `b ≠ 0`.\n  Other rounding conventions are available using the functions\n  `Int.fdiv` (floor rounding) and `Int.tdiv` (truncation rounding).\n* For `Float`, `a / 0` follows the IEEE 754 semantics for division,\n  usually resulting in `inf` or `nan`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `/` in identifiers is `div`.</code>",
- "114":
- "<code>HSub.hSub.{u, v, w} {α : Type u} {β : Type v} {γ : outParam (Type w)} [self : HSub α β γ] : α → β → γ</code><span class=\"sep\"></span><code class=\"docstring\">`a - b` computes the difference of `a` and `b`.\nThe meaning of this notation is type-dependent.\n* For natural numbers, this operator saturates at 0: `a - b = 0` when `a ≤ b`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `-` in identifiers is `sub` (when used as a binary operator).</code>",
- "113":
- "<code>abs.{u_1} {α : Type u_1} [Lattice α] [AddGroup α] (a : α) : α</code><span class=\"sep\"></span><code class=\"docstring\">`abs a`, denoted `|a|`, is the absolute value of `a`</code>",
- "112":
+ "83":
+ "<code>Axle.Value.ofReal (x : ℝ) : Value []</code><span class=\"sep\"></span><code class=\"docstring\">A real number as a rank-0 tensor value, and back.</code>",
+ "82": "<code>Fin n → ℝ</code>",
+ "81":
+ "<code>Axle.Value.ofVec {n : ℕ} (v : Fin n → ℝ) : Value [n]</code><span class=\"sep\"></span><code class=\"docstring\">A vector as a rank-1 value, and back.</code>",
+ "80":
+ "<code>List.cons.{u} {α : Type u} (head : α) (tail : List α) : List α</code><span class=\"sep\"></span><code class=\"docstring\">The list whose first element is `head`, where `tail` is the rest of the list.\nUsually written `head :: tail`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `::` in identifiers is `cons`.\n\n * The recommended spelling of `[a]` in identifiers is `singleton`.</code>",
+ "8":
+ "<code>defect_nonneg (X : Matrix (Fin 4) (Fin 3) ℝ) : 0 ≤ defect X</code>",
+ "79": "<code>Matrix (Fin m) (Fin n) ℝ</code>",
+ "78":
+ "<code>Axle.Value.ofMatrix {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℝ) : Value [m, n]</code><span class=\"sep\"></span><code class=\"docstring\">A Mathlib matrix as a rank-2 value, and back.</code>",
+ "77":
+ "<code>List.{u} (α : Type u) : Type u</code><span class=\"sep\"></span><code class=\"docstring\">Linked lists: ordered lists, in which each element has a reference to the next element.\n\nMost operations on linked lists take time proportional to the length of the list, because each\nelement must be traversed to find the next element.\n\n`List α` is isomorphic to `Array α`, but they are useful for different things:\n* `List α` is easier for reasoning, and `Array α` is modeled as a wrapper around `List α`.\n* `List α` works well as a persistent data structure, when many copies of the tail are shared. When\n  the value is not shared, `Array α` will have better performance because it can do destructive\n  updates.</code>",
+ "76":
+ "<code>Axle.Values : List Shape → Type</code><span class=\"sep\"></span><code class=\"docstring\">The exact values of a list of tensors.</code>",
+ "75": "<code>Shape</code>",
+ "74":
  "<code>Axle.Index : Shape → Type</code><span class=\"sep\"></span><code class=\"docstring\">A position in a tensor of shape `s`.</code>",
- "111": "<code>Index s</code>",
+ "73":
+ "<code class=\"docstring\">A type universe. `Type ≡ Type 0`, `Type u ≡ Sort (u + 1)`.</code>",
+ "72":
+ "<code>Axle.Shape : Type</code><span class=\"sep\"></span><code class=\"docstring\">The dimensions of a tensor, outermost first.</code>",
+ "71":
+ "<code>add_assoc.{u_1} {G : Type u_1} [AddSemigroup G] (a b c : G) : a + b + c = a + (b + c)</code>",
+ "70":
+ "<code>Fin.sum_univ_castSucc.{u_2} {M : Type u_2} [AddCommMonoid M] {n : ℕ} (f : Fin (n + 1) → M) :\n  ∑ i, f i = ∑ i, f i.castSucc + f (Fin.last n)</code><span class=\"sep\"></span><code class=\"docstring\">A sum of a function `f : Fin (n + 1) → M` over all `Fin (n + 1)` is the sum of\n`f (Fin.last n)` plus the remaining sum</code>",
+ "7": "<code>Matrix (Fin 3) (Fin 3) ℝ</code>",
+ "69":
+ "<code>Fin.last (n : ℕ) : Fin (n + 1)</code><span class=\"sep\"></span><code class=\"docstring\">The greatest value of `Fin (n+1)`, namely `n`.\n\nExamples:\n* `Fin.last 4 = (4 : Fin 5)`\n* `(Fin.last 0).val = (0 : Nat)`</code>",
+ "68":
+ "<code>Fin.castSucc {n : ℕ} : Fin n → Fin (n + 1)</code><span class=\"sep\"></span><code class=\"docstring\">Coarsens a bound by one.</code>",
+ "67":
+ "<code>Fin.foldl_succ_last.{u_1} {α : Sort u_1} {n : ℕ} (f : α → Fin (n + 1) → α) (x : α) :\n  Fin.foldl (n + 1) f x = f (Fin.foldl n (fun x1 x2 =&gt; f x1 x2.castSucc) x) (Fin.last n)</code>",
+ "66":
+ "<code class=\"docstring\">`rw` is like `rewrite`, but also tries to close the goal by \"cheap\" (reducible) `rfl` afterwards.</code>",
+ "65": "<code>Fin (n + 1)</code>",
+ "64": "<code>Fin (n + 1) → Fin 2 → ℝ</code>",
+ "63":
+ "<code>∀ (V : Fin n → Fin 2 → ℝ) (x : Fin 2 → ℝ), Fin.foldl n (fun s k =&gt; s + V k) x = x + ∑ k, V k</code>",
+ "62":
+ "<code>Nat.succ (n : ℕ) : ℕ</code><span class=\"sep\"></span><code class=\"docstring\">The successor of a natural number `n`.\n\nUsing `Nat.succ n` should usually be avoided in favor of `n + 1`, which is the [simp normal\nform](https://lean-lang.org/doc/reference/4.36.0-rc2/find/?domain=Verso.Genre.Manual.section&amp;name=simp-normal-forms).</code>",
+ "61": "<code>Fin 0</code>",
+ "60": "<code>Fin 0 → Fin 2 → ℝ</code>",
+ "6": "<code>Fin 3</code>",
+ "59":
+ "<code>Nat.zero : ℕ</code><span class=\"sep\"></span><code class=\"docstring\">Zero, the smallest natural number.\n\nUsing `Nat.zero` explicitly should usually be avoided in favor of the literal `0`, which is the\n[simp normal form](https://lean-lang.org/doc/reference/4.36.0-rc2/find/?domain=Verso.Genre.Manual.section&amp;name=simp-normal-forms).</code>",
+ "58":
+ "<code class=\"docstring\">After `with`, there is an optional tactic that runs on all branches, and\nthen a list of alternatives.</code>",
+ "57":
+ "<code class=\"docstring\">Assuming `x` is a variable in the local context with an inductive type,\n`induction x` applies induction on `x` to the main goal,\nproducing one goal for each constructor of the inductive type,\nin which the target is replaced by a general instance of that constructor\nand an inductive hypothesis is added for each recursive argument to the constructor.\nIf the type of an element in the local context depends on `x`,\nthat element is reverted and reintroduced afterward,\nso that the inductive hypothesis incorporates that hypothesis as well.\n\nFor example, given `n : Nat` and a goal with a hypothesis `h : P n` and target `Q n`,\n`induction n` produces one goal with hypothesis `h : P 0` and target `Q 0`,\nand one goal with hypotheses `h : P (Nat.succ a)` and `ih₁ : P a → Q a` and target `Q (Nat.succ a)`.\nHere the names `a` and `ih₁` are chosen automatically and are not accessible.\nYou can use `with` to provide the variables names for each constructor.\n- `induction e`, where `e` is an expression instead of a variable,\n  generalizes `e` in the goal, and then performs induction on the resulting variable.\n- `induction e using r` allows the user to specify the principle of induction that should be used.\n  Here `r` should be a term whose result type must be of the form `C t`,\n  where `C` is a bound variable and `t` is a (possibly empty) sequence of bound variables\n- `induction e generalizing z₁ ... zₙ`, where `z₁ ... zₙ` are variables in the local context,\n  generalizes over `z₁ ... zₙ` before applying the induction but then introduces them in each goal.\n  In other words, the net effect is that each inductive hypothesis is generalized.\n- Given `x : Nat`, `induction x with | zero =&gt; tac₁ | succ x' ih =&gt; tac₂`\n  uses tactic `tac₁` for the `zero` case, and `tac₂` for the `succ` case.</code>",
+ "56":
+ "<code>HAdd.hAdd.{u, v, w} {α : Type u} {β : Type v} {γ : outParam (Type w)} [self : HAdd α β γ] : α → β → γ</code><span class=\"sep\"></span><code class=\"docstring\">`a + b` computes the sum of `a` and `b`.\nThe meaning of this notation is type-dependent.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `+` in identifiers is `add`.</code>",
+ "55": "<code>Fin n</code>",
+ "54":
+ "<code>Fin.foldl.{u_1} {α : Sort u_1} (n : ℕ) : (α → Fin n → α) → α → α</code><span class=\"sep\"></span><code class=\"docstring\">Combine all the values that can be represented by `Fin n` with an initial value, starting at `0` and\nnesting to the left.\n\nExample:\n * `Fin.foldl 3 (· + ·.val) (0 : Nat) = ((0 + (0 : Fin 3).val) + (1 : Fin 3).val) + (2 : Fin 3).val`</code>",
+ "53": "<code>Fin 2 → ℝ</code>",
+ "52": "<code>Fin n → Fin 2 → ℝ</code>",
+ "51":
+ "<code>Nat : Type</code><span class=\"sep\"></span><code class=\"docstring\">The natural numbers, starting at zero.\n\nThis type is special-cased by both the kernel and the compiler, and overridden with an efficient\nimplementation. Both use a fast arbitrary-precision arithmetic library (usually\n[GMP](https://gmplib.org/)); at runtime, `Nat` values that are sufficiently small are unboxed.</code>",
+ "50":
+ "<code>foldl_add {n : ℕ} (V : Fin n → Fin 2 → ℝ) (x : Fin 2 → ℝ) : Fin.foldl n (fun s k =&gt; s + V k) x = x + ∑ k, V k</code>",
+ "5":
+ "<code>Real : Type</code><span class=\"sep\"></span><code class=\"docstring\">The type `ℝ` of real numbers constructed as equivalence classes of Cauchy sequences of rational\nnumbers.</code>",
+ "49":
+ "<code>Axle.Backend.toModule {ins r : List Shape} (t : Term ins r) : String</code><span class=\"sep\"></span><code class=\"docstring\">**The StableHLO module** for a program on named tensor inputs (innermost variable first).</code>",
+ "48":
+ "<code>IO.println.{u_1} {α : Type u_1} [ToString α] (s : α) : IO Unit</code><span class=\"sep\"></span><code class=\"docstring\">Converts `s` to a string using its `ToString α` instance, and prints it with a trailing newline to\nthe current standard output (as determined by `IO.getStdout`).</code>",
+ "47":
+ "<code class=\"docstring\">`#eval e` evaluates the expression `e` by compiling it and running the compiled code. It then\nprints the resulting value.\n\n* The command attempts to use `ToExpr`, `Repr`, or `ToString` instances to print the result.\n* If `e` is a monadic value of type `m ty`, then the command tries to adapt the monad `m`\n  to one of the monads that `#eval` supports, which include `IO`, `CoreM`, `MetaM`, `TermElabM`, and `CommandElabM`.\n  Users can define `MonadEval` instances to extend the list of supported monads.\n\nThe `#eval` command gracefully degrades in capability depending on what is imported.\nImporting the `Lean.Elab.Command` module provides full capabilities.\n\nDue to unsoundness, `#eval` refuses to evaluate expressions that depend on `sorry`, even indirectly,\nsince the presence of `sorry` can lead to runtime instability and crashes.\nThis check can be overridden with the `#eval! e` command.\n\nOptions:\n* If `eval.pp` is true (default: true) then tries to use `ToExpr` instances to make use of the\n  usual pretty printer. Otherwise, only tries using `Repr` and `ToString` instances.\n* If `eval.type` is true (default: false) then pretty prints the type of the evaluated value.\n* If `eval.derive.repr` is true (default: true) then attempts to auto-derive a `Repr` instance\n  when there is no other way to print the result.\n\nSee also: `#reduce e` for evaluation by term reduction.</code>",
+ "46":
+ "<code>Axle.Term.meaning {Γ : Scope} {r : List Shape} : Term Γ r → Values Γ → Values r</code><span class=\"sep\"></span><code class=\"docstring\">**The meaning of a program.**</code>",
+ "45": "<code>Value [2]</code>",
+ "44": "<code>Value [2, 2]</code>",
+ "43":
+ "<code>Axle.Term.ret {Γ : Scope} {r : List Shape} (xs : Args Γ r) : Term Γ r</code><span class=\"sep\"></span><code class=\"docstring\">The result is the variables `xs`.</code>",
+ "42":
+ "<code>Axle.BinOp.add : BinOp</code><span class=\"sep\"></span><code class=\"docstring\">`x + y`.</code>",
+ "41":
+ "<code>Axle.Op.binary (f : BinOp) (s : Shape) : Op [s, s] [s]</code><span class=\"sep\"></span><code class=\"docstring\">An entrywise function of two tensors of the same shape.</code>",
+ "40":
+ "<code>Axle.Args.nil {Γ : Scope} : Args Γ []</code><span class=\"sep\"></span><code class=\"docstring\">No arguments.</code>",
+ "4": "<code>ℕ</code>",
+ "39":
+ "<code>Axle.Var.there {Γ : Scope} {s t : Shape} : Var Γ s → Var (t :: Γ) s</code><span class=\"sep\"></span><code class=\"docstring\">A variable of the rest of the scope.</code>",
+ "38":
+ "<code>Axle.Var.here {Γ : Scope} {s : Shape} : Var (s :: Γ) s</code><span class=\"sep\"></span><code class=\"docstring\">The innermost tensor in scope.</code>",
+ "37":
+ "<code>Axle.Args.cons {Γ : Scope} {s : Shape} {ss : List Shape} (v : Var Γ s) (rest : Args Γ ss) : Args Γ (s :: ss)</code><span class=\"sep\"></span><code class=\"docstring\">One more argument, `v`, in front of `rest`.</code>",
+ "36":
+ "<code>Axle.Term.op {Γ : Scope} {ins outs r : List Shape} (o : Op ins outs) (xs : Args Γ ins) (body : Term (outs ++ Γ) r) :\n  Term Γ r</code><span class=\"sep\"></span><code class=\"docstring\">Apply `o` to `xs`; its results are new variables in `body`.</code>",
+ "35":
+ "<code>Axle.Term : Scope → List Shape → Type</code><span class=\"sep\"></span><code class=\"docstring\">**Programs.** `Term Γ r`: from the tensors in scope `Γ`, compute tensors of shapes `r`.</code>",
+ "34": "<code>affineTerm : Term [[2, 2], [2], [2]] [[2]]</code>",
+ "33": "<code>Axle.Value.toVec {n : ℕ} (v : Value [n]) : Fin n → ℝ</code>",
+ "32":
+ "<code>Prod.fst.{u, v} {α : Type u} {β : Type v} (self : α × β) : α</code><span class=\"sep\"></span><code class=\"docstring\">The first element of a pair.</code>",
+ "31":
+ "<code>Axle.Op.mulVec (m n : ℕ) : Op [[m, n], [n]] [[m]]</code><span class=\"sep\"></span><code class=\"docstring\">A matrix times a vector.</code>",
+ "30":
+ "<code>Axle.Op.meaning {ins outs : List Shape} : Op ins outs → Values ins → Values outs</code><span class=\"sep\"></span><code class=\"docstring\">**What an operation means**: its exact result on exact inputs.</code>",
+ "3":
+ "<code>Fin (n : ℕ) : Type</code><span class=\"sep\"></span><code class=\"docstring\">Natural numbers less than some upper bound.\n\nIn particular, a `Fin n` is a natural number `i` with the constraint that `i &lt; n`. It is the\ncanonical type with `n` elements.</code>",
+ "29": "<code>Value [3]</code>",
+ "28": "<code>Value [2, 3]</code>",
+ "27":
+ "<code class=\"docstring\">Makes names from other namespaces visible without writing the namespace prefix.\n\nNames that are made available with `open` are visible within the current `section` or `namespace`\nblock. This makes referring to (type) definitions and theorems easier, but note that it can also\nmake [scoped instances], notations, and attributes from a different namespace available.\n\nThe `open` command can be used in a few different ways:\n\n* `open Some.Namespace.Path1 Some.Namespace.Path2` makes all non-protected names in\n  `Some.Namespace.Path1` and `Some.Namespace.Path2` available without the prefix, so that\n  `Some.Namespace.Path1.x` and `Some.Namespace.Path2.y` can be referred to by writing only `x` and\n  `y`.\n\n* `open Some.Namespace.Path hiding def1 def2` opens all non-protected names in `Some.Namespace.Path`\n  except `def1` and `def2`.\n\n* `open Some.Namespace.Path (def1 def2)` only makes `Some.Namespace.Path.def1` and\n  `Some.Namespace.Path.def2` available without the full prefix, so `Some.Namespace.Path.def3` would\n  be unaffected.\n\n  This works even if `def1` and `def2` are `protected`.\n\n* `open Some.Namespace.Path renaming def1 → def1', def2 → def2'` same as `open Some.Namespace.Path\n  (def1 def2)` but `def1`/`def2`'s names are changed to `def1'`/`def2'`.\n\n  This works even if `def1` and `def2` are `protected`.\n\n* `open scoped Some.Namespace.Path1 Some.Namespace.Path2` **only** opens [scoped instances],\n  notations, and attributes from `Namespace1` and `Namespace2`; it does **not** make any other name\n  available.\n\n* `open &lt;any of the open shapes above&gt; in` makes the names `open`-ed visible only in the next\n  command or expression.\n\n[scoped instance]: https://lean-lang.org/theorem_proving_in_lean4/type_classes.html#scoped-instances\n(Scoped instances in Theorem Proving in Lean)\n\n\n## Examples\n\n```lean\n/-- SKI combinators https://en.wikipedia.org/wiki/SKI_combinator_calculus -/\nnamespace Combinator.Calculus\n  def I (a : α) : α := a\n  def K (a : α) : β → α := fun _ =&gt; a\n  def S (x : α → β → γ) (y : α → β) (z : α) : γ := x z (y z)\nend Combinator.Calculus\n\nsection\n  -- open everything under `Combinator.Calculus`, *i.e.* `I`, `K` and `S`,\n  -- until the section ends\n  open Combinator.Calculus\n\n  theorem SKx_eq_K : S K x = I := rfl\nend\n\n-- open everything under `Combinator.Calculus` only for the next command (the next `theorem`, here)\nopen Combinator.Calculus in\ntheorem SKx_eq_K' : S K x = I := rfl\n\nsection\n  -- open only `S` and `K` under `Combinator.Calculus`\n  open Combinator.Calculus (S K)\n\n  theorem SKxy_eq_y : S K x y = y := rfl\n\n  -- `I` is not in scope, we have to use its full path\n  theorem SKxy_eq_Iy : S K x y = Combinator.Calculus.I y := rfl\nend\n\nsection\n  open Combinator.Calculus\n    renaming\n      I → identity,\n      K → konstant\n\n  #check identity\n  #check konstant\nend\n\nsection\n  open Combinator.Calculus\n    hiding S\n\n  #check I\n  #check K\nend\n\nsection\n  namespace Demo\n    inductive MyType\n    | val\n\n    namespace N1\n      scoped infix:68 \" ≋ \" =&gt; BEq.beq\n\n      scoped instance : BEq MyType where\n        beq _ _ := true\n\n      def Alias := MyType\n    end N1\n  end Demo\n\n  -- bring `≋` and the instance in scope, but not `Alias`\n  open scoped Demo.N1\n\n  #check Demo.MyType.val == Demo.MyType.val\n  #check Demo.MyType.val ≋ Demo.MyType.val\n  -- #check Alias -- unknown identifier 'Alias'\nend\n```</code>",
+ "26":
+ "<code>rfl.{u} {α : Sort u} {a : α} : a = a</code><span class=\"sep\"></span><code class=\"docstring\">`rfl : a = a` is the unique constructor of the equality type. This is the\nsame as `Eq.refl` except that it takes `a` implicitly instead of explicitly.\n\nThis is a more powerful theorem than it may appear at first, because although\nthe statement of the theorem is `a = a`, Lean will allow anything that is\ndefinitionally equal to that type. So, for instance, `2 + 2 = 4` is proven in\nLean by `rfl`, because both sides are the same up to definitional equality.</code>",
+ "25": "<code>Fin 4</code>",
+ "24":
+ "<code>Axle.Value.toMatrix {m n : ℕ} (v : Value [m, n]) : Matrix (Fin m) (Fin n) ℝ</code>",
+ "23":
+ "<code>Axle.Value (s : Shape) : Type</code><span class=\"sep\"></span><code class=\"docstring\">The exact value of a tensor of shape `s`: a real number at each position.</code>",
+ "22": "<code>Value [4, 3]</code>",
+ "21":
+ "<code class=\"docstring\">The `simp` tactic uses lemmas and hypotheses to simplify the main goal target or\nnon-dependent hypotheses. It has many variants:\n- `simp` simplifies the main goal target using lemmas tagged with the attribute `[simp]`.\n- `simp [h₁, h₂, ..., hₙ]` simplifies the main goal target using the lemmas tagged\n  with the attribute `[simp]` and the given `hᵢ`'s, where the `hᵢ`'s are expressions.-\n- If an `hᵢ` is a defined constant `f`, then `f` is unfolded. If `f` has equational lemmas associated\n  with it (and is not a projection or a `reducible` definition), these are used to rewrite with `f`.\n- `simp [*]` simplifies the main goal target using the lemmas tagged with the\n  attribute `[simp]` and all hypotheses.\n- `simp only [h₁, h₂, ..., hₙ]` is like `simp [h₁, h₂, ..., hₙ]` but does not use `[simp]` lemmas.\n- `simp [-id₁, ..., -idₙ]` simplifies the main goal target using the lemmas tagged\n  with the attribute `[simp]`, but removes the ones named `idᵢ`.\n- `simp at h₁ h₂ ... hₙ` simplifies the hypotheses `h₁ : T₁` ... `hₙ : Tₙ`. If\n  the target or another hypothesis depends on `hᵢ`, a new simplified hypothesis\n  `hᵢ` is introduced, but the old one remains in the local context.\n- `simp at *` simplifies all the hypotheses and the target.\n- `simp [*] at *` simplifies target and all (propositional) hypotheses using the\n  other hypotheses.</code>",
+ "20":
+ "<code>Eq.{u_1} {α : Sort u_1} : α → α → Prop</code><span class=\"sep\"></span><code class=\"docstring\">The equality relation. It has one introduction rule, `Eq.refl`.\nWe use `a = b` as notation for `Eq a b`.\nA fundamental property of equality is that it is an equivalence relation.\n```\nvariable (α : Type) (a b c d : α)\nvariable (hab : a = b) (hcb : c = b) (hcd : c = d)\n\nexample : a = d :=\n  Eq.trans (Eq.trans hab (Eq.symm hcb)) hcd\n```\nEquality is much more than an equivalence relation, however. It has the important property that every assertion\nrespects the equivalence, in the sense that we can substitute equal expressions without changing the truth value.\nThat is, given `h1 : a = b` and `h2 : p a`, we can construct a proof for `p b` using substitution: `Eq.subst h1 h2`.\nExample:\n```\nexample (α : Type) (a b : α) (p : α → Prop)\n        (h1 : a = b) (h2 : p a) : p b :=\n  Eq.subst h1 h2\n\nexample (α : Type) (a b : α) (p : α → Prop)\n    (h1 : a = b) (h2 : p a) : p b :=\n  h1 ▸ h2\n```\nThe triangle in the second presentation is a macro built on top of `Eq.subst` and `Eq.symm`, and you can enter it by typing `\\t`.\nFor more information: [Equality](https://lean-lang.org/theorem_proving_in_lean4/quantifiers_and_equality.html#equality)\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `=` in identifiers is `eq`.</code>",
+ "2":
+ "<code>Matrix.{u, u', v} (m : Type u) (n : Type u') (α : Type v) : Type (max u u' v)</code><span class=\"sep\"></span><code class=\"docstring\">`Matrix m n R` is the type of matrices with entries in `R`, whose rows are indexed by `m`\nand whose columns are indexed by `n`.</code>",
+ "19": "<code>Xᵀ * X = 1</code>",
+ "18":
+ "<code>defect_eq_zero (X : Matrix (Fin 4) (Fin 3) ℝ) (h : Xᵀ * X = 1) : defect X = 0</code>",
+ "17":
+ "<code class=\"docstring\">`positivity` solves goals of the form `0 ≤ x`, `0 &lt; x` and `x ≠ 0`. The tactic works recursively\naccording to the syntax of the expression `x`, by attempting to prove subexpressions are\npositive/nonnegative/nonzero and combining this into a final proof. This tactic either closes the\ngoal or fails.\n\nFor each subexpression `e`, `positivity` will try to:\n* try `@[positivity]`-tagged extensions to recursively prove `e` is positive/nonnegative/nonzero\n  based on its subexpressions (see the `positivity` attribute for more details), or\n* try the `norm_num` tactic to prove `e` is positive/nonnegative/nonzero, or\n* try showing `e : t` is nonnegative because there is a `CanonicallyOrderedAdd t` instance, or\n* use a local hypothesis of the form `0 ≤ e`, `0 &lt; e` or `e ≠ 0`.\n\nThis tactic is extensible. See the `positivity` attribute documentation for more details.\n\n* `positivity [t₁, …, tₙ]` first executes `have := t₁; …; have := tₙ` in the current goal,\n  then runs `positivity`. This is useful when `positivity` needs derived premises such as `0 &lt; y`\n  for division/reciprocal, or `0 ≤ x` for real powers.\n\nExamples:\n```\nexample {a : ℤ} (ha : 3 &lt; a) : 0 ≤ a ^ 3 + a := by positivity\n\nexample {a : ℤ} (ha : 1 &lt; a) : 0 &lt; |(3:ℤ) + a| := by positivity\n\nexample {b : ℤ} : 0 ≤ max (-3) (b ^ 2) := by positivity\n\nexample {a b c d : ℝ} (hab : 0 &lt; a * b) (hb : 0 ≤ b) (hcd : c &lt; d) :\n    0 &lt; a ^ c + 1 / (d - c) := by\n  positivity [sub_pos_of_lt hcd, pos_of_mul_pos_left hab hb]\n```</code>",
+ "16":
+ "<code>HPow.hPow.{u, v, w} {α : Type u} {β : Type v} {γ : outParam (Type w)} [self : HPow α β γ] : α → β → γ</code><span class=\"sep\"></span><code class=\"docstring\">`a ^ b` computes `a` to the power of `b`.\nThe meaning of this notation is type-dependent.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `^` in identifiers is `pow`.</code>",
+ "159":
+ "<code>Axle.Tensor.toList {s : Shape} (t : Tensor s) : List Float32</code><span class=\"sep\"></span><code class=\"docstring\">All entries in row-major order.</code>",
+ "158": "<code>Index s</code>",
+ "157": "<code>Tensor s</code>",
+ "156":
+ "<code>Axle.Tensor.get {s : Shape} (t : Tensor s) (i : Index s) : Float32</code><span class=\"sep\"></span><code class=\"docstring\">The entry at position `i`.</code>",
+ "155": "<code>Float32</code>",
+ "154":
+ "<code>Axle.Tensor.fill {s : Shape} (x : Float32) : Tensor s</code><span class=\"sep\"></span><code class=\"docstring\">The tensor with every entry `x`.</code>",
+ "153": "<code>Index s → Float32</code>",
+ "152":
+ "<code>Axle.Tensor.ofFn {s : Shape} (f : Index s → Float32) : Tensor s</code><span class=\"sep\"></span><code class=\"docstring\">The tensor with entries `f i` (`i` in row-major order).</code>",
+ "151":
+ "<code>ByteArray : Type</code><span class=\"sep\"></span><code class=\"docstring\">`ByteArray` is like `Array UInt8`, but with an efficient run-time representation as a packed\nbyte buffer.</code>",
+ "150":
+ "<code>ByteArray</code><span class=\"sep\"></span><code class=\"docstring\">`s.size * 4` bytes.</code>",
+ "15":
+ "<code>HMul.hMul.{u, v, w} {α : Type u} {β : Type v} {γ : outParam (Type w)} [self : HMul α β γ] : α → β → γ</code><span class=\"sep\"></span><code class=\"docstring\">`a * b` computes the product of `a` and `b`.\nThe meaning of this notation is type-dependent.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `*` in identifiers is `mul`.</code>",
+ "149":
+ "<code>Float32 : Type</code><span class=\"sep\"></span><code class=\"docstring\">32-bit floating-point numbers.\n\n`Float32` corresponds to the IEEE 754 *binary32* format (`float` in C or `f32` in Rust).\nFloating-point numbers are a finite representation of a subset of the real numbers, extended with\nextra “sentinel” values that represent undefined and infinite results as well as separate positive\nand negative zeroes. Arithmetic on floating-point numbers approximates the corresponding operations\non the real numbers by rounding the results to numbers that are representable, propagating error and\ninfinite values.\n\nFloating-point numbers include [subnormal numbers](https://en.wikipedia.org/wiki/Subnormal_number).\nTheir special values are:\n * `NaN`, which denotes a class of “not a number” values that result from operations such as\n   dividing zero by zero, and\n * `Inf` and `-Inf`, which represent positive and infinities that result from dividing non-zero\n   values by zero.\n\nLike other low-level types, `Float32` is special-cased by the Lean compiler to correspond to the C\n`float` type. From the point of view of Lean's logic, `Float32` is equivalent to `Float32.Model`\n(via the functions `Float32.toModel` and `Float32.ofModel`), which is itself a subtype of `UInt32`.\nSome of the operations on `Float32` are defined in terms of their `Float32.Model` counterparts,\nwhile others are opaque to Lean's kernel.</code>",
+ "148":
+ "<code>Axle.Tensor (s : Shape) : Type</code><span class=\"sep\"></span><code class=\"docstring\">A tensor of `Float32`s in host memory, row-major.</code>",
+ "147":
+ "<code>IO : Type → Type</code><span class=\"sep\"></span><code class=\"docstring\">A monad that supports arbitrary side effects and throwing exceptions of type `IO.Error`.</code>",
+ "146":
+ "<code>Axle.Tensors : List Shape → Type</code><span class=\"sep\"></span><code class=\"docstring\">Several tensors.</code>",
+ "145": "<code>Tensors ins</code>",
+ "144":
+ "<code>Axle.Term.run {ins r : List Shape} (t : Term ins r) (xs : Tensors ins) : IO (Tensors r)</code><span class=\"sep\"></span><code class=\"docstring\">**Run a program on the backend**: its inputs are the variables in scope.</code>",
+ "143": "<code>Term ins r</code>",
+ "142":
+ "<code>Prod.{u, v} (α : Type u) (β : Type v) : Type (max u v)</code><span class=\"sep\"></span><code class=\"docstring\">The product type, usually written `α × β`. Product types are also called pair or tuple types.\nElements of this type are pairs in which the first element is an `α` and the second element is a\n`β`.\n\nProducts nest to the right, so `(x, y, z) : α × β × γ` is equivalent to `(x, (y, z)) : α × (β × γ)`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `×` in identifiers is `Prod`.</code>",
+ "141": "<code>List String</code>",
+ "140":
+ "<code>String : Type</code><span class=\"sep\"></span><code class=\"docstring\">A string is a sequence of Unicode scalar values.\n\nAt runtime, strings are represented by [dynamic arrays](https://en.wikipedia.org/wiki/Dynamic_array)\nof bytes using the UTF-8 encoding. Both the size in bytes (`String.utf8ByteSize`) and in characters\n(`String.length`) are cached and take constant time. Many operations on strings perform in-place\nmodifications when the reference to the string is unique.</code>",
+ "14":
+ "<code>Matrix.transpose.{v, u_2, u_3} {m : Type u_2} {n : Type u_3} {α : Type v} (M : Matrix m n α) : Matrix n m α</code><span class=\"sep\"></span><code class=\"docstring\">The transpose of a matrix.\n\nThis is available in bundled forms as:\n* `Matrix.transposeAddEquiv`\n* `Matrix.transposeLinearEquiv`\n* `Matrix.transposeRingEquiv`\n* `Matrix.transposeAlgEquiv`\n* `RingEquiv.mopMatrix`\n* `AlgEquiv.mopMatrix`</code>",
+ "139": "<code>String</code>",
+ "138":
+ "<code>Axle.Backend.emitOp {ins outs : List Shape} (o : Op ins outs) (res : String) (a : List String) :\n  List String × List String</code><span class=\"sep\"></span><code class=\"docstring\">**The StableHLO of an operation** (trusted): lines computing its results from the argument\nnames `a`, and the names of its results.</code>",
+ "137": "<code>Var Γ s</code>",
+ "136":
+ "<code>Axle.Var : Scope → Shape → Type</code><span class=\"sep\"></span><code class=\"docstring\">A variable of shape `s` in scope `Γ`: its position.</code>",
+ "135": "<code>Term (ss ++ Γ) r</code>",
+ "134": "<code>Term (as ++ (ss ++ Γ)) ss</code>",
+ "133": "<code>Args Γ ss</code>",
+ "132":
+ "<code>Axle.Shape.arrays (n : ℕ) (as : List Shape) : List Shape</code><span class=\"sep\"></span><code class=\"docstring\">Arrays of `n` entries, of shapes `as`.</code>",
+ "131": "<code>Args Γ (Shape.arrays n as)</code>",
+ "130":
+ "<code>Axle.Term.loop {Γ : Scope} {as ss r : List Shape} (n : ℕ) (arrays : Args Γ (Shape.arrays n as)) (init : Args Γ ss)\n  (step : Term (as ++ (ss ++ Γ)) ss) (body : Term (ss ++ Γ) r) : Term Γ r</code><span class=\"sep\"></span><code class=\"docstring\">`n` steps from the state `init`. Step `k` sees entry `k` of each array of `arrays`, then the\nstate; `body` sees the final state.</code>",
+ "13":
+ "<code>HSub.hSub.{u, v, w} {α : Type u} {β : Type v} {γ : outParam (Type w)} [self : HSub α β γ] : α → β → γ</code><span class=\"sep\"></span><code class=\"docstring\">`a - b` computes the difference of `a` and `b`.\nThe meaning of this notation is type-dependent.\n* For natural numbers, this operator saturates at 0: `a - b = 0` when `a ≤ b`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `-` in identifiers is `sub` (when used as a binary operator).</code>",
+ "129":
+ "<code>HAppend.hAppend.{u, v, w} {α : Type u} {β : Type v} {γ : outParam (Type w)} [self : HAppend α β γ] : α → β → γ</code><span class=\"sep\"></span><code class=\"docstring\">`a ++ b` is the result of concatenation of `a` and `b`, usually read \"append\".\nThe meaning of this notation is type-dependent.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `++` in identifiers is `append`.</code>",
+ "128": "<code>Term (outs ++ Γ) r</code>",
+ "127": "<code>Args Γ ins</code>",
+ "126": "<code>Op ins outs</code>",
+ "125":
+ "<code>Axle.Args (Γ : Scope) : List Shape → Type</code><span class=\"sep\"></span><code class=\"docstring\">The arguments of an operation: variables of the right shapes.</code>",
+ "124": "<code>Args Γ r</code>",
+ "123": "<code>Scope</code>",
+ "122":
+ "<code>Axle.Scope : Type</code><span class=\"sep\"></span><code class=\"docstring\">The shapes of the tensors in scope, innermost first.</code>",
+ "121":
+ "<code>Axle.BinOp.eval : BinOp → ℝ → ℝ → ℝ</code><span class=\"sep\"></span><code class=\"docstring\">What an entrywise function of two arguments computes.</code>",
+ "120":
+ "<code>Axle.UnOp.eval : UnOp → ℝ → ℝ</code><span class=\"sep\"></span><code class=\"docstring\">What an entrywise function of one argument computes.</code>",
+ "12":
+ "<code class=\"docstring\">* `unfold id` unfolds all occurrences of definition `id` in the target.\n* `unfold id1 id2 ...` is equivalent to `unfold id1; unfold id2; ...`.\n* `unfold id at h` unfolds at the hypothesis `h`.\n\nDefinitions can be either global or local definitions.\n\nFor non-recursive global definitions, this tactic is identical to `delta`.\nFor recursive global definitions, it uses the \"unfolding lemma\" `id.eq_def`,\nwhich is generated for each recursive definition, to unfold according to the recursive definition given by the user.\nOnly one level of unfolding is performed, in contrast to `simp only [id]`, which unfolds definition `id` recursively.</code>",
+ "119": "<code>List Shape</code>",
+ "118":
+ "<code>Axle.BinOp.div : BinOp</code><span class=\"sep\"></span><code class=\"docstring\">`x / y` (`0` where `y = 0`).</code>",
+ "117":
+ "<code>Axle.BinOp.mul : BinOp</code><span class=\"sep\"></span><code class=\"docstring\">`x * y`.</code>",
+ "116":
+ "<code>Axle.BinOp.sub : BinOp</code><span class=\"sep\"></span><code class=\"docstring\">`x - y`.</code>",
+ "115":
+ "<code>Axle.UnOp.exp : UnOp</code><span class=\"sep\"></span><code class=\"docstring\">`eˣ`.</code>",
+ "114":
+ "<code>Axle.UnOp.sqrt : UnOp</code><span class=\"sep\"></span><code class=\"docstring\">`√x` (`0` for negative `x`).</code>",
+ "113":
+ "<code>Axle.UnOp.abs : UnOp</code><span class=\"sep\"></span><code class=\"docstring\">`|x|`.</code>",
+ "112":
+ "<code>Axle.UnOp.neg : UnOp</code><span class=\"sep\"></span><code class=\"docstring\">`-x`.</code>",
+ "111":
+ "<code>Axle.Op.sum (n : ℕ) : Op [[n]] [[]]</code><span class=\"sep\"></span><code class=\"docstring\">The sum of the entries of a vector.</code>",
  "110":
- "<code>Axle.Env.abs (Γ : Scope) : Env Γ → Env Γ</code><span class=\"sep\"></span><code class=\"docstring\">The absolute values of the tensors in scope (counters unchanged).</code>",
- "11": "<code>gram (a : Axle.Matrix 4 3) : Axle.Matrix 3 3</code>",
+ "<code>Axle.Op.transpose (m n : ℕ) : Op [[m, n]] [[n, m]]</code><span class=\"sep\"></span><code class=\"docstring\">The transpose of a matrix.</code>",
+ "11":
+ "<code>LE.le.{u} {α : Type u} [self : LE α] : α → α → Prop</code><span class=\"sep\"></span><code class=\"docstring\">The less-equal relation: `x ≤ y`\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `≤` in identifiers is `le`.</code>",
  "109":
- "<code>Axle.Term.majorant {Γ : Scope} {r : List Shape} : Term Γ r → Term Γ r</code><span class=\"sep\"></span><code class=\"docstring\">The majorant program: every operation replaced by its majorant.</code>",
- "108": "<code>Term.Allowed u t.majorant (Env.abs Γ x) M</code>",
- "107": "<code>Term.Allowed u t x C</code>",
- "106": "<code>Values [s]</code>",
- "105":
- "<code>LT.lt.{u} {α : Type u} [self : LT α] : α → α → Prop</code><span class=\"sep\"></span><code class=\"docstring\">The less-than relation: `x &lt; y`\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `&lt;` in identifiers is `lt`.</code>",
- "104": "<code>Axle.AEnv.one (Γ : Scope) : AEnv Γ</code>",
- "103":
- "<code>Axle.Term.amp (u : ℝ) {Γ : Scope} {r : List Shape} : Term Γ r → AEnv Γ → Ampl r</code><span class=\"sep\"></span><code class=\"docstring\">How much a check amplifies relative error, from its variables' factors.</code>",
- "102": "<code>(Term.amp u t (AEnv.one Γ)).1 &lt; 2</code>",
+ "<code>Axle.Op.dot (n : ℕ) : Op [[n], [n]] [[]]</code><span class=\"sep\"></span><code class=\"docstring\">The dot product of two vectors.</code>",
+ "108":
+ "<code>Axle.Op.matmul (m k n : ℕ) : Op [[m, k], [k, n]] [[m, n]]</code><span class=\"sep\"></span><code class=\"docstring\">The matrix product.</code>",
+ "107":
+ "<code>Axle.Op.scale (s : Shape) : Op [[], s] [s]</code><span class=\"sep\"></span><code class=\"docstring\">A scalar times a tensor.</code>",
+ "106":
+ "<code>Axle.BinOp : Type</code><span class=\"sep\"></span><code class=\"docstring\">Entrywise functions of two arguments.</code>",
+ "105": "<code>BinOp</code>",
+ "104":
+ "<code>Axle.UnOp : Type</code><span class=\"sep\"></span><code class=\"docstring\">Entrywise functions of one argument.</code>",
+ "103": "<code>UnOp</code>",
+ "102":
+ "<code>Axle.Op.unary (f : UnOp) (s : Shape) : Op [s] [s]</code><span class=\"sep\"></span><code class=\"docstring\">An entrywise function of one tensor.</code>",
  "101":
- "<code>Axle.Term.DimSafe (u : ℝ) {Γ : Scope} {r : List Shape} : Term Γ r → Prop</code><span class=\"sep\"></span><code class=\"docstring\">The shape side conditions of a program's operations.</code>",
- "100": "<code>Term.DimSafe u t</code>",
- "10": "<code>Axle.Matrix 2 2</code>",
- "1": "<code>Axle.Matrix 3 4</code>",
- "0": "<code>sumSq (x : Axle.Matrix 3 4) : Scalar</code>"}
+ "<code>Axle.Op.identity (n : ℕ) : Op [] [[n, n]]</code><span class=\"sep\"></span><code class=\"docstring\">The `n × n` identity matrix.</code>",
+ "100":
+ "<code>Rat : Type</code><span class=\"sep\"></span><code class=\"docstring\">Rational numbers, implemented as a pair of integers `num / den` such that the\ndenominator is positive and the numerator and denominator are coprime.</code>",
+ "10":
+ "<code class=\"docstring\">`by tac` constructs a term of the expected type by running the tactic(s) `tac`.</code>",
+ "1": "<code>Matrix (Fin 4) (Fin 3) ℝ</code>",
+ "0": "<code>defect (X : Matrix (Fin 4) (Fin 3) ℝ) : ℝ</code>"}

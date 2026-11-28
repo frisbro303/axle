@@ -7,8 +7,8 @@ package axle where
 require mathlib from git
   "https://github.com/leanprover-community/mathlib4" @ "4cf60f1d6ade733526e1322acd03a057c662d204"
 
-/-! Axle is one library in layers (see `README.md`): `Tensor`, `Rounding`, `Operation`, `Term`,
-`Derivative`, `Backend`, `Program`, `LinearAlgebra`.
+/-! Axle is one library in layers (see `README.md`): `Tensor`, `StableHLO`, `Term`, and
+the trusted `Trusted`.
 
 It is one library (not one per layer) because the backend must be precompiled so that `#eval`
 can call into PJRT, and Lake cannot precompile one library whose modules a second one re-exports. -/
@@ -29,15 +29,8 @@ lean_lib Axle where
   globs := #[.andSubmodules `Axle]
   precompileModules := true
 
-/-- Examples of using Axle (`lake build Examples`; running them needs `AXLE_PJRT_PLUGIN`). -/
-lean_lib Examples where
-  globs := #[.submodules `Examples]
-
-/-- Checks against the backend that fail the build when wrong (`lake build Tests`; needs
-`AXLE_PJRT_PLUGIN`). -/
+/-- Golden tests of the printed StableHLO, and the trust checks (`lake build Tests`, no PJRT plugin
+needed). -/
 lean_lib Tests where
   globs := #[.submodules `Tests]
 
-/-- Certified results at larger sizes, with timings (`lake build Bench`; needs `AXLE_PJRT_PLUGIN`). -/
-lean_lib Bench where
-  globs := #[.submodules `Bench]
