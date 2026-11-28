@@ -17,19 +17,21 @@ Axle is one small Lean library, organised in layers. Each layer builds only on t
 and everything that is assumed rather than proven sits in one directory, `Axle/Trusted/`.
 
 ```diagram (cssScale := "0.075")
-col (gap := 12) [
+col (gap := 30) [
   box `tr "Trace · programs, on exact values and traced, the proven compiler, jit" user (minW := 520),
-  row (gap := 16) [
-    col (gap := 12) [
-      box `se "Semantics · the exact meaning of StableHLO" proven (minW := 320),
-      box `tn "Tensor · positions and exact values" math (minW := 320)],
-    box `ru "Trusted\nprint StableHLO,\nrun on XLA" trusted (minW := 184) (minH := 64)],
+  row (gap := 40) [
+    col (gap := 30) [
+      box `se "Semantics · the exact meaning of StableHLO" proven (minW := 310),
+      box `tn "Tensor · positions and exact values" math (minW := 310)],
+    box `ru "Trusted\nprint StableHLO,\nrun on XLA" trusted (minW := 170) (minH := 82)],
   box `sh "StableHLO · typed model of StableHLO programs" proven (minW := 520),
   legend (withExternal := false)]
+|> arrows [(`tr, `se, ""), (`tr, `ru, ""), (`se, `tn, ""), (`tn, `sh, ""),
+           (`ru, `tn, ""), (`ru, `sh, "")]
 ```
 
-Green layers are checked by Lean, amber is trusted, blue is what users write, and violet is plain
-mathematics. Reading from the bottom up:
+Each arrow points to a layer that another builds on. Green layers are checked by Lean, amber is
+trusted, blue is what users write, and violet is plain mathematics. Reading from the bottom up:
 
 `StableHLO` is a typed model of StableHLO, the language XLA runs: tensor types, operations and
 programs. The types of an operation's operands and result are part of its type, so every program

@@ -85,4 +85,9 @@ jobs:
 
       - name: Replay Axle's declarations through Lean's kernel
         if: steps.changed.outputs.lean == 'true'
-        run: lake env leanchecker Axle
+        run: |
+          for f in $(find Axle -name '*.lean' | sort); do
+            m=$(echo "${f%.lean}" | tr / .)
+            echo "replaying $m"
+            lake env leanchecker "$m"
+          done
