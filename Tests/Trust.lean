@@ -3,7 +3,7 @@ import Axle
 /-! # The trust checks
 
 Checks that fail the build if Axle's trust story changes (`lake build Tests.Trust`, no PJRT
-plugin needed). During the redesign (`DESIGN.md`) there is one:
+plugin needed). Until the reader `axle%` exists there is one:
 
 * **Only `Axle/Trusted/` may escape Lean's logic.** No other source file may contain `axiom`,
   `sorry`, `opaque`, `unsafe`, `@[extern]`, `implemented_by` or `native_decide`.

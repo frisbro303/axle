@@ -3,7 +3,7 @@ import Axle.Trusted.PJRT
 
 /-! # Axle: Mathlib definitions, compiled to StableHLO
 
-Under redesign (see `DESIGN.md`). Currently:
+Under development (see the status table in `README.md`). Currently:
 
 * operations (`Op`) and their meanings in Mathlib's terms (`Axle/StableHLO`);
 * programs (`Term`) and their meaning (`Axle/Term`);

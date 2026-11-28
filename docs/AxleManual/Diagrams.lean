@@ -7,7 +7,7 @@ them with Illuminate at build time): labelled boxes, arrows between them, and ti
 Colours encode the trust story used throughout the manual:
 
 * `proven` (green): definitions and theorems checked by Lean;
-* `trusted` (amber): what Axle assumes (`TRUSTED.md`);
+* `trusted` (amber): what Axle assumes (the chapter on trust);
 * `external` (grey-blue): XLA, PJRT plugins, hardware;
 * `user` (blue): what a user writes;
 * `math` (violet): exact mathematics (Mathlib, real numbers). -/

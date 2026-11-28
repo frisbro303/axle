@@ -23,8 +23,7 @@ Mathlib, as usual, and they apply to what runs: when Axle compiles a definition,
 that the StableHLO program it produces computes that definition, and Lean checks the proof. You
 never write that proof, and you need no theorem at all to run a program.
 
-**Status: under redesign.** The example above is the goal, not yet working. See
-[`DESIGN.md`](DESIGN.md) for the design and the order of work.
+**Status: under development.** The example above is the goal, not yet working. The order of work:
 
 | Step | | Status |
 |---|---|---|
@@ -52,7 +51,7 @@ never write that proof, and you need no theorem at all to run a program.
 Exactly `Axle/Trusted/`, the C bridge `c/`, and XLA: that each operation prints as StableHLO
 computing its meaning, that programs and loops print faithfully, that buffers cross to the device
 unchanged, and that XLA implements StableHLO. Floating point is not analysed: theorems are about
-the exact mathematics over `ℝ`, which XLA computes in floating point. See [`TRUSTED.md`](TRUSTED.md).
+the exact mathematics over `ℝ`, which XLA computes in floating point. See [the manual](https://frisbro303.github.io/axle/How-Axle-works/Trust/).
 
 The build checks the boundary: `lake build Tests.Trust` fails if any file outside `Axle/Trusted/`
 contains `sorry`, `axiom`, `@[extern]` or another way out of Lean's logic.

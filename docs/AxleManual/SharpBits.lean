@@ -52,5 +52,5 @@ written.
 
 # Only `Float32` for now
 
-Programs run in `Float32`. Running in `f64` is the next step of the redesign. Your definition, over
+Programs run in `Float32`. Running in `f64` is planned. Your definition, over
 the real numbers, does not depend on the element type.

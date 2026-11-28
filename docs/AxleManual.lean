@@ -34,8 +34,8 @@ You need no theorem to run a program. If you want to prove something about it, y
 definition, it also proves that the StableHLO program it produces computes that definition, and
 Lean checks the proof. You never see or write that proof.
 
-*Status: under redesign.* `axle%` does not exist yet. The repository's `DESIGN.md` describes the
-design and the order of work. What exists today is the core that `axle%` will build on: the
+*Status: under development.* `axle%` does not exist yet; the repository's `README.md` lists the
+order of work. What exists today is the core that `axle%` will build on: the
 operations programs are made of, programs and their meaning, and printing programs as StableHLO
 and running them on XLA. This manual describes Axle as designed. Examples that use `axle%` are
 shown but not checked until it exists. All other Lean examples are checked against Axle when the

@@ -3,7 +3,7 @@ import Lean.Elab.Import
 
 /-! # The architecture check
 
-Fails the build if a module imports across the layers of `DESIGN.md` the wrong way
+Fails the build if a module imports across Axle's layers the wrong way
 (`lake build Tests.Architecture`, no PJRT plugin needed).
 
 `layers` below is the architecture, written down once. Each layer is a module prefix and the layers
@@ -25,7 +25,7 @@ structure Layer where
   pre : Name
   mayImport : List Name
 
-/-- The layers, from the foundation up (`DESIGN.md`, "Layers"). The most specific prefix wins, so a
+/-- The layers, from the foundation up. The most specific prefix wins, so a
 subdirectory can be given its own rules by adding it here.
 
 `Axle.Trusted` prints and runs programs, and must never depend on the untrusted reader. `Axle.Front`
@@ -80,7 +80,7 @@ def checkArchitecture : IO String := do
   let mods ← readModules
   let bad := violations mods
   unless bad.isEmpty do
-    throw (IO.userError ("imports against the layers of DESIGN.md:\n" ++ "\n".intercalate bad))
+    throw (IO.userError ("imports against the layers in Tests/Architecture.lean:\n" ++ "\n".intercalate bad))
   return s!"{mods.length} modules respect the layers"
 
 /-! The checker itself catches what it should. -/
