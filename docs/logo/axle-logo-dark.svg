@@ -1,21 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 100" width="390" height="100">
-  <title>Axle</title>
-  <rect x="46" y="44" width="128" height="12" rx="6" fill="#6cc079"/>
-  <circle cx="46" cy="50" r="34" fill="none" stroke="#a98bd6" stroke-width="7.48"/>
-  <line x1="55.70" y1="55.60" x2="72.50" y2="65.30" stroke="#a98bd6" stroke-width="3.74" stroke-linecap="round"/>
-  <line x1="46.00" y1="61.20" x2="46.00" y2="80.60" stroke="#a98bd6" stroke-width="3.74" stroke-linecap="round"/>
-  <line x1="36.30" y1="55.60" x2="19.50" y2="65.30" stroke="#a98bd6" stroke-width="3.74" stroke-linecap="round"/>
-  <line x1="36.30" y1="44.40" x2="19.50" y2="34.70" stroke="#a98bd6" stroke-width="3.74" stroke-linecap="round"/>
-  <line x1="46.00" y1="38.80" x2="46.00" y2="19.40" stroke="#a98bd6" stroke-width="3.74" stroke-linecap="round"/>
-  <line x1="55.70" y1="44.40" x2="72.50" y2="34.70" stroke="#a98bd6" stroke-width="3.74" stroke-linecap="round"/>
-  <circle cx="46" cy="50" r="7" fill="#a98bd6"/>
-  <circle cx="174" cy="50" r="34" fill="none" stroke="#7f9fc6" stroke-width="7.48"/>
-  <line x1="183.70" y1="55.60" x2="200.50" y2="65.30" stroke="#7f9fc6" stroke-width="3.74" stroke-linecap="round"/>
-  <line x1="174.00" y1="61.20" x2="174.00" y2="80.60" stroke="#7f9fc6" stroke-width="3.74" stroke-linecap="round"/>
-  <line x1="164.30" y1="55.60" x2="147.50" y2="65.30" stroke="#7f9fc6" stroke-width="3.74" stroke-linecap="round"/>
-  <line x1="164.30" y1="44.40" x2="147.50" y2="34.70" stroke="#7f9fc6" stroke-width="3.74" stroke-linecap="round"/>
-  <line x1="174.00" y1="38.80" x2="174.00" y2="19.40" stroke="#7f9fc6" stroke-width="3.74" stroke-linecap="round"/>
-  <line x1="183.70" y1="44.40" x2="200.50" y2="34.70" stroke="#7f9fc6" stroke-width="3.74" stroke-linecap="round"/>
-  <circle cx="174" cy="50" r="7" fill="#7f9fc6"/>
-  <text x="236" y="72" font-family="Avenir Next, Avenir, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="68" font-weight="600" letter-spacing="1" fill="#e8e8e8">axle</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 318 104" width="318" height="104">
+<title>Axle</title>
+<path d="M56.00,86.00 A40,40 0 0 1 56.00,6.00" stroke="#a98bd6" stroke-width="12" fill="none"/>
+<path d="M68.00,6.00 A40,40 0 0 1 68.00,86.00" stroke="#7f9fc6" stroke-width="12" fill="none"/>
+<path d="M6,46 H118" stroke="#6cc079" stroke-width="12" stroke-linecap="round"/>
+<circle cx="170.00" cy="46.00" r="15.50" stroke="#e8e8e8" stroke-width="9" stroke-linecap="round" fill="none"/>
+<path d="M185.50,30.50 V61.50" stroke="#e8e8e8" stroke-width="9" stroke-linecap="round" fill="none"/>
+<path d="M204.50,30.50 L228.30,61.50 M228.30,30.50 L204.50,61.50" stroke="#e8e8e8" stroke-width="9" stroke-linecap="round" fill="none"/>
+<path d="M247.30,6.00 V61.50" stroke="#e8e8e8" stroke-width="9" stroke-linecap="round" fill="none"/>
+<path d="M266.30,46.00 H297.30 A15.50,15.50 0 1 0 293.32,56.37" stroke="#e8e8e8" stroke-width="9" stroke-linecap="round" fill="none"/>
 </svg>
