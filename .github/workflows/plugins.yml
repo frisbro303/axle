@@ -6,6 +6,10 @@ on:
       xla_commit:
         description: The OpenXLA commit to build (the one the pinned JAX release is built from)
         required: true
+      revision:
+        description: "The build of that commit, from 1: build n > 1 is released as pjrt-cpu-<commit>-r<n>"
+        required: false
+        default: "1"
 
 permissions:
   contents: write
@@ -24,6 +28,7 @@ jobs:
           - platform: linux-amd64
             runner: ubuntu-24.04
             lib: libpjrt_cpu.so
+            copts: --copt=-march=haswell --host_copt=-march=haswell
           - platform: linux-arm64
             runner: ubuntu-24.04-arm
             lib: libpjrt_cpu.so
@@ -68,9 +73,9 @@ jobs:
       - name: Build the CPU plugin
         working-directory: xla
         run: |
-          extra=""
+          extra="${{ matrix.copts }}"
           if [ "$RUNNER_OS" = "macOS" ]; then
-            extra="--macos_minimum_os=11.0 --features=-layering_check --host_features=-layering_check"
+            extra="$extra --macos_minimum_os=11.0 --features=-layering_check --host_features=-layering_check"
           fi
           bazel --output_user_root="$BAZEL_ROOT/root" build -c opt --config=nonccl \
             --disk_cache="$BAZEL_ROOT/disk-cache" $extra \
@@ -112,7 +117,8 @@ jobs:
         run: |
           commit="${{ inputs.xla_commit }}"
           tag="pjrt-cpu-${commit:0:12}"
+          if [ "${{ inputs.revision }}" != "1" ]; then tag="$tag-r${{ inputs.revision }}"; fi
           gh release create "$tag" pjrt-cpu_*.tar.gz pjrt-cpu_*.tar.gz.sha256 \
             --repo "${{ github.repository }}" \
             --title "PJRT CPU plugin, OpenXLA ${commit:0:12}" \
-            --notes "XLA's CPU PJRT plugin (//xla/pjrt/c:pjrt_c_api_cpu_plugin.so), built by the Plugins workflow from https://github.com/openxla/xla/tree/${commit}. Each archive has its SHA-256 beside it and a build-provenance attestation."
+            --notes "XLA's CPU PJRT plugin (//xla/pjrt/c:pjrt_c_api_cpu_plugin.so), built by the Plugins workflow from https://github.com/openxla/xla/tree/${commit}, with \`-c opt\`, and on x86-64 Linux \`-march=haswell\` (AVX2 and FMA), as JAX's own builds. Each archive has its SHA-256 beside it and a build-provenance attestation."
