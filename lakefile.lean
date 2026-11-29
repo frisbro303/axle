@@ -13,30 +13,29 @@ trusted `Trusted`, and `Trace`.
 It is one library (not one per layer) because the backend must be precompiled so that `#eval`
 can call into PJRT, and Lake cannot precompile one library whose modules a second one re-exports. -/
 
-/-- The OpenXLA commit Axle is built against: the PJRT C API header and the CPU plugin both come from
-it. Like JAX, Axle does not copy XLA into its source; the build fetches what it needs, pinned by
-SHA-256. To move to a newer XLA, change this commit, `pjrtCApiSha256`, `pjrtRelease` and
-`pjrtCpuPlugins` together. -/
-def xlaCommit : String := "6b73c4c49eb0c5aee1963c1e34c7cc8ba92ac202"
+/-- The OpenXLA commit Axle is built against, the one JAX 0.12.1 is built from: the PJRT C API header
+and the CPU plugin both come from it. Like JAX, Axle does not copy XLA into its source; the build
+fetches what it needs, pinned by SHA-256. To move to a newer XLA, take the commit of a newer JAX
+release, run the Plugins workflow for it, and change this commit, `pjrtCApiSha256`, `pjrtRelease`
+and `pjrtCpuPlugins` together. -/
+def xlaCommit : String := "97b8433b3ed82b78b742f751d2c7f510e5d78d25"
 
 /-- The SHA-256 of `xla/pjrt/c/pjrt_c_api.h` at `xlaCommit`. -/
-def pjrtCApiSha256 : String := "a38827698466b7ac81b2402ad144d027a8566714d94d649fba74a37be464ece4"
+def pjrtCApiSha256 : String := "8c54c8e030ea88fcba627dd83286e09edbc65aaa34f7aced36da51a48fe83328"
 
-/-- The release of prebuilt PJRT plugins (https://github.com/zml/pjrt-artifacts) whose CPU plugin
-is built from `xlaCommit` (see `openxla/commits.env` at that tag). -/
-def pjrtRelease : String := "v18.0.0"
+/-- The release of this repository holding XLA's CPU PJRT plugin, built from `xlaCommit` by the
+Plugins workflow (`.github/workflows/plugins.yml`), with a build-provenance attestation. -/
+def pjrtRelease : String := "pjrt-cpu-97b8433b3ed8"
 
 /-- The CPU plugin of `pjrtRelease` for each platform: the prefix of Lean's target triple, the
 archive, the SHA-256 of the archive, and the library inside it. -/
 def pjrtCpuPlugins : List (String × String × String × String) := [
   ("arm64-apple-darwin", "pjrt-cpu_darwin-arm64.tar.gz",
-    "5105e69cfa929b2310a0bff85c03a9fbfae38b5669a935b0022ac5e83d7eedfa", "libpjrt_cpu.dylib"),
-  ("x86_64-apple-darwin", "pjrt-cpu_darwin-amd64.tar.gz",
-    "b201056931f11e03ee95561468704d2b496c19191c0265bee025dadb0729ef3c", "libpjrt_cpu.dylib"),
+    "1c42380f40449765049822d4440d1ba38c1fabcaabc531e820ea14bd45c5e9e2", "libpjrt_cpu.dylib"),
   ("x86_64-unknown-linux", "pjrt-cpu_linux-amd64.tar.gz",
-    "6fbaa0cd1ff4d84fa7000ce5acc00e817bdf74c85cef1cc42c7cccc376c56431", "libpjrt_cpu.so"),
+    "b03948a509b4b9d417c402153e3c05897717affa5a31935b7bb1cc59c67333ef", "libpjrt_cpu.so"),
   ("aarch64-unknown-linux", "pjrt-cpu_linux-arm64.tar.gz",
-    "8941d08046f8a6f114a3952b0ff9b9562e81e40ab7d0a836bb5621d048ce0472", "libpjrt_cpu.so")]
+    "01efc5b5074b47a6f73d4c2dd00c8f847debcb9cb54c2d00ad97316cf294e034", "libpjrt_cpu.so")]
 
 /-- The CPU plugin for the platform Lean runs on, if `pjrtRelease` has one. -/
 def pjrtCpuPlugin? : Option (String × String × String) :=
@@ -80,7 +79,7 @@ target pjrt_cpu pkg : Unit := Job.async do
   buildFileUnlessUpToDate' file do
     let tarball := dir / archive
     downloadChecked
-      s!"https://github.com/zml/pjrt-artifacts/releases/download/{pjrtRelease}/{archive}"
+      s!"https://github.com/frisbro303/axle/releases/download/{pjrtRelease}/{archive}"
       tarball sha
     untar tarball dir
     IO.FS.removeFile tarball

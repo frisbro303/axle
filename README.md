@@ -94,12 +94,14 @@ programs on XLA in `f32` and `f64` (`Tests.Run`), proves what they compute (`Tes
 runs the trust, architecture and no-comments checks.
 
 Running programs needs no setup. Like JAX, Axle does not copy XLA into its source: the first build
-fetches, from one XLA commit pinned in `lakefile.lean` (`xlaCommit`), the PJRT C API header that
-the C bridge is compiled against and a prebuilt CPU plugin for your platform (from
-[zml/pjrt-artifacts](https://github.com/zml/pjrt-artifacts), about 50 MB), and checks both against
-pinned SHA-256s. This needs network access once, `curl`, `tar`, `sha256sum` or `shasum`, and a C
+fetches, from one XLA commit pinned in `lakefile.lean` (`xlaCommit`, the one JAX 0.12.1 is built
+from), the PJRT C API header that the C bridge is compiled against and XLA's CPU plugin for your
+platform, and checks both against pinned SHA-256s. The plugin is built from that commit by this
+repository's Plugins workflow and published as a release with a build-provenance attestation, for
+macOS on Apple silicon and Linux on x86-64 and ARM64. This needs network access once, `curl`, `tar`, `sha256sum` or `shasum`, and a C
 compiler. To run on other hardware, set `AXLE_PJRT_PLUGIN` to another PJRT plugin. To move to a
-newer XLA, change the pins in `lakefile.lean` together.
+newer XLA, run the Plugins workflow for the new commit and change the pins in `lakefile.lean`
+together.
 
 ## The manual
 
@@ -128,5 +130,4 @@ specifications into programs that run. Axle's approach owes a great deal to that
 community around it.
 
 Axle runs on [OpenXLA](https://openxla.org) and, like [JAX](https://github.com/jax-ml/jax),
-reaches hardware through PJRT. Its default CPU plugin is prebuilt by
-[zml/pjrt-artifacts](https://github.com/zml/pjrt-artifacts).
+reaches hardware through PJRT.

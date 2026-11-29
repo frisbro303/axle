@@ -41,7 +41,7 @@ assumes.
   * Tensors are row-major little-endian `f32` or `f64` values, as `Index.equivFin` lays them out. The C bridge hands them to the plugin and reads results back without changing them, and frees each buffer exactly once, when Lean no longer needs the tensor.
   * `Axle/Trusted/Runtime/`
 *
-  * The PJRT plugin and XLA compute each StableHLO operation as the specification says, in floating point, and the plugin implements the PJRT C API of the XLA commit pinned in `lakefile.lean`. By default the plugin is XLA's CPU plugin as prebuilt by zml/pjrt-artifacts; the build fetches it and the header and checks both by SHA-256.
+  * The PJRT plugin and XLA compute each StableHLO operation as the specification says, in floating point, and the plugin implements the PJRT C API of the XLA commit pinned in `lakefile.lean`. By default the plugin is XLA's CPU plugin, built from that commit by Axle's Plugins workflow and published as a release with a build-provenance attestation; the build fetches it and the header and checks both by SHA-256.
   * external
 :::
 
