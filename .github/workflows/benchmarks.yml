@@ -1,0 +1,77 @@
+name: Benchmarks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Axle/**"
+      - "Bench/**"
+      - "lakefile.lean"
+      - "lake-manifest.json"
+      - "lean-toolchain"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: benchmarks
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    name: Measure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Restore Lake build
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            .lake
+            !.lake/packages/mathlib/.lake/build
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.lean') }}-${{ github.sha }}
+          restore-keys: |
+            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.lean') }}-
+
+      - name: Fetch prebuilt Mathlib
+        run: lake exe cache get
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Measure Axle, NumPy and JAX
+        run: |
+          lake build axle-bench
+          .lake/build/bin/axle-bench > Bench/axle.json
+          python -m pip install --quiet numpy jax
+          python Bench/bench.py > Bench/python.json
+          python Bench/render.py --meta
+
+      - name: Save the results to the benchmarks branch
+        run: |
+          sha=$(git rev-parse --short=12 HEAD)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch --depth 1 origin benchmarks; then
+            git worktree add results FETCH_HEAD
+            git -C results checkout -B benchmarks
+          else
+            git worktree add --orphan -b benchmarks results
+          fi
+          mkdir -p "results/latest" "results/history/$sha"
+          for f in axle.json python.json meta.json; do
+            cp "Bench/$f" "results/latest/$f"
+            cp "Bench/$f" "results/history/$sha/$f"
+          done
+          git -C results add -A
+          git -C results commit -m "Benchmark results for $sha"
+          git -C results push origin benchmarks

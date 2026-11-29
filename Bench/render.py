@@ -1,8 +1,12 @@
 """Render benchmark results as the manual's chapter on performance.
 
 Reads Bench/axle.json (from `lake exe axle-bench`) and Bench/python.json (from Bench/bench.py),
-one JSON object per line, and writes docs/AxleManual/Performance.lean. CI runs this before building
-the manual, so the published chapter shows measurements from the machine that built it.
+one JSON object per line, and Bench/meta.json (the machine, date and commit of the measurement),
+and writes docs/AxleManual/Performance.lean. With --meta, first writes Bench/meta.json for a
+measurement just made on this machine.
+
+The Benchmarks workflow measures on GitHub and saves the three files to the benchmarks branch; the
+docs workflow loads the latest of them and renders the chapter before building the manual.
 """
 
 import datetime
@@ -10,6 +14,7 @@ import json
 import pathlib
 import platform
 import subprocess
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -52,13 +57,22 @@ def agree(values):
     return hi - lo <= 1e-4 * max(1.0, abs(hi))
 
 
-def main():
-    results = read("axle.json") + read("python.json")
-    versions = next(r for r in results if r.get("impl") == "versions")
-    by = {(r["bench"], r["impl"]): r for r in results if "bench" in r}
+def write_meta():
     commit = subprocess.run(["git", "rev-parse", "--short=12", "HEAD"], cwd=ROOT,
                             capture_output=True, text=True).stdout.strip()
     date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+    (ROOT / "Bench" / "meta.json").write_text(json.dumps(
+        {"cpu": cpu(), "date": date, "commit": commit}) + "\n")
+
+
+def main():
+    if "--meta" in sys.argv:
+        write_meta()
+    results = read("axle.json") + read("python.json")
+    versions = next(r for r in results if r.get("impl") == "versions")
+    by = {(r["bench"], r["impl"]): r for r in results if "bench" in r}
+    meta = json.loads((ROOT / "Bench" / "meta.json").read_text())
+    commit, date, machine = meta["commit"], meta["date"], meta["cpu"]
 
     steady, first = [], []
     for key, what in PROGRAMS:
@@ -79,9 +93,9 @@ tag := "performance"
 %%%
 
 This chapter compares Axle with NumPy and JAX on the same five programs, with the same inputs, in
-`f32` on the CPU. It is generated when the manual is built, from measurements on the machine that
-built it: {cpu()}, measured on {date} at commit `{commit}`, with NumPy {versions["numpy"]} and JAX
-{versions["jax"]}. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
+`f32` on the CPU. The numbers are measured on GitHub's machines whenever Axle changes, and loaded
+when the manual is built: these are from {machine}, measured on {date} at commit `{commit}`, with
+NumPy {versions["numpy"]} and JAX {versions["jax"]}. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
 
 Every call starts and ends with arrays in host memory, as calls to Axle do, so the times for JAX
 and Axle include moving data to XLA and back. NumPy runs each operation in turn, with no compiler;

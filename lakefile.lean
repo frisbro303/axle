@@ -85,7 +85,9 @@ target pjrt_cpu pkg : Unit := Job.async do
     untar tarball dir
     IO.FS.removeFile tarball
 
-/-- The C bridge, compiled against the fetched header, with the path of the CPU plugin built in. -/
+/-- The C bridge, compiled against the fetched header, with the path of the CPU plugin built in. It
+must compile without warnings. With `AXLE_SANITIZE` set, it is built with AddressSanitizer and
+UndefinedBehaviorSanitizer, which CI uses to check the bridge's memory handling. -/
 target axle_pjrt.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "Trusted" / "axle_pjrt.o"
   let headerJob ← pjrt_c_api.h.fetch
@@ -94,7 +96,11 @@ target axle_pjrt.o pkg : System.FilePath := do
   let srcJob := (srcJob.zipWith (fun src _ => src) headerJob).zipWith (fun src _ => src) pluginJob
   let weakArgs := #["-I", (← getLeanIncludeDir).toString, "-I", (pkg.buildDir / "include").toString]
   let define := (pjrtCpuFile? pkg).toArray.map fun p => s!"-DAXLE_PJRT_DEFAULT_PLUGIN=\"{p}\""
-  buildO oFile srcJob weakArgs (#["-fPIC"] ++ define) "cc"
+  let strict := #["-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter"]
+  let sanitize := if (← IO.getEnv "AXLE_SANITIZE").isSome then
+    #["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-fno-omit-frame-pointer", "-g"]
+  else #[]
+  buildO oFile srcJob weakArgs (#["-fPIC", "-D_POSIX_C_SOURCE=200809L"] ++ strict ++ sanitize ++ define) "cc"
 
 extern_lib libaxle_pjrt pkg := do
   let o ← axle_pjrt.o.fetch
@@ -110,6 +116,9 @@ lean_lib Axle where
 performance. -/
 lean_exe «axle-bench» where
   root := `Bench.Main
+
+lean_exe «axle-overhead» where
+  root := `Bench.Overhead
 
 /-- Golden tests of the printed StableHLO, runs on XLA, and the trust checks (`lake build Tests`). -/
 lean_lib Tests where

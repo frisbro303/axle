@@ -3,6 +3,9 @@ name: Manual
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: [Benchmarks]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -41,17 +44,14 @@ jobs:
       - name: Fetch prebuilt Mathlib
         run: lake exe cache get
 
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-
-      - name: Measure performance
+      - name: Load the latest benchmark results
         run: |
-          lake build axle-bench
-          .lake/build/bin/axle-bench > Bench/axle.json
-          python -m pip install --quiet numpy jax
-          python Bench/bench.py > Bench/python.json
-          python Bench/render.py
+          if git fetch --depth 1 origin benchmarks; then
+            for f in axle.json python.json meta.json; do
+              git show "FETCH_HEAD:latest/$f" > "Bench/$f"
+            done
+            python3 Bench/render.py
+          fi
 
       - name: Build the manual
         working-directory: docs

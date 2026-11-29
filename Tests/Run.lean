@@ -81,3 +81,38 @@ def third {A : Shape → Type} [ArrayOps A] : A [2] := Arr.const [2] (1/3)
   let expected := (List.finRange 2).map fun j =>
     X.get (0, j, ()) + X.get (1, j, ()) + X.get (2, j, ())
   expect "rowSum f64" (maxAbsDiff r.toList expected < 1e-12)
+
+/-! Results stay with XLA: they are read in place, and passed to the next program without
+copying, alone or together with tensors from the host. -/
+
+def twice {A : Shape → Type} [ArrayOps A] (a b : A [3]) : A [3] := a + b
+
+#eval do
+  let x : Tensor [3] := .ofList [1, 2, 3]
+  let f := jit twice
+  let y ← f x x
+  let z ← f y y
+  let w ← f z x
+  expect "results as inputs" (y.toList == [2, 4, 6] && z.toList == [4, 8, 12] &&
+    w.toList == [5, 10, 15])
+  expect "a result read twice" (w.toList == w.toList)
+
+#eval do
+  let x : Tensor [3] .f64 := .ofList [0.1, 0.2, 0.3]
+  let f := jit twice
+  let y ← f x x
+  let z ← f y x
+  expect "f64 results as inputs" (z.toList == [0.1 + 0.1 + 0.1, 0.2 + 0.2 + 0.2, 0.3 + 0.3 + 0.3])
+
+def doubleBig {A : Shape → Type} [ArrayOps A] (a : A [1000000]) : A [1000000] := a + a
+
+#eval do
+  let x : Tensor [1000000] := .ofFn fun i => ((Index.equivFin _ i).val % 7 : ℕ).toFloat32
+  let f := jit doubleBig
+  let y ← f x
+  let z ← f y
+  let ok := (List.range 1000).all fun k =>
+    let i := (k * 997) % 1000000
+    z.get ((Index.equivFin [1000000]).symm ⟨i, by simp [Shape.size]; omega⟩) ==
+      4 * (i % 7 : ℕ).toFloat32
+  expect "a million entries, twice" ok

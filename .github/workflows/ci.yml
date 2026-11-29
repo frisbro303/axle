@@ -42,6 +42,44 @@ jobs:
       - name: Run the tests
         run: lake build Tests
 
+  sanitizers:
+    name: Run on XLA with sanitizers
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Restore Lake build
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            .lake
+            !.lake/packages/mathlib/.lake/build
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.lean') }}-${{ github.sha }}
+
+      - name: Fetch prebuilt Mathlib
+        run: lake exe cache get
+
+      - name: Build the C bridge with AddressSanitizer and UndefinedBehaviorSanitizer
+        env:
+          AXLE_SANITIZE: "1"
+        run: lake build Axle
+
+      - name: Run the programs on XLA under the sanitizers
+        env:
+          AXLE_SANITIZE: "1"
+          ASAN_OPTIONS: detect_leaks=0:verify_asan_link_order=0:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          export LD_PRELOAD="$(gcc -print-file-name=libasan.so):$(gcc -print-file-name=libubsan.so)"
+          lake build Tests.Run
+
   kernel:
     name: Replay through the kernel
     needs: test

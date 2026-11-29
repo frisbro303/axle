@@ -76,6 +76,17 @@ def euler {A} [ArrayOps A] (M : A [2, 2]) (x₀ : A [2]) :
 A Lean `let` does not share a value: the traced program contains it once per use, and XLA computes
 it each time. `share v fun y => body` computes `v` once.
 
+# Running programs
+
+`jit f` compiles `f` once; keep it and call it many times. A program's result stays with XLA and is
+read in place, so passing it to the next program copies nothing, as with JAX's arrays:
+
+```
+let step := jit eulerStep
+let x₁ ← step M x₀
+let x₂ ← step M x₁
+```
+
 # Proving what a program computes
 
 On exact values (`A := Value`), a program is the function it computes, and theorems about it are

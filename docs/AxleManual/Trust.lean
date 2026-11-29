@@ -37,7 +37,7 @@ assumes.
   * A program prints as text that XLA reads as that program: each operation as the operation the model names, in order, reading the values its variables point to. A loop prints as one `stablehlo.while` whose `i32` counter runs `0, …, n - 1`, exact below $`2^{31}`. A float literal prints as the nearest float of its type.
   * `Axle/Trusted/Print.lean`
 *
-  * Host tensors are row-major little-endian `f32` or `f64` bytes, as `Index.equivFin` lays them out, and the C bridge passes them to and from the plugin unchanged.
+  * Tensors are row-major little-endian `f32` or `f64` values, as `Index.equivFin` lays them out. The C bridge hands them to the plugin and reads results back without changing them, and frees each buffer exactly once, when Lean no longer needs the tensor.
   * `Axle/Trusted/Runtime/`
 *
   * The PJRT plugin and XLA compute each StableHLO operation as the specification says, in floating point, and the plugin implements the PJRT C API of the XLA commit pinned in `lakefile.lean`. By default the plugin is XLA's CPU plugin as prebuilt by zml/pjrt-artifacts; the build fetches it and the header and checks both by SHA-256.
