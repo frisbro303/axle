@@ -1,11 +1,9 @@
 import VersoManual
 import Axle
-import AxleManual.Diagrams
 
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
 open Axle Arr
-open AxleManual.Dia
 open scoped Matrix
 
 #doc (Manual) "How a program is compiled" =>
@@ -18,13 +16,7 @@ This chapter explains what happens between a program and the StableHLO XLA runs:
 meaning of a traced program, compiling it to a typed StableHLO program, the proof that the compiled
 program computes the program on exact values, and printing it.
 
-```diagram (cssScale := "0.075")
-row (gap := 90) [box `f "your program\ngeneric in ArrayOps" user,
-     box `e "traced program\nExpr, with a meaning" proven,
-     box `s "StableHLO program\ntyped, with a meaning" proven,
-     box `h "StableHLO text\nwhat XLA runs" external]
-|> arrows [(`f, `e, "trace"), (`e, `s, "compile, proven"), (`s, `h, "print, trusted")]
-```
+![From your program to what XLA runs: trace, compile (proven), print (trusted)](../../diagrams/pipeline.svg)
 
 # Tracing
 

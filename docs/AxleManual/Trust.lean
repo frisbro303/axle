@@ -11,15 +11,16 @@ open Axle
 tag := "trust"
 %%%
 
-A theorem about a program `f` on exact values says something about XLA's results through the compiler's correctness
-proof, which Lean checks, and through assumptions about the world outside Lean: that the printed
-text is the StableHLO program, and that XLA computes it. This chapter lists them, says what is
-deliberately left out, and explains how the build makes sure nothing else is assumed.
+A theorem about a program `f` on exact values says something about XLA's results through the
+compiler's correctness proof, which Lean checks, and through assumptions about the world outside
+Lean: that Axle's model of StableHLO means what StableHLO means, that the printed text is the
+program, and that XLA computes it. This chapter lists them, says what is deliberately left out, and
+explains how the build makes sure nothing else is assumed.
 
 # What is assumed
 
-Axle's {deftech}_trusted base_ is exactly the directory `Axle/Trusted/`, which includes the C bridge
-to PJRT, and XLA itself. Everything else is checked by Lean. Each trusted file begins by stating what it
+Axle's {deftech}_trusted base_ is exactly the directory `Axle/Trusted/` and XLA itself. Everything
+else is checked by Lean, relative to the trusted base. Each trusted file begins by stating what it
 assumes.
 
 :::table +header
@@ -27,18 +28,25 @@ assumes.
   * What is assumed
   * Where
 *
-  * Each StableHLO operation of the typed model prints as text that XLA reads as that operation, with the attributes and types its docstring describes, and a program prints its operations in order, reading the values its variables point to. A loop prints as one `stablehlo.while` whose `i32` counter runs `0, …, n - 1`, exact below $`2^{31}`. A float literal prints as the nearest float of its type.
+  * Each operation of the typed model is the StableHLO operation its docstring names, with the operands, attributes and types it describes.
+  * `Axle/Trusted/StableHLO/`
+*
+  * Each operation's meaning (`Op.meaning`) is what the StableHLO specification says it computes, over the real numbers, and a loop of `n` steps is `n` steps of its body.
+  * `Axle/Trusted/Semantics/`
+*
+  * A program prints as text that XLA reads as that program: each operation as the operation the model names, in order, reading the values its variables point to. A loop prints as one `stablehlo.while` whose `i32` counter runs `0, …, n - 1`, exact below $`2^{31}`. A float literal prints as the nearest float of its type.
   * `Axle/Trusted/Print.lean`
 *
-  * Host tensors are row-major little-endian `f32` or `f64` bytes, and three foreign functions read an entry and run a module.
-  * `Axle/Trusted/Runtime/PJRT.lean`
+  * Host tensors are row-major little-endian `f32` or `f64` bytes, as `Index.equivFin` lays them out, and the C bridge passes them to and from the plugin unchanged.
+  * `Axle/Trusted/Runtime/`
 *
-  * The C bridge passes buffers to and from the plugin unchanged.
-  * `Axle/Trusted/Runtime/axle_pjrt.c`
-*
-  * The PJRT plugin and XLA compute each StableHLO operation's meaning (`Op.meaning`, `Axle/Trusted/Semantics/`) in floating point, and the plugin implements the PJRT C API of the XLA commit pinned in `lakefile.lean`. By default the plugin is XLA's CPU plugin as prebuilt by zml/pjrt-artifacts; the build fetches it and the header and checks both by SHA-256.
+  * The PJRT plugin and XLA compute each StableHLO operation as the specification says, in floating point, and the plugin implements the PJRT C API of the XLA commit pinned in `lakefile.lean`. By default the plugin is XLA's CPU plugin as prebuilt by zml/pjrt-artifacts; the build fetches it and the header and checks both by SHA-256.
   * external
 :::
+
+The model, its meaning and the printer are ordinary Lean definitions, checked by Lean like the rest
+of Axle: what is assumed is only that they match StableHLO. Only the runtime may step outside
+Lean's logic, to call into C.
 
 What is not assumed: that a program compiles to the right StableHLO, and that the StableHLO is well
 typed. `compileFn_computes` proves the first, and the typed model makes the second hold by
@@ -60,7 +68,7 @@ zero, square roots of negative numbers, and overflow. The chapter on sharp bits 
 # The build checks the boundary
 
 `lake build Tests.Trust` reads Lean's environment and fails if any declaration outside
-`Axle/Trusted/` depends on an axiom other than Lean's standard ones (`propext`, `Classical.choice`
+`Axle/Trusted/Runtime/` depends on an axiom other than Lean's standard ones (`propext`, `Classical.choice`
 and `Quot.sound`), or is itself an `axiom`, `opaque`, `unsafe`, `@[extern]` or
 `@[implemented_by]`. A `sorry` or a `native_decide` anywhere shows up as an axiom. These are the
 ways a Lean file can step outside what Lean checks. The test also checks that it catches each of

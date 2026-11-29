@@ -65,8 +65,8 @@ or C file has a plain comment. Four of them matter most here. `Tests.Ops` prints
 operation, of programs, loops and shared values, and fails if the text differs from what is
 expected. `Tests.Run` runs those programs on XLA, in `f32` and `f64`, and checks their results.
 `Tests.Meaning` proves what they compute, and checks that the compiler's correctness theorem uses
-only Lean's standard axioms. `Tests.Trust` fails if any file outside `Axle/Trusted/` contains
-`sorry`, `axiom` or another way out of Lean's logic.
+only Lean's standard axioms. `Tests.Trust` fails if anything outside the runtime uses `sorry`,
+an `axiom` or another way out of Lean's logic.
 
 If running a program reports `could not load PJRT plugin`, check the path it names: either
 `AXLE_PJRT_PLUGIN`, or the CPU plugin under `.lake/build/pjrt`, which `lake build` fetches again if

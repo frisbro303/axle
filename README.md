@@ -54,14 +54,14 @@ connect it to what runs: the compiler to StableHLO is proven correct once, for a
 
 ## What is trusted
 
-Exactly `Axle/Trusted/` (which includes the C bridge to PJRT) and XLA: that the printed text is the typed StableHLO
-program, that buffers cross to the device unchanged, and that XLA computes each StableHLO
-operation's meaning. The compiler and the typing of the StableHLO are not trusted: Lean checks them.
+Exactly `Axle/Trusted/` and XLA: that Axle's typed model of StableHLO and its meaning match
+StableHLO, that the printed text is the program, that buffers cross to the device unchanged, and
+that XLA computes each StableHLO operation as specified. The compiler and the typing of the StableHLO are not trusted: Lean checks them.
 Floating point is not analysed: theorems are about the exact mathematics over `ℝ`, which XLA
 computes in floating point. See [the manual](https://frisbro303.github.io/axle/How-Axle-works/Trust/).
 
-The build checks the boundary: `lake build Tests.Trust` fails if any file outside `Axle/Trusted/`
-contains `sorry`, `axiom`, `@[extern]` or another way out of Lean's logic, and `Tests.Meaning`
+The build checks the boundary: `lake build Tests.Trust` fails if anything outside the runtime
+(`Axle/Trusted/Runtime/`) uses `sorry`, an `axiom`, `@[extern]` or another way out of Lean's logic, and `Tests.Meaning`
 fails if the compiler's correctness theorem depends on more than Lean's standard axioms.
 
 The build also checks the layers: `lake build Tests.Architecture` fails if a module imports a layer
