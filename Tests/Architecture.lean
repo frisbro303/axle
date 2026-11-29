@@ -35,7 +35,8 @@ specification. Its foundation, `Axle.Trusted.StableHLO`, the typed model of Stab
 nothing, not even Mathlib, and neither does the printer, `Axle.Trusted.Print`, so that both can be
 reviewed on their own. `Axle.Trusted.Semantics` gives the model its meaning, and
 `Axle.Trusted.Runtime` runs it on XLA. No trusted layer may depend on `Axle.Trace`, the programs,
-the compiler and its proof, so that what is trusted stays small. -/
+the compiler and its proof, so that what is trusted stays small. `Axle.Reify`, which turns Mathlib
+functions into traced programs, builds on `Axle.Trace`. -/
 def layers : List Layer :=
   [ ⟨`Axle.Trusted.StableHLO, [], false⟩,
     ⟨`Axle.Tensor, [`Axle.Trusted.StableHLO], true⟩,
@@ -43,7 +44,9 @@ def layers : List Layer :=
     ⟨`Axle.Trusted.Print, [`Axle.Trusted.StableHLO], false⟩,
     ⟨`Axle.Trusted.Runtime, [`Axle.Trusted.StableHLO, `Axle.Tensor, `Axle.Trusted.Print], true⟩,
     ⟨`Axle.Trace, [`Axle.Trusted.StableHLO, `Axle.Tensor, `Axle.Trusted.Semantics,
-      `Axle.Trusted.Print, `Axle.Trusted.Runtime], true⟩ ]
+      `Axle.Trusted.Print, `Axle.Trusted.Runtime], true⟩,
+    ⟨`Axle.Reify, [`Axle.Trusted.StableHLO, `Axle.Tensor, `Axle.Trusted.Semantics,
+      `Axle.Trusted.Print, `Axle.Trusted.Runtime, `Axle.Trace], true⟩ ]
 
 /-- The layer of module `m`: the declared layer with the longest prefix of `m`. -/
 def layerOf (m : Name) : Option Layer :=
@@ -120,5 +123,5 @@ end Axle.Tests.Architecture
 
 /-! The check, on the actual sources. -/
 
-/-- info: "15 modules respect the layers" -/
+/-- info: "18 modules respect the layers" -/
 #guard_msgs in #eval Axle.Tests.Architecture.checkArchitecture
