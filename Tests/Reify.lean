@@ -2,64 +2,89 @@ import Axle
 
 /-! # Mathlib functions on XLA
 
-Plain Mathlib functions of real numbers, vectors and matrices, compiled by `mjit` and run on XLA.
-The reifier proves, for each, that the traced program it builds is the function, and Lean's kernel
-checks the proof. -/
+Functions of real numbers, vectors and matrices, declared with `@[jit]` and run on XLA. For each,
+`@[jit]` builds the traced program and the theorem that it computes the function, which Lean's
+kernel checks. -/
 
 open Axle
 open scoped Matrix
 
 namespace Axle.Tests.Reify
 
-noncomputable def defect (X : Matrix (Fin 4) (Fin 3) ℝ) : ℝ :=
-  ∑ i, ∑ j, ((Xᵀ * X - 1 : Matrix (Fin 3) (Fin 3) ℝ) i j) ^ 2
+/-- How far the columns of `X` are from orthonormal. -/
+@[jit] def defect (X : ℝ^[4, 3]) : ℝ := ∑ i, ∑ j, (Xᵀ * X - 1)[i, j] ^ 2
 
-noncomputable def affine (M : Matrix (Fin 2) (Fin 2) ℝ) (x b : Fin 2 → ℝ) : Fin 2 → ℝ :=
-  M *ᵥ x + b
+@[jit] def affine (M : ℝ^[2, 2]) (x b : ℝ^[2]) : ℝ^[2] := M * x + b
 
-noncomputable def loss (w : Fin 2 → ℝ) (X : Matrix (Fin 3) (Fin 2) ℝ) (y : Fin 3 → ℝ) : ℝ :=
-  let r := X *ᵥ w - y
-  r ⬝ᵥ r
+/-- The squared residual of a linear fit. -/
+@[jit] def loss (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ := ‖X * w - y‖₂²
 
-noncomputable def softSum (x : Fin 3 → ℝ) : ℝ := ∑ i, Real.exp (x i) / 2 + 0.5
+@[jit] def softSum (x : ℝ^[3]) : ℝ := ∑ i, Real.exp (x i) / 2 + 0.5
 
-noncomputable def outer (u : Fin 2 → ℝ) (v : Fin 3 → ℝ) : Matrix (Fin 2) (Fin 3) ℝ :=
-  fun i j => u i * v j
+@[jit] def outer (u : ℝ^[2]) (v : ℝ^[3]) : ℝ^[2, 3] := ⊞ i j => u i * v j
 
-noncomputable def sym (A : Matrix (Fin 2) (Fin 2) ℝ) : Matrix (Fin 2) (Fin 2) ℝ :=
-  fun i j => (A i j + A j i) / 2
+@[jit] def sym (A : ℝ^[2, 2]) : ℝ^[2, 2] := ⊞ i j => (A[i, j] + A[j, i]) / 2
 
-noncomputable def normSq (v : Fin 3 → ℝ) : ℝ := v ⬝ᵥ v
+/-- A helper, unfolded where it is used. -/
+noncomputable def sq (v : ℝ^[3]) : ℝ := ⟪v, v⟫
 
-noncomputable def usesHelper (v : Fin 3 → ℝ) : ℝ := 2 * normSq v + normSq ((3 : ℝ) • v)
+@[jit] def usesHelper (v : ℝ^[3]) : ℝ := 2 * sq v + sq ((3 : ℝ) • v)
 
-noncomputable def rowSums (A : Matrix (Fin 2) (Fin 3) ℝ) : Fin 2 → ℝ := fun i => ∑ j, A i j
+@[jit] def rowSums (A : ℝ^[2, 3]) : ℝ^[2] := ⊞ i => ∑ j, A[i, j]
+
+@[jit] def shared (X : ℝ^[3, 2]) (w : ℝ^[2]) : ℝ :=
+  let r := X * w
+  ⟪r, r⟫ + ∑ i, r i
 
 /-- info: [123.000000] -/
-#guard_msgs in #eval do IO.println (repr (← mjit defect (.fill 1)))
+#guard_msgs in #eval do IO.println (repr (← defect.run (.fill 1)))
 
 /-- info: [13.000000, 27.000000] -/
 #guard_msgs in #eval do
-  IO.println (repr (← mjit affine (.ofList [1, 2, 3, 4]) (.ofList [1, 1]) (.ofList [10, 20])))
+  IO.println (repr (← affine.run (.ofList [1, 2, 3, 4]) (.ofList [1, 1]) (.ofList [10, 20])))
 
 /-- info: [5.000000] -/
 #guard_msgs in #eval do
-  IO.println (repr (← mjit loss (.ofList [1, 2]) (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 1, 1])))
+  IO.println (repr (← loss.run (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 2]) (.ofList [1, 1, 1])))
 
 /-- info: [6.053669] -/
 #guard_msgs in #eval do
-  IO.println (repr (← mjit (ft := .f64) softSum (.ofList [0, 1, 2])))
+  IO.println (repr (← softSum.run (ft := .f64) (.ofList [0, 1, 2])))
 
 /-- info: [[3.000000, 4.000000, 5.000000], [6.000000, 8.000000, 10.000000]] -/
-#guard_msgs in #eval do IO.println (repr (← mjit outer (.ofList [1, 2]) (.ofList [3, 4, 5])))
+#guard_msgs in #eval do IO.println (repr (← outer.run (.ofList [1, 2]) (.ofList [3, 4, 5])))
 
 /-- info: [[1.000000, 2.500000], [2.500000, 4.000000]] -/
-#guard_msgs in #eval do IO.println (repr (← mjit sym (.ofList [1, 2, 3, 4])))
+#guard_msgs in #eval do IO.println (repr (← sym.run (.ofList [1, 2, 3, 4])))
 
 /-- info: [154.000000] -/
-#guard_msgs in #eval do IO.println (repr (← mjit usesHelper (.ofList [1, 2, 3])))
+#guard_msgs in #eval do IO.println (repr (← usesHelper.run (.ofList [1, 2, 3])))
 
 /-- info: [6.000000, 15.000000] -/
-#guard_msgs in #eval do IO.println (repr (← mjit rowSums (.ofList [1, 2, 3, 4, 5, 6])))
+#guard_msgs in #eval do IO.println (repr (← rowSums.run (.ofList [1, 2, 3, 4, 5, 6])))
+
+/-- info: [20.000000] -/
+#guard_msgs in #eval do IO.println (repr (← shared.run (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 2])))
+
+/-! The value of `let` is computed once. -/
+/--
+info: func.func @main(%arg0: tensor<3x2xf32>, %arg1: tensor<2xf32>) -> (tensor<f32>) {
+  %0 = stablehlo.dot_general %arg0, %arg1, contracting_dims = [1] x [0] : (tensor<3x2xf32>, tensor<2xf32>) -> tensor<3xf32>
+  %1 = stablehlo.dot_general %0, %0, contracting_dims = [0] x [0] : (tensor<3xf32>, tensor<3xf32>) -> tensor<f32>
+  %2 = stablehlo.constant dense<0x00000000> : tensor<f32>
+  %3 = stablehlo.reduce(%0 init: %2) applies stablehlo.add across dimensions = [0] : (tensor<3xf32>, tensor<f32>) -> tensor<f32>
+  %4 = stablehlo.add %1, %3 : tensor<f32>
+  return %4 : tensor<f32>
+}
+-/
+#guard_msgs in #eval IO.println (shared.stablehlo (ft := .f32))
+
+/-- Theorems are about the function as written, in plain Mathlib. -/
+theorem loss_nonneg (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : 0 ≤ loss X w y := by
+  simp only [loss, normSq_eq, dotProduct]
+  exact Finset.sum_nonneg fun i _ => mul_self_nonneg _
+
+theorem sym_symm (A : ℝ^[2, 2]) : (sym A)ᵀ = sym A := by
+  ext i j; simp [sym, add_comm]
 
 end Axle.Tests.Reify

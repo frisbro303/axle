@@ -1,8 +1,9 @@
 import Axle.Reify.Run
+import Axle.Reify.Notation
 
 /-! # The reifier
 
-`mjit f` compiles a Mathlib function `f` of real numbers, vectors `Fin n → ℝ` and matrices
+`@[jit]` compiles a Mathlib function `f` of real numbers, vectors `Fin n → ℝ` and matrices
 `Matrix (Fin m) (Fin n) ℝ`. The reifier walks `f`'s term and builds a traced program, one rule per
 construct, together with a proof, assembled from the lemmas of `Axle.Reify.View`, that the traced
 program is `f`. It does not search: each construct has one rule, tried in a fixed order, and a
@@ -134,6 +135,7 @@ def binFn? (t : Lean.Expr) : Option (Name × Lean.Expr × Lean.Expr) :=
 
 /-- Whether a constant may be unfolded: one of the user's, not Lean's or Mathlib's. -/
 def unfoldable (c : Name) : MetaM Bool := do
+  if c == ``Axle.normSq then return true
   let env ← getEnv
   match env.getModuleIdxFor? c with
   | none => return true
@@ -324,6 +326,15 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
     return none
   let tyHead := (← whnfR (← inferType t)).getAppFn
   let isMatrix := tyHead.isConstOf ``Matrix
+  let matVec ← if t.isAppOfArity ``HMul.hMul 6 && !isMatrix then
+      pure ((← whnfR (t.getArg! 0)).getAppFn.isConstOf ``Matrix)
+    else pure false
+  if matVec then
+    let ra ← reifyClosed fuel (t.getArg! 4)
+    let rv ← reifyClosed fuel (t.getArg! 5)
+    let e := mkApp4 (mkConst ``mv) (mkNatLit ra.dims[0]!) (mkNatLit ra.dims[1]!) ra.e rv.e
+    let pf ← mkAppM ``mulVec_view #[ρ, ra.e, rv.e, t.getArg! 4, t.getArg! 5, ra.pf, rv.pf]
+    return some ⟨ds, e, ← restate ds e pf t⟩
   if t.isAppOfArity ``HMul.hMul 6 && isMatrix then
     let ra ← reifyClosed fuel (t.getArg! 4)
     let rb ← reifyClosed fuel (t.getArg! 5)
@@ -433,28 +444,5 @@ def reifyFn (f : Lean.Expr) : TermElabM (Lean.Expr × Lean.Expr × Lean.Expr) :=
       ← withLocalDeclD `ys valuesTy fun ys => do
         mkLambdaFVars #[ys] (mkApp2 (mkConst ``Value.ofView) (shapeE out) (B.beta #[ys]))]
     return (tf, g, pf)
-
-/-- `mjit f A B …`: compile the Mathlib function `f` and run it on XLA. -/
-syntax:max "mjit " ("(" &"ft" " := " term ")")? term:max : term
-
-/-- `mstablehlo f`: the StableHLO module `mjit f` runs. -/
-syntax:max "mstablehlo " term:max : term
-
-elab_rules : term
-  | `(mjit $f) => do
-    let (tf, g, pf) ← reifyFn (← elabTerm f none)
-    let stx ← `(jitReified $(← exprToSyntax tf) (meaning $(← exprToSyntax tf) = $(← exprToSyntax g))
-      $(← exprToSyntax pf))
-    elabTerm stx none
-  | `(mjit (ft := $t) $f) => do
-    let (tf, g, pf) ← reifyFn (← elabTerm f none)
-    let stx ← `(jitReified (ft := $t) $(← exprToSyntax tf)
-      (meaning $(← exprToSyntax tf) = $(← exprToSyntax g)) $(← exprToSyntax pf))
-    elabTerm stx none
-  | `(mstablehlo $f) => do
-    let (tf, g, pf) ← reifyFn (← elabTerm f none)
-    let stx ← `(stablehloReified $(← exprToSyntax tf)
-      (meaning $(← exprToSyntax tf) = $(← exprToSyntax g)) $(← exprToSyntax pf))
-    elabTerm stx none
 
 end Axle.Reify

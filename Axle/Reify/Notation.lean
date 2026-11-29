@@ -1,0 +1,62 @@
+import Mathlib.Data.Matrix.Mul
+import Mathlib.Data.Real.Basic
+
+/-! # Notation for numerical functions
+
+Numerical functions are ordinary Mathlib functions of real numbers, vectors and matrices. This file
+gives them a compact notation, in the style of SciLean:
+
+* `ℝ^[n]` is `Fin n → ℝ` and `ℝ^[m, n]` is `Matrix (Fin m) (Fin n) ℝ`;
+* `X[i, j]` is `X i j`, entry `i, j` of a matrix (entry `i` of a vector is `x i`);
+* `⊞ i => b` and `⊞ i j => b` build a vector and a matrix from their entries;
+* `X * w` is a matrix times a vector, Mathlib's `X *ᵥ w`;
+* `‖x‖₂²` is the squared Euclidean norm and `⟪x, y⟫` the dot product.
+
+Everything is notation for Mathlib's own types and operations, so theorems about these functions
+are plain Mathlib. -/
+
+namespace Axle
+
+/-- `ℝ^[n]` is `Fin n → ℝ`, and `ℝ^[m, n]` is `Matrix (Fin m) (Fin n) ℝ`. -/
+syntax:max (name := arrayType) term noWs "^[" term,+ "]" : term
+
+macro_rules (kind := arrayType)
+  | `($R^[$n]) => `(Fin $n → $R)
+  | `($R^[$m, $n]) => `(Matrix (Fin $m) (Fin $n) $R)
+
+/-- `X[i, j]`: entry `i, j` of a matrix. -/
+syntax:max (name := matrixEntry) term noWs "[" term ", " term "]" : term
+
+macro_rules (kind := matrixEntry)
+  | `($X[$i, $j]) => `(($X : Matrix _ _ _) $i $j)
+
+/-- `⊞ i => b`: the vector with entry `b` at `i`, and `⊞ i j => b` the matrix. -/
+syntax (name := build) "⊞ " ident+ " => " term : term
+
+macro_rules (kind := build)
+  | `(⊞ $is* => $b) => `(fun $is* => $b)
+
+/-- The squared Euclidean norm of a vector, `x ⬝ᵥ x`, written `‖x‖₂²`. -/
+def normSq {n : ℕ} (x : Fin n → ℝ) : ℝ :=
+  let y := x
+  y ⬝ᵥ y
+
+@[inherit_doc normSq]
+syntax:max (name := normSqStx) "‖" term "‖₂²" : term
+
+macro_rules (kind := normSqStx)
+  | `(‖$x‖₂²) => `(normSq $x)
+
+/-- `⟪x, y⟫`: the dot product of two vectors. -/
+scoped notation "⟪" x ", " y "⟫" => dotProduct x y
+
+/-- A matrix times a vector, as in NumPy: `X * w` is Mathlib's `X *ᵥ w`. -/
+instance {m n : ℕ} : HMul (Matrix (Fin m) (Fin n) ℝ) (Fin n → ℝ) (Fin m → ℝ) :=
+  ⟨Matrix.mulVec⟩
+
+theorem mul_vec_eq {m n : ℕ} (X : Matrix (Fin m) (Fin n) ℝ) (w : Fin n → ℝ) :
+    X * w = X.mulVec w := rfl
+
+theorem normSq_eq {n : ℕ} (x : Fin n → ℝ) : ‖x‖₂² = x ⬝ᵥ x := rfl
+
+end Axle

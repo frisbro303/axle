@@ -1,6 +1,6 @@
 import Axle.Trace.Jit
 import Axle.Trace.GradCorrect
-import Axle.Reify.Reify
+import Axle.Reify.Command
 
 /-! # Axle: Fast Verified Numerics
 
