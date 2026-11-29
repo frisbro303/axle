@@ -1,5 +1,6 @@
 .lake/
 .DS_Store
-docs/_out/
+book/_out/
+site/
 Bench/*.json
 results/

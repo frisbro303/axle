@@ -56,6 +56,7 @@ scoped notation "⟪" x ", " y "⟫" => dotProduct x y
 instance {m n : ℕ} : HMul (Matrix (Fin m) (Fin n) ℝ) (Fin n → ℝ) (Fin m → ℝ) :=
   ⟨Matrix.mulVec⟩
 
+/-- `X * w` is Mathlib's matrix–vector product. -/
 theorem mul_vec_eq {m n : ℕ} (X : Matrix (Fin m) (Fin n) ℝ) (w : Fin n → ℝ) :
     X * w = X.mulVec w := rfl
 
@@ -67,6 +68,7 @@ noncomputable def nabla {n : ℕ} (f : (Fin n → ℝ) → ℝ) (x : Fin n → �
 @[inherit_doc nabla]
 notation "∇" => nabla
 
+/-- `‖x‖₂²` is the dot product of `x` with itself. -/
 theorem normSq_eq {n : ℕ} (x : Fin n → ℝ) : ‖x‖₂² = x ⬝ᵥ x := rfl
 
 end Axle

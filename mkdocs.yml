@@ -1,0 +1,57 @@
+site_name: Axle
+site_description: "Fast Verified Numerics: numerical functions in Lean, compiled for XLA with a proof that what runs is what you wrote."
+site_url: https://frisbro303.github.io/axle/
+repo_url: https://github.com/frisbro303/axle
+repo_name: frisbro303/axle
+edit_uri: edit/main/docs/
+docs_dir: docs
+site_dir: site
+exclude_docs: |
+  *.typ
+
+theme:
+  name: material
+  logo: logo/axle-mark-dark.svg
+  favicon: logo/axle-mark.svg
+  features:
+    - navigation.sections
+    - navigation.footer
+    - content.code.copy
+    - search.suggest
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: white
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: black
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+
+markdown_extensions:
+  - tables
+  - admonition
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - install.md
+      - quickstart.md
+  - Guides:
+      - functions.md
+      - sharp-bits.md
+      - The Axle book: https://frisbro303.github.io/axle/book/
+  - Concepts:
+      - concepts/promise.md
+      - concepts/trust.md
+      - concepts/architecture.md
+  - performance.md
+  - reference.md

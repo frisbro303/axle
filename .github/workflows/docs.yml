@@ -1,4 +1,4 @@
-name: Manual
+name: Documentation
 
 on:
   push:
@@ -35,10 +35,10 @@ jobs:
           path: |
             .lake
             !.lake/packages/mathlib/.lake/build
-            docs/.lake
-          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'docs/lake-manifest.json', 'lakefile.lean', 'docs/lakefile.lean') }}-${{ github.sha }}
+            book/.lake
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'book/lake-manifest.json', 'lakefile.lean', 'book/lakefile.lean') }}-${{ github.sha }}
           restore-keys: |
-            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'docs/lake-manifest.json', 'lakefile.lean', 'docs/lakefile.lean') }}-
+            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'book/lake-manifest.json', 'lakefile.lean', 'book/lakefile.lean') }}-
             lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.lean') }}-
 
       - name: Fetch prebuilt Mathlib
@@ -53,15 +53,26 @@ jobs:
             python3 Bench/render.py
           fi
 
-      - name: Build the manual
-        working-directory: docs
-        run: lake exe axle-manual
+      - name: Build the book
+        working-directory: book
+        run: lake exe axle-book
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Build the documentation
+        run: |
+          pip install zensical pyyaml
+          zensical build
+          python3 scripts/llms.py
+          cp -R book/_out/html-multi site/book
 
       - uses: actions/configure-pages@v6
 
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: docs/_out/html-multi
+          path: site
 
   deploy:
     needs: build

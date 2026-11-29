@@ -37,7 +37,10 @@ def elabJitDecl : CommandElab := fun stx => do
   let attrsOpt' := if rest.isEmpty then mkNullNode
     else mkNullNode #[attrs.setArg 1 (mkNullNode (mkSepArray rest (mkAtom ",")))]
   let nc := mkNullNode #[mkNode ``Lean.Parser.Command.noncomputable #[mkAtom "noncomputable"]]
+  let errors := fun (log : MessageLog) => (log.toList.filter (·.severity == .error)).length
+  let before := errors (← get).messages
   elabCommand (stx.setArg 0 ((mods.setArg 1 attrsOpt').setArg 4 nc))
+  if errors (← get).messages > before then return
   let declName := (← getCurrNamespace) ++ decl[1][0].getId
   let name (s : Name) := declName ++ s
   liftTermElabM do

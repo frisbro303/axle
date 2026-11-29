@@ -23,8 +23,8 @@
   diagram(
     spacing: (30mm, 9mm),
     edge-stroke: 0.7pt + ink,
-    rep((0, 0), [Your program], [a Lean definition], user),
-    rep((0, 1), [Traced program], [the operations it performs], user),
+    rep((0, 0), [Your function], [a Mathlib definition], user),
+    rep((0, 1), [Traced program], [built by `@[jit]`], user),
     rep((0, 2), [StableHLO program], [Axle's typed model], trusted),
     rep((0, 3), [StableHLO text], [what XLA receives], trusted),
     rep((0, 4), [XLA], [compiles and runs it], external),
@@ -32,13 +32,13 @@
       #text(size: 8.5pt)[on exact real tensors]],
       fill: math, stroke: 0.6pt + ink, corner-radius: 4pt, inset: 9pt, width: 56mm),
 
-    edge((0, 0), (0, 1), "-|>", label: lbl[trace], label-side: right),
+    edge((0, 0), (0, 1), "-|>", label: lbl[reify], label-side: right),
     edge((0, 1), (0, 2), "-|>", label: lbl[compile], label-side: right),
     edge((0, 2), (0, 3), "-|>", label: lbl[print], label-side: right),
     edge((0, 3), (0, 4), "-|>", label: lbl[run], label-side: right),
 
     edge((0, 0), (1, 2), "--|>", label: lbl[is], label-pos: 0.4, label-side: left),
-    edge((0, 1), (1, 2), "--|>", label: lbl[same, by `rfl`], label-pos: 0.45, label-side: left),
+    edge((0, 1), (1, 2), "--|>", label: lbl[same, checked], label-pos: 0.45, label-side: left),
     edge((0, 2), (1, 2), "--|>", label: lbl[same, proven], label-pos: 0.5),
     edge((0, 4), (1, 2), "--|>", label: lbl[same up to rounding, trusted],
       label-pos: 0.5, label-side: right),

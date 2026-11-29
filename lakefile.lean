@@ -111,7 +111,7 @@ lean_lib Axle where
   globs := #[.andSubmodules `Axle]
   precompileModules := true
 
-/-- Benchmarks of programs run with `jit` (`lake exe axle-bench`), for the manual's chapter on
+/-- Benchmarks of programs run with `jit` (`lake exe axle-bench`), for the documentation's page on
 performance. -/
 lean_exe «axle-bench» where
   root := `Bench.Main

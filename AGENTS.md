@@ -1,8 +1,8 @@
 # Notes for coding agents
 
-- Do not create or edit Markdown (`.md`) files unless explicitly asked to. Documentation belongs
-  in the manual (`docs/`) and in docstrings.
-- Lean files have no plain comments (`--`, `/- -/`); see `README.md`.
+- Documentation belongs in docstrings, in the documentation (`docs/*.md`) and in the book
+  (`book/`, Verso). Do not create or edit other Markdown (`.md`) files unless explicitly asked to.
+- Lean files have no plain comments (`--`, `/- -/`); see `CONTRIBUTING.md`.
 - Do not add any agent attribution to commits. This is not a place for advertisement.
 
 ## Building and testing
@@ -11,8 +11,9 @@
   committing.
 - `lake build Tests.Trust`, `Tests.Architecture`, `Tests.Ops` run single checks quickly; they need no
   PJRT plugin. `Tests.Run` runs programs on XLA.
-- `cd docs && lake exe axle-manual` builds the manual; its Lean examples are checked, so run it
-  after changing the API or the docs.
+- `python3 scripts/check_docs.py` compiles the Lean examples in `docs/`, and
+  `cd book && lake exe axle-book` builds the book, whose examples are checked; run both after
+  changing the API or the docs. `lake build Tests` regenerates `docs/reference.md`; commit it.
 - `lake env leanchecker <Module>` replays a module through Lean's kernel. CI runs it per module.
 - Scratch files: `lake env lean /tmp/foo.lean`. Running programs (`jit`) only works inside the
   built library or tests, not from a scratch file.
@@ -28,8 +29,7 @@
   Nothing may use `sorry`, `axiom` or `native_decide`. `Tests.Trust` enforces this.
 - Golden texts in `Tests/Ops.lean` are reviewed by hand. Never update one just to make a test pass:
   explain the change in the printed StableHLO.
-- Programs are generic in `ArrayOps`. A new operation needs its meaning in the `Value` instance
-  written exactly like `FOp.meaning`, so that tracing still means the program by `rfl`; see the
-  manual's guide on adding an operation.
+- Users write Mathlib functions marked `@[jit]`; the reifier (`Axle/Reify/`) turns them into traced
+  programs with a proof. A new construct is a reifier rule and a lemma; see `CONTRIBUTING.md`.
 
-See the manual's Contributing chapter for the project's stance on LLM-assisted contributions.
+See `CONTRIBUTING.md` for the project's stance on LLM-assisted contributions.
