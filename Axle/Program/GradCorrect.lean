@@ -1,5 +1,4 @@
-import Axle.Trace.Grad
-import Axle.Trace.Jit
+import Axle.Program.Grad
 
 /-! # The backward pass computes the gradient
 
@@ -336,42 +335,5 @@ theorem back_gradient (e : Expr []) (hs : Supported e = true) (hm : Smooth (ρ.s
   simp
 
 end Programs
-
-/-! ## `grad` -/
-
-/-- **`grad` computes the gradient**: for a faithful scalar program `f` made of operations, at
-values where every operation is differentiable at its inputs, `grad f x c₁ … cₙ` on exact values is
-Mathlib's gradient of `f` in its first argument, the others held at `c₁ … cₙ`. -/
-theorem grad_value {F : (Shape → Type) → Type} {s : Shape} {cs : List Shape}
-    [Traceable (F Tracer) (s :: cs) []] (f : ∀ {A : Shape → Type} [ArrayOps A], F A)
-    (hf : Faithful @f) (hs : Supported (trace (f (A := Tracer))) = true) (x : Value s)
-    (c : Arrays Value cs)
-    (hm : Smooth (inputEnv (s :: cs) 0 (x, c.toValues)) (trace (f (A := Tracer)))) :
-    ∃ g : ValueFn (s :: cs) (Value []), HEq g (f (A := Value)) ∧
-      ArraysFn.uncurry cs (Arr.grad (A := Value) (F := F) (cs := cs) @f x) c =
-        gradientOf (fun w => ValueFn.uncurry (s :: cs) g (w, c.toValues) ()) x := by
-  obtain ⟨g, hg, hfg⟩ := hf
-  refine ⟨g, hfg, ?_⟩
-  rw [Arr.grad, ArraysFn.uncurry_curry]
-  show Tracer.gradValue (trace (f (A := Tracer))) (x, c.toValues) = _
-  simp only [Tracer.gradValue, gradBody, hs, if_true]
-  refine (back_gradient (x := .input 0) (ρ := inputEnv cs 1 c.toValues) _ hs hm).trans ?_
-  rw [← hg]
-  congr 1
-  funext w
-  exact (congrArg (fun v : Value [] => v ())
-    (ValueFn.uncurry_curry (R := Value []) (s :: cs) (meaningAt f) (w, c.toValues))).symm
-
-/-- **`grad` computes the gradient**, for a program of one argument: `grad f x` on exact values is
-Mathlib's gradient of `f` at `x`, wherever every operation of `f` is differentiable at its
-inputs. -/
-theorem grad_value_one {s : Shape} (f : ∀ {A : Shape → Type} [ArrayOps A], A s → A [])
-    (hf : Faithful @f) (hs : Supported (f (Expr.arg (.input 0))) = true) (x : Value s)
-    (hm : Smooth ((default : NEnv).set s (.input 0) x) (f (Expr.arg (.input 0)))) :
-    Arr.grad (A := Value) (F := fun A => A s → A []) (cs := []) @f x = gradientOf (fun w => f w ()) x := by
-  obtain ⟨g, hg, hgrad⟩ := grad_value (F := fun A => A s → A []) f hf hs x () hm
-  have hg : g = fun w => f w := eq_of_heq hg
-  subst hg
-  exact hgrad
 
 end Axle

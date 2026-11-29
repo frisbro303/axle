@@ -2,34 +2,33 @@ import Axle
 
 /-! # Benchmarks
 
-`lake exe axle-bench` runs each benchmark program with `jit` and prints one JSON object per program:
-the time of the first call (which includes compiling), the median time of later calls, and a
-checksum of the result. `Bench/bench.py` runs the same programs, on the same inputs, with NumPy
-and JAX, and `Bench/render.py` turns both into the documentation's page on performance. Inputs are
-deterministic: entry `k` of an input with seed `c` is `((7k + c) mod 11 - 5) / d`. -/
+`lake exe axle-bench` runs each benchmark function, declared with `@[jit]`, and prints one JSON
+object per function: the time of the first call (which includes compiling), the median time of
+later calls, and a checksum of the result. `Bench/bench.py` runs the same functions, on the same
+inputs, with NumPy and JAX, and `Bench/render.py` turns both into the documentation's page on
+performance. Inputs are deterministic: entry `k` of an input with seed `c` is
+`((7k + c) mod 11 - 5) / d`. -/
 
-open Axle Arr
+open Axle
+open scoped Matrix
 
 namespace Axle.Bench
 
-variable {A : Shape → Type} [ArrayOps A]
-
 /-- A 512 × 512 matrix product. -/
-def matmul512 (a b : A [512, 512]) : A [512, 512] := matmul a b
+@[jit] def matmul512 (a b : ℝ^[512, 512]) : ℝ^[512, 512] := a * b
 
 /-- A 2048 × 2048 matrix times a vector. -/
-def mulVec2048 (a : A [2048, 2048]) (v : A [2048]) : A [2048] := mulVec a v
+@[jit] def mulVec2048 (a : ℝ^[2048, 2048]) (v : ℝ^[2048]) : ℝ^[2048] := a * v
 
 /-- How far the 256 columns of a 1024 × 256 matrix are from orthonormal. -/
-def defect (X : A [1024, 256]) : A [] :=
-  share (matmul (transpose X) X - eye 256) fun G => sum (G * G)
+@[jit] def defect (X : ℝ^[1024, 256]) : ℝ := ∑ i, ∑ j, (Xᵀ * X - 1)[i, j] ^ 2
 
 /-- A chain of entrywise operations over a million entries, summed. -/
-def chain (x : A [1000000]) : A [] := sum (exp x * sqrt (abs x) + x)
+@[jit] def chain (x : ℝ^[1000000]) : ℝ := ∑ i, (Real.exp (x i) * Real.sqrt |x i| + x i)
 
 /-- A thousand steps of explicit Euler for `x' = M x`, with `M` 64 × 64. -/
-def euler (M : A [64, 64]) (x₀ : A [64]) : A [64] :=
-  loop 1000 x₀ fun _ x => x + (0.01 : A []) • mulVec M x
+@[jit] def euler (M : ℝ^[64, 64]) (x₀ : ℝ^[64]) : ℝ^[64] :=
+  (fun (x : ℝ^[64]) => x + (0.01 : ℝ) • (M * x))^[1000] x₀
 
 /-- The deterministic input of shape `s` with seed `c` and divisor `d`. -/
 def input (s : Shape) (c : ℕ) (d : Float) : Tensor s :=
@@ -64,19 +63,19 @@ def main : IO Unit := do
   let reps := 20
   let a := input [512, 512] 1 8
   let b := input [512, 512] 2 8
-  let f := jit matmul512
+  let f := matmul512.run
   IO.println (json "matmul512" (← time reps (f a b)))
   let m := input [2048, 2048] 3 8
   let v := input [2048] 4 8
-  let f := jit mulVec2048
+  let f := mulVec2048.run
   IO.println (json "mulVec2048" (← time reps (f m v)))
   let x := input [1024, 256] 5 16
-  let f := jit defect
+  let f := defect.run
   IO.println (json "defect" (← time reps (f x)))
   let y := input [1000000] 6 8
-  let f := jit chain
+  let f := chain.run
   IO.println (json "chain" (← time reps (f y)))
   let mm := input [64, 64] 7 512
   let x0 := input [64] 8 8
-  let f := jit euler
+  let f := euler.run
   IO.println (json "euler" (← time reps (f mm x0)))

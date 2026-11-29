@@ -1,9 +1,9 @@
-import Axle.Trace.Compile
+import Axle.Program.Compile
 
 /-! # The compiler is correct
 
-`Expr.compile_spec`: if a traced program compiles, the StableHLO program means what the traced
-program does. The proof goes operation by operation (`FOp.emit_spec`, `emitIndex_spec`), and through
+`Expr.compile_spec`: if an expression compiles, the StableHLO program means what the expression
+does. The proof goes operation by operation (`FOp.emit_spec`, `emitIndex_spec`), and through
 names (`NameMap.Consistent`: every name in scope stands for a variable holding its value). -/
 
 namespace Axle

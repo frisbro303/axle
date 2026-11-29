@@ -15,7 +15,7 @@
   `cd book && lake exe axle-book` builds the book, whose examples are checked; run both after
   changing the API or the docs. `lake build Tests` regenerates `docs/reference.md`; commit it.
 - `lake env leanchecker <Module>` replays a module through Lean's kernel. CI runs it per module.
-- Scratch files: `lake env lean /tmp/foo.lean`. Running programs (`jit`) only works inside the
+- Scratch files: `lake env lean /tmp/foo.lean`. Running functions (`f.run`) only works inside the
   built library or tests, not from a scratch file.
 
 ## Layout and rules
@@ -29,7 +29,7 @@
   Nothing may use `sorry`, `axiom` or `native_decide`. `Tests.Trust` enforces this.
 - Golden texts in `Tests/Ops.lean` are reviewed by hand. Never update one just to make a test pass:
   explain the change in the printed StableHLO.
-- Users write Mathlib functions marked `@[jit]`; the reifier (`Axle/Reify/`) turns them into traced
-  programs with a proof. A new construct is a reifier rule and a lemma; see `CONTRIBUTING.md`.
+- Users write Mathlib functions marked `@[jit]`; the reifier (`Axle/Reify/`) turns them into programs
+  (`Axle/Program/`) with a proof. A new construct is a reifier rule and a lemma; see `CONTRIBUTING.md`.
 
 See `CONTRIBUTING.md` for the project's stance on LLM-assisted contributions.

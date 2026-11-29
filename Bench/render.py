@@ -2,7 +2,7 @@
 
 Reads Bench/axle.json (from `lake exe axle-bench`) and Bench/python.json (from Bench/bench.py),
 one JSON object per line, and Bench/meta.json (the machine, date and commit of the measurement),
-and writes docs/performance.md. With --meta, first writes Bench/meta.json for a
+and writes docs/performance.md and the table in README.md's section on performance. With --meta, first writes Bench/meta.json for a
 measurement just made on this machine.
 
 The Benchmarks workflow measures on GitHub and saves the three files to the benchmarks branch; the
@@ -17,6 +17,8 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+BEGIN = "<!-- performance: written by Bench/render.py -->"
+END = "<!-- end of performance -->"
 
 PROGRAMS = [
     ("matmul512", "512 × 512 matrix product"),
@@ -113,6 +115,23 @@ reuse the compiled program.
 {chr(10).join(first)}
 '''
     (ROOT / "docs" / "performance.md").write_text(text)
+
+    rows = "\n".join(f"| {what} | {ms(by[(key, 'numpy')]['median_ms'])} | "
+                     f"{ms(by[(key, 'jax')]['median_ms'])} | {ms(by[(key, 'axle')]['median_ms'])} |"
+                     for key, what in PROGRAMS)
+    section = f'''{BEGIN}
+Median time per call, in milliseconds, in `f32` on the CPU, with arrays starting and ending in host
+memory: on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]} and JAX
+{versions["jax"]}. [The documentation](https://frisbro303.github.io/axle/performance/) has the
+latest numbers and the time of the first call, which includes compiling.
+
+| Program | NumPy | JAX | Axle |
+|---|---|---|---|
+{rows}
+{END}'''
+    readme = (ROOT / "README.md").read_text()
+    start, end = readme.index(BEGIN), readme.index(END) + len(END)
+    (ROOT / "README.md").write_text(readme[:start] + section + readme[end:])
 
 
 if __name__ == "__main__":

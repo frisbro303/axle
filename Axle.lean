@@ -1,19 +1,21 @@
-import Axle.Trace.Jit
-import Axle.Trace.GradCorrect
+import Axle.Program.Program
+import Axle.Program.GradCorrect
 import Axle.Reify.Command
 
 /-! # Axle: Fast Verified Numerics
 
-Numerical programs are ordinary Lean definitions, generic in `ArrayOps`. On exact values (`Value`)
-a program is the mathematics it computes, about which you prove things with Mathlib; `jit` runs
-the same definition on XLA, and `jit_computes` proves that what runs computes it. Layers, from the
-foundation up:
+A numerical function is an ordinary Mathlib definition of real numbers, vectors and matrices,
+marked `@[jit]`. `@[jit]` builds a program from it, with a proof, which Lean's kernel checks, that
+the program computes the function; the program compiles to StableHLO, proven to compute the same,
+and runs on XLA. Layers, from the foundation up:
 
 * a typed model of StableHLO programs (`Axle/Trusted/StableHLO`), with Lean's core library only;
-* positions and exact values of tensors, with bridges to Mathlib (`Axle/Tensor`);
+* positions and exact values of tensors, read as Mathlib's types (`Axle/Tensor`);
 * the exact meaning of StableHLO programs (`Axle/Trusted/Semantics`);
 * printing StableHLO as text (`Axle/Trusted/Print`) and running it on XLA (`Axle/Trusted/Runtime`);
-* programs, their tracing, the compiler with its correctness proof, and `jit` (`Axle/Trace`).
+* programs, their meaning, the compiler with its correctness proof, and reverse-mode
+  differentiation with its proof (`Axle/Program`);
+* the front end: notation, the reifier and `@[jit]` (`Axle/Reify`).
 
 What must match StableHLO and XLA, and so is reviewed rather than proven, is exactly
 `Axle/Trusted/`. Only its runtime may step outside Lean's logic. -/

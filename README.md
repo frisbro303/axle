@@ -27,7 +27,7 @@ theorem loss_nonneg (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : 0 ≤ loss X 
 `ℝ^[3, 2]` is Mathlib's `Matrix (Fin 3) (Fin 2) ℝ`, and `loss` is a Mathlib function, so theorems
 about it are Mathlib theorems. `@[jit]` also compiles it for XLA, as `loss.run`, and declares
 `loss.run_computes`, the statement that the compiled program computes `loss`, which Lean's kernel
-checks. The compiler from traced programs to StableHLO is proven correct once, for all programs.
+checks. The compiler from programs to StableHLO is proven correct once, for all programs.
 `∇` is reverse-mode differentiation, proven to compute Mathlib's gradient. You need no theorem to
 run anything.
 
@@ -42,6 +42,23 @@ run anything.
 | 5 | Loops (`f^[n] x`, `Fin.foldl`) | done |
 | 6 | Tensors of rank three and above | next |
 | 7 | `vmap`: batching | planned |
+
+## Performance
+
+<!-- performance: written by Bench/render.py -->
+Median time per call, in milliseconds, in `f32` on the CPU, with arrays starting and ending in host
+memory: on AMD EPYC 9V74 80-Core Processor, at commit `a824024726ef` (2026-11-29), with NumPy 2.5.5 and JAX
+0.12.1. [The documentation](https://frisbro303.github.io/axle/performance/) has the
+latest numbers and the time of the first call, which includes compiling.
+
+| Program | NumPy | JAX | Axle |
+|---|---|---|---|
+| 512 × 512 matrix product | 1.28 | 3.03 | 1.28 |
+| 2048 × 2048 matrix times a vector | 0.114 | 1.31 | 0.173 |
+| `defect` of a 1024 × 256 matrix | 0.64 | 0.968 | 1.59 |
+| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.4 | 0.354 | 0.404 |
+| 1000 steps of explicit Euler, 64 × 64 | 2.53 | 0.118 | 0.207 |
+<!-- end of performance -->
 
 ## What is trusted
 

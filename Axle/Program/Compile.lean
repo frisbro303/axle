@@ -1,14 +1,14 @@
-import Axle.Trace.Expr
+import Axle.Program.Expr
 
-/-! # From traced programs to StableHLO
+/-! # From expressions to StableHLO
 
-`Expr.compile ft` turns a traced program into a typed StableHLO program computing in the float
-type `ft`: every operation becomes one StableHLO operation or a few, names become variables in
-scope, and a loop becomes a StableHLO loop. It fails (`none`) only if the traced program reads a
-name it never bound, which programs written with Axle's API never do.
+`Expr.compile ft` turns an expression into a typed StableHLO program computing in the float type
+`ft`: every operation becomes one StableHLO operation or a few, names become variables in scope,
+and a loop becomes a StableHLO loop. It fails (`none`) only if the expression reads a name it never
+bound, which the expressions `@[jit]` builds never do.
 
-`Expr.compile_spec`: the StableHLO program means what the traced one does. This is proven, once,
-for all programs, so the compiler is not trusted. -/
+`Expr.compile_spec`: the StableHLO program means what the expression does. This is proven, once,
+for all expressions, so the compiler is not trusted. -/
 
 namespace Axle
 
@@ -123,7 +123,7 @@ def NameMap.Consistent {ft : FloatType} {Γ : Scope} (σ : NameMap ft Γ) (ρN :
 
 mutual
 
-/-- **Compile a traced program**, continuing with `K` on the variable holding its value. -/
+/-- **Compile an expression**, continuing with `K` on the variable holding its value. -/
 def Expr.compile (ft : FloatType) {r : List TensorType} : {s : Shape} → Expr s → (Γ : Scope) →
     NameMap ft Γ → Cont Γ (ty ft s) r → Option (Prog Γ r)
   | s, .arg n, Γ, σ, K => (σ.lookup n (.tensor s)).bind (K Γ fun v => v)
@@ -145,7 +145,7 @@ def Expr.compile (ft : FloatType) {r : List TensorType} : {s : Shape} → Expr s
       let bodyP ← K ([ty ft s] ++ Δ) (fun w => .there (f w)) .here
       some (.loop n (.cons v .nil) stepP bodyP)
 
-/-- Compile several traced programs, continuing with their variables. -/
+/-- Compile several expressions, continuing with their variables. -/
 def Exprs.compile (ft : FloatType) {r : List TensorType} : {ss : List Shape} → Exprs ss →
     (Γ : Scope) → NameMap ft Γ → ((Δ : Scope) → Ren Γ Δ → Args Δ (ss.map (ty ft)) →
       Option (Prog Δ r)) → Option (Prog Γ r)

@@ -9,7 +9,7 @@ compiles a function for fixed sizes. Along with `f`, `@[jit]` declares:
 | `f.run` | `f` on XLA: takes `Tensor`s and returns one, in `IO` |
 | `f.stablehlo` | the StableHLO module `f.run` runs |
 | `f.run_computes` | the theorem that the compiled program computes `f`, checked by Lean's kernel |
-| `f.traced` | the program Axle built from `f` |
+| `f.program` | the program `@[jit]` built from `f` |
 
 `f.run` computes in `f32`, or in `f64` when its tensors are `f64` or you write
 `f.run (ft := .f64)`.

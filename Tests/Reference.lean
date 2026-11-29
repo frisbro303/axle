@@ -35,9 +35,10 @@ def sections : List (String × String × List Entry) :=
        ⟨``Axle.Tensor.ofFn, none⟩, ⟨``Axle.Tensor.get, none⟩, ⟨``Axle.Tensor.getFlat, none⟩,
        ⟨``Axle.Tensor.toList, none⟩, ⟨``Axle.Tensor.rows, none⟩,
        ⟨``Axle.StableHLO.FloatType, none⟩, ⟨``Axle.RunsIn, none⟩]),
-    ("The guarantee",
-      "What `f.run_computes` states, and what it means for `f.run`.",
-      [⟨``Axle.meaning, none⟩, ⟨``Axle.jitReified_computes, none⟩]) ]
+    ("Programs",
+      "What `@[jit]` builds: `f.program`, which `f.run_computes` says computes `f`.",
+      [⟨``Axle.Program, none⟩, ⟨``Axle.Program.meaning, none⟩, ⟨``Axle.Program.compile_meaning, none⟩,
+       ⟨``Axle.Program.run, none⟩, ⟨``Axle.Program.stablehlo, none⟩]) ]
 
 /-- Declarations of those modules that only Axle itself uses. -/
 def notForUsers : List Name := [``Axle.Buffer, ``Axle.Tensors]
@@ -72,7 +73,7 @@ def entry (e : Entry) : MetaM String := do
 
 /-- The reference as Markdown. -/
 def render : MetaM String := do
-  let mut out := "# Reference\n\nEverything you use to write and run numerical functions, generated from Axle's\ndocstrings. `@[jit] def f` also declares `f.run`, `f.stablehlo`, `f.run_computes` and\n`f.traced`; see [writing functions](functions.md).\n"
+  let mut out := "# Reference\n\nEverything you use to write and run numerical functions, generated from Axle's\ndocstrings. `@[jit] def f` also declares `f.run`, `f.stablehlo`, `f.run_computes` and\n`f.program`; see [writing functions](functions.md).\n"
   for (title, intro, entries) in sections do
     out := out ++ s!"\n## {title}\n\n{intro}\n"
     for e in entries do

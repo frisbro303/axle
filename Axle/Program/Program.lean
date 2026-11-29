@@ -1,0 +1,159 @@
+import Axle.Program.Correct
+import Axle.Trusted.Runtime.PJRT
+
+/-! # Programs
+
+A program has inputs of shapes `ins`, which its expression reads as `input 0`, `input 1`, …, and a
+result of shape `out`. `Program.meaning` is the function of real tensors it computes, and
+`Program.compile` the StableHLO program it compiles to, which computes the same
+(`Program.compile_meaning`). `Program.run` runs that StableHLO on XLA, through PJRT, which is
+trusted to compute it. -/
+
+namespace Axle
+
+open StableHLO
+
+/-- **A program**, with inputs of shapes `ins` and a result of shape `out`. -/
+structure Program (ins : List Shape) (out : Shape) where
+  /-- The expression for the result, which reads the inputs as `input 0`, `input 1`, …. -/
+  body : Expr out
+
+/-! ## Meaning -/
+
+/-- The inputs `i, i+1, …` named with the values `vs`. -/
+noncomputable def inputEnv : (ins : List Shape) → ℕ → Values ins → NEnv
+  | [], _, _ => default
+  | s :: ins, i, vs => (inputEnv ins (i + 1) vs.2).set s (.input i) vs.1
+
+/-- Functions of values of shapes `ins`, taking them one by one. -/
+@[reducible] def ValueFn : List Shape → Type → Type
+  | [], R => R
+  | s :: ss, R => Value s → ValueFn ss R
+
+/-- A function of several values, taking them one by one. -/
+def ValueFn.curry {R : Type} : (ins : List Shape) → (Values ins → R) → ValueFn ins R
+  | [], f => f ()
+  | _ :: ss, f => fun v => ValueFn.curry ss fun vs => f (v, vs)
+
+/-- A function of several values, taking them all at once. -/
+def ValueFn.uncurry {R : Type} : (ins : List Shape) → ValueFn ins R → Values ins → R
+  | [], f, _ => f
+  | _ :: ss, f, vs => ValueFn.uncurry ss (f vs.1) vs.2
+
+theorem ValueFn.uncurry_curry {R : Type} : (ins : List Shape) → (g : Values ins → R) →
+    (xs : Values ins) → ValueFn.uncurry ins (ValueFn.curry ins g) xs = g xs
+  | [], _, _ => rfl
+  | _ :: ss, g, xs => ValueFn.uncurry_curry ss (fun vs => g (xs.1, vs)) xs.2
+
+/-- **What a program means**: the function of real tensors it computes, taking its inputs one by
+one. -/
+noncomputable def Program.meaning {ins : List Shape} {out : Shape} (P : Program ins out) :
+    ValueFn ins (Value out) :=
+  ValueFn.curry ins fun xs => P.body.eval (inputEnv ins 0 xs)
+
+/-! ## Compiling -/
+
+/-- The names of inputs `i, i+1, …` in scope. -/
+def inputNames (ft : FloatType) : (ins : List Shape) → ℕ → NameMap ft (ins.map (ty ft))
+  | [], _ => []
+  | s :: ins, i =>
+    (.input i, ⟨.tensor s, .here⟩) :: (inputNames ft ins (i + 1)).rename (fun v => .there v)
+
+/-- **The StableHLO program** `P` compiles to, computing in `ft`, or `none` if `P` reads a name it
+never bound, which the programs `@[jit]` builds never do. -/
+def Program.compile {ins : List Shape} {out : Shape} (ft : FloatType) (P : Program ins out) :
+    Option (Prog (ins.map (ty ft)) [ty ft out]) :=
+  P.body.compile ft _ (inputNames ft ins 0) fun _ _ v => some (.ret (.cons v .nil))
+
+/-- Values of tensors, as StableHLO values. -/
+def toVals (ft : FloatType) : {ss : List Shape} → Values ss → Vals (ss.map (ty ft))
+  | [], _ => ()
+  | _ :: _, vs => Vals.cons vs.1 (toVals ft vs.2)
+
+theorem inputNames_names (ft : FloatType) : (ins : List Shape) → (i : ℕ) →
+    ∀ e ∈ inputNames ft ins i, ∃ j, i ≤ j ∧ e.1 = .input j
+  | [], _, _, he => by simp [inputNames] at he
+  | s :: ins, i, e, he => by
+    simp only [inputNames, List.mem_cons, NameMap.rename, List.mem_map] at he
+    rcases he with rfl | ⟨e', he', rfl⟩
+    · exact ⟨i, le_rfl, rfl⟩
+    · obtain ⟨j, hj, h⟩ := inputNames_names ft ins (i + 1) e' he'
+      exact ⟨j, by omega, h⟩
+
+theorem inputNames_consistent (ft : FloatType) : (ins : List Shape) → (i : ℕ) → (xs : Values ins) →
+    (inputNames ft ins i).Consistent (inputEnv ins i xs) (toVals ft xs)
+  | [], _, _ => fun _ he => by simp [inputNames] at he
+  | s :: ins, i, xs => by
+    intro e he
+    simp only [inputNames, List.mem_cons] at he
+    rcases he with rfl | he
+    · show xs.1 = ((inputEnv ins (i + 1) xs.2).set s (.input i) xs.1).val s (.input i)
+      simp [NEnv.set]
+    · have h1 := NameMap.Consistent.rename (inputNames_consistent ft ins (i + 1) xs.2)
+        (f := fun w => Var.there w) (ρ' := toVals ft (ss := s :: ins) xs) (fun _ => rfl) e he
+      simp only [NameMap.rename, List.mem_map] at he
+      obtain ⟨e', he', rfl⟩ := he
+      obtain ⟨j, hj, hn⟩ := inputNames_names ft ins (i + 1) e' he'
+      obtain ⟨n, k, w⟩ := e'
+      simp only at hn
+      subst hn
+      cases k with
+      | tensor t =>
+        show _ = ((inputEnv ins (i + 1) xs.2).set s (.input i) xs.1).val t (.input j)
+        simp only [NEnv.set]
+        split_ifs with h
+        · exact absurd h.2 (by simp; omega)
+        · exact h1
+      | counter => exact h1
+
+/-- **What runs is what the program means.** The StableHLO program `P` compiles to, the one
+`P.run` runs, computes `P.meaning` on every input. -/
+theorem Program.compile_meaning {ins : List Shape} {out : Shape} (ft : FloatType)
+    (P : Program ins out) {p : Prog (ins.map (ty ft)) [ty ft out]} (h : P.compile ft = some p)
+    (xs : Values ins) : p.meaning (toVals ft xs) = Vals.single (ValueFn.uncurry ins P.meaning xs) := by
+  rw [Program.meaning, ValueFn.uncurry_curry]
+  exact Expr.compile_spec P.body _ _ _ (inputEnv ins 0 xs) _ (fun V => Vals.single V)
+    (inputNames_consistent ft ins 0 xs) (fun _ _ _ _ p' _ hp' => by
+      simp only [Option.some.injEq] at hp'
+      subst hp'
+      rfl) h
+
+/-! ## Running -/
+
+/-- Functions of tensors of shapes `ins`, taking them one by one: `G` is
+`Tensor s₀ ft → Tensor s₁ ft → … → R`. -/
+class Curry (ft : FloatType) (ins : List Shape) (R : Type) (G : outParam Type) where
+  /-- The function taking its tensors one by one. -/
+  curry : (Tensors ft ins → R) → G
+
+instance {ft : FloatType} {R : Type} : Curry ft [] R R := ⟨fun f => f ()⟩
+
+instance {ft : FloatType} {s : Shape} {ss : List Shape} {R G : Type} [Curry ft ss R G] :
+    Curry ft (s :: ss) R (Tensor s ft → G) :=
+  ⟨fun f t => Curry.curry (ins := ss) fun ts => f (t, ts)⟩
+
+/-- The float types programs run in. `f32` is the default: it is chosen when nothing else fixes
+the float type. -/
+class RunsIn (ft : FloatType) : Prop
+
+@[default_instance] instance : RunsIn .f32 := ⟨⟩
+instance : RunsIn .f64 := ⟨⟩
+
+/-- **Run a program on XLA**, in the float type of its tensors (`f32` by default): the StableHLO it
+compiles to (`Program.compile_meaning`), compiled by XLA once and cached. -/
+def Program.run {ins : List Shape} {out : Shape} {ft : FloatType} [RunsIn ft] {G : Type}
+    [Curry ft ins (IO (Tensor out ft)) G] (P : Program ins out) : G :=
+  let text := (P.compile ft).map (·.toModule)
+  Curry.curry (ft := ft) (ins := ins) fun xs => do
+    match text with
+    | some text => return (← StableHLO.Prog.run.runModule (r := [out]) ft text xs).1
+    | none => throw (IO.userError "axle: the program reads a name it never bound")
+
+/-- The StableHLO module `P.run` runs, in `ft`. -/
+def Program.stablehlo {ins : List Shape} {out : Shape} {ft : FloatType} [RunsIn ft]
+    (P : Program ins out) : String :=
+  match P.compile ft with
+  | some p => p.toModule
+  | none => "axle: the program reads a name it never bound"
+
+end Axle

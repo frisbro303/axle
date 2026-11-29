@@ -2,7 +2,7 @@
 
 Everything you use to write and run numerical functions, generated from Axle's
 docstrings. `@[jit] def f` also declares `f.run`, `f.stablehlo`, `f.run_computes` and
-`f.traced`; see [writing functions](functions.md).
+`f.program`; see [writing functions](functions.md).
 
 ## Declaring functions
 
@@ -157,30 +157,57 @@ Axle.RunsIn (ft : Axle.StableHLO.FloatType) : Prop
 The float types programs run in. `f32` is the default: it is chosen when nothing else fixes
 the float type.
 
-## The guarantee
+## Programs
 
-What `f.run_computes` states, and what it means for `f.run`.
+What `@[jit]` builds: `f.program`, which `f.run_computes` says computes `f`.
 
-### `Axle.meaning`
+### `Axle.Program`
 
 ```lean
-Axle.meaning {F : Type} {ins : List Axle.Shape} {out : Axle.Shape} [Axle.Traceable F ins out]
-  (f : F) : Axle.ValueFn ins (Axle.Value out)
+Axle.Program (ins : List Axle.Shape) (out : Axle.Shape) : Type
 ```
 
-**What a traced program means**: the function of its inputs' values, `meaning f A x …`. For a
-program written against `ArrayOps`, it is the program itself on exact values.
+**A program**, with inputs of shapes `ins` and a result of shape `out`.
 
-### `Axle.jitReified_computes`
+### `Axle.Program.meaning`
 
 ```lean
-Axle.jitReified_computes {F : Type} {ins : List Axle.Shape} {out : Axle.Shape}
-  [Axle.Traceable F ins out] (ft : Axle.StableHLO.FloatType) (tf : F)
-  (g : Axle.ValueFn ins (Axle.Value out)) (h : Axle.meaning tf = g)
+Axle.Program.meaning {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program ins out) :
+  Axle.ValueFn ins (Axle.Value out)
+```
+
+**What a program means**: the function of real tensors it computes, taking its inputs one by
+one.
+
+### `Axle.Program.compile_meaning`
+
+```lean
+Axle.Program.compile_meaning {ins : List Axle.Shape} {out : Axle.Shape}
+  (ft : Axle.StableHLO.FloatType) (P : Axle.Program ins out)
   {p : Axle.StableHLO.Prog (List.map (Axle.StableHLO.ty ft) ins) [Axle.StableHLO.ty ft out]}
-  (hp : Axle.compileFn ft tf = some p) (xs : Axle.Values ins) :
-  p.meaning (Axle.toVals ft xs) = Axle.StableHLO.Vals.single (Axle.ValueFn.uncurry ins g xs)
+  (h : Axle.Program.compile ft P = some p) (xs : Axle.Values ins) :
+  p.meaning (Axle.toVals ft xs) = Axle.StableHLO.Vals.single (Axle.ValueFn.uncurry ins P.meaning xs)
 ```
 
-**What a reified function runs computes it.** The StableHLO compiled from `tf` computes `g`,
-the Mathlib function viewed on exact values.
+**What runs is what the program means.** The StableHLO program `P` compiles to, the one
+`P.run` runs, computes `P.meaning` on every input.
+
+### `Axle.Program.run`
+
+```lean
+Axle.Program.run {ins : List Axle.Shape} {out : Axle.Shape} {ft : Axle.StableHLO.FloatType}
+  [Axle.RunsIn ft] {G : Type} [Axle.Curry ft ins (IO (Axle.Tensor out ft)) G]
+  (P : Axle.Program ins out) : G
+```
+
+**Run a program on XLA**, in the float type of its tensors (`f32` by default): the StableHLO it
+compiles to (`Program.compile_meaning`), compiled by XLA once and cached.
+
+### `Axle.Program.stablehlo`
+
+```lean
+Axle.Program.stablehlo {ins : List Axle.Shape} {out : Axle.Shape} {ft : Axle.StableHLO.FloatType}
+  [Axle.RunsIn ft] (P : Axle.Program ins out) : String
+```
+
+The StableHLO module `P.run` runs, in `ft`.

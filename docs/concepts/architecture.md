@@ -11,14 +11,14 @@ reviewed rather than proven, sits in one directory, `Axle/Trusted/`. From the bo
 | `Axle/Trusted/Semantics` | The exact meaning of every StableHLO program, over the real numbers. |
 | `Axle/Trusted/Print` | Printing a program as StableHLO text. Core Lean only. |
 | `Axle/Trusted/Runtime` | Running StableHLO on XLA through PJRT, with its C bridge. |
-| `Axle/Trace` | Traced programs, their meaning, the compiler with its correctness proof, and reverse-mode differentiation with its proof. |
-| `Axle/Reify` | The front end: notation, the reifier that turns Mathlib functions into traced programs with proofs, and `@[jit]`. |
+| `Axle/Program` | Programs (`Program`) and their expressions (`Expr`), their meaning, the compiler with its correctness proof, reverse-mode differentiation with its proof, and running on XLA. |
+| `Axle/Reify` | The front end: notation, the reifier that turns Mathlib functions into programs with proofs, and `@[jit]`. |
 
 The four trusted layers are trusted in different ways. The model, its meaning and the printer are
 ordinary Lean definitions: Lean checks them, and they may not use `sorry`, axioms or any other
 escape. What cannot be checked in Lean is that they match StableHLO, so they are reviewed against
 its specification. Only the runtime, which calls into C, may step outside Lean's logic. No trusted
-layer depends on `Axle/Trace` or `Axle/Reify`, so nothing trusted depends on the compiler, the
+layer depends on `Axle/Program` or `Axle/Reify`, so nothing trusted depends on the compiler, the
 reifier, or user code.
 
 The build checks the layers: `lake build Tests.Architecture` fails if a module imports a layer it

@@ -1,12 +1,12 @@
-import Axle.Reify.Run
+import Axle.Reify.Rules
 import Axle.Reify.Notation
-import Axle.Reify.Grad
+import Axle.Reify.Gradient
 
 /-! # The reifier
 
 `@[jit]` compiles a Mathlib function `f` of real numbers, vectors `Fin n → ℝ` and matrices
-`Matrix (Fin m) (Fin n) ℝ`. The reifier walks `f`'s term and builds a traced program, one rule per
-construct, together with a proof, assembled from the lemmas of `Axle.Reify.View`, that the traced
+`Matrix (Fin m) (Fin n) ℝ`. The reifier walks `f`'s term and builds a program, one rule per
+construct, together with a proof, assembled from the lemmas of `Axle.Reify.Rules`, that the
 program is `f`. It does not search: each construct has one rule, tried in a fixed order, and a
 construct without one is an error naming it. The reifier is not trusted: Lean's kernel checks the
 proof it builds.
@@ -41,12 +41,12 @@ structure Ctx where
   /-- The loop counters in scope: the variable, its name, and the number of steps. -/
   counters : Array (Lean.Expr × Lean.Expr × Nat) := #[]
 
-/-- A reified term: its shape, the traced program, and the proof that the program's value,
+/-- A reified term: its shape, its expression, and the proof that the expression's value,
 viewed, is the term. -/
 structure R where
   /-- The shape. -/
   dims : List Nat
-  /-- The traced program. -/
+  /-- The expression. -/
   e : Lean.Expr
   /-- The proof. -/
   pf : Lean.Expr
@@ -124,7 +124,7 @@ def reifyNumeral (b : Lean.Expr) : M (Option R) := do
     return some ⟨[], e, ← restate [] e pf b⟩
   return none
 
-/-- The traced program of an entrywise function of one tensor. -/
+/-- The operation of an entrywise function of one tensor. -/
 def unFn? (t : Lean.Expr) : Option (Name × Lean.Expr) :=
   if t.isAppOfArity ``Real.exp 1 then some (``StableHLO.UnaryFn.exponential, t.getArg! 0)
   else if t.isAppOfArity ``Real.sqrt 1 then some (``StableHLO.UnaryFn.sqrt, t.getArg! 0)
@@ -132,7 +132,7 @@ def unFn? (t : Lean.Expr) : Option (Name × Lean.Expr) :=
   else if t.isAppOfArity ``Neg.neg 3 then some (``StableHLO.UnaryFn.negate, t.getArg! 2)
   else none
 
-/-- The traced program of an entrywise function of two tensors. -/
+/-- The operation of an entrywise function of two tensors. -/
 def binFn? (t : Lean.Expr) : Option (Name × Lean.Expr × Lean.Expr) :=
   if t.isAppOfArity ``HAdd.hAdd 6 then some (``StableHLO.BinaryFn.add, t.getArg! 4, t.getArg! 5)
   else if t.isAppOfArity ``HSub.hSub 6 then some (``StableHLO.BinaryFn.subtract, t.getArg! 4, t.getArg! 5)
@@ -528,8 +528,8 @@ def withViews {α : Type} : List (Name × Lean.Expr) → Array Lean.Expr →
   | (n, v) :: rest, acc, k => do
     withLetDecl n (← inferType v) v fun x => withViews rest (acc.push x) k
 
-/-- Reify the function `f`: its traced program `tf`, its meaning on exact values `g`, and a
-proof of `meaning tf = g`. -/
+/-- Reify the function `f`: its program `P`, the function `g` on values that is `f` read through
+`Value.view`, and a proof of `P.meaning = g`. -/
 def reifyFn (f : Lean.Expr) : TermElabM (Lean.Expr × Lean.Expr × Lean.Expr) := do
   let (ins, out) ← arity (← inferType f) []
   let insE : Lean.Expr := toExpr ins
@@ -546,16 +546,13 @@ def reifyFn (f : Lean.Expr) : TermElabM (Lean.Expr × Lean.Expr × Lean.Expr) :=
       let name := mkApp (mkConst ``Ident.input) (mkNatLit k)
       return ({ term, name, proof := ← mkEqRefl term } : Leaf)
     let r ← (reifyClosed 100000 body).run { ρ, leaves } |>.run' 0
-    let tf ← ins.foldr (fun s acc => do
-        let tracer := mkApp (mkConst ``Tracer) (shapeE s)
-        return Lean.mkLambda `x .default tracer (← acc))
-      (pure r.e)
+    let P := mkApp3 (mkConst ``Program.mk) insE (shapeE out) r.e
     let B ← mkLambdaFVars #[xs] (← mkLetFVars params body)
     let h ← mkLambdaFVars #[xs] (← mkLetFVars params r.pf)
-    let pf ← mkAppOptM ``meaning_eq #[← inferType tf, insE, shapeE out, none, tf, B, h]
+    let pf := mkAppN (mkConst ``meaning_eq) #[insE, shapeE out, P, B, h]
     let g ← mkAppOptM ``ValueFn.curry #[mkApp (mkConst ``Value) (shapeE out), insE,
       ← withLocalDeclD `ys valuesTy fun ys => do
         mkLambdaFVars #[ys] (mkApp2 (mkConst ``Value.ofView) (shapeE out) (B.beta #[ys]))]
-    return (tf, g, pf)
+    return (P, g, pf)
 
 end Axle.Reify

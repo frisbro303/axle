@@ -1,12 +1,12 @@
 import Axle.Trusted.Semantics.Meaning
 
-/-! # Traced programs
+/-! # Expressions
 
-What a user's function builds when it is traced: an expression (`Expr s`) over tensors of real
-numbers, made of operations (`FOp`), entries of arrays at loop counters, shared values and loops.
-Its meaning (`Expr.eval`) is an ordinary Mathlib value, stated with Mathlib's own operations so that
-`simp` unfolds it. `Expr.compile` (`Axle/Trace/Compile.lean`) turns it into a StableHLO program
-with the same meaning, and that is proven once for all programs. -/
+The expression of a program (`Expr s`, for a result of shape `s`) over tensors of real numbers,
+made of operations (`FOp`), entries of arrays at loop counters, shared values and loops. `@[jit]`
+builds it from a Mathlib function. Its meaning (`Expr.eval`) is stated with Mathlib's own
+operations. `Expr.compile` (`Axle/Program/Compile.lean`) turns it into a StableHLO program with the
+same meaning, and that is proven once for all expressions. -/
 
 namespace Axle
 
@@ -14,7 +14,7 @@ open StableHLO
 
 /-- Names of inputs and of the variables `loop` and `share` introduce. -/
 inductive Ident where
-  /-- Input `i` of a traced function. -/
+  /-- Input `i` of a program. -/
   | input (i : ℕ)
   /-- A variable bound by `loop` or `share`. -/
   | local (k : ℕ)
@@ -35,7 +35,7 @@ noncomputable def sumIdx {t : Shape} (f : Index t → ℝ) : ℝ := sumIdxFn t f
   unfold sumIdx sumIdxFn
   rw [Classical.choose_spec exists_sumIdx]
 
-/-- **The operations of traced programs**, on tensors of real numbers, with the shapes of their
+/-- **The operations of programs**, on tensors of real numbers, with the shapes of their
 inputs and of their result. Each compiles to one StableHLO operation, or a few. -/
 inductive FOp : List Shape → Shape → Type
   /-- Every entry the rational `c`. -/
@@ -75,7 +75,7 @@ noncomputable def FOp.meaning : {ins : List Shape} → {s : Shape} → FOp ins s
 
 mutual
 
-/-- **Traced programs**: an expression for a tensor of shape `s`. -/
+/-- **Expressions**: the expression of a program for a tensor of shape `s`. -/
 inductive Expr : Shape → Type
   /-- A named value: an input, or a variable of `loop` or `share`. -/
   | arg {s : Shape} (n : Ident) : Expr s
@@ -88,7 +88,7 @@ inductive Expr : Shape → Type
   /-- From `init`, `n` steps of `step`, in which `x` names both the counter and the state. -/
   | loop {s : Shape} (n : ℕ) (x : Ident) (init step : Expr s) : Expr s
 
-/-- Several traced programs. -/
+/-- Several expressions. -/
 inductive Exprs : List Shape → Type
   /-- None. -/
   | nil : Exprs []
@@ -135,9 +135,15 @@ theorem foldLoop_eq {α : Type} (n : ℕ) (f : α → Fin n → α) (x : α) :
   unfold foldLoop foldLoopFn
   rw [Classical.choose_spec exists_foldLoop]
 
+/-- A loop counter that is a position of the array is not clamped. -/
+@[simp] theorem clampIndex_fin {n : ℕ} (h : 0 < n) (i : Fin n) : clampIndex n h (i : ℕ) = i := by
+  ext
+  simp [clampIndex]
+  omega
+
 mutual
 
-/-- **What a traced program means.** -/
+/-- **What an expression means**, with its names given values by `ρ`. -/
 noncomputable def Expr.eval (ρ : NEnv) : {s : Shape} → Expr s → Value s
   | s, .arg n => ρ.val s n
   | _, .op o args => o.meaning (Exprs.eval ρ args)
@@ -147,11 +153,27 @@ noncomputable def Expr.eval (ρ : NEnv) : {s : Shape} → Expr s → Value s
   | s, .loop n x init step =>
     foldLoop n (fun M k => step.eval ((ρ.setCtr x k).set s x M)) (init.eval ρ)
 
-/-- What several traced programs mean. -/
+/-- What several expressions mean. -/
 noncomputable def Exprs.eval (ρ : NEnv) : {ss : List Shape} → Exprs ss → Values ss
   | _, .nil => ()
   | _, .cons e es => (e.eval ρ, Exprs.eval ρ es)
 
 end
+
+/-! ## Building expressions -/
+
+namespace Expr
+
+/-- An entrywise function of one tensor. -/
+def un {s : Shape} (f : UnaryFn) (a : Expr s) : Expr s := .op (.unary f s) (.cons a .nil)
+
+/-- An entrywise function of two tensors. -/
+def bin {s : Shape} (f : BinaryFn) (a b : Expr s) : Expr s :=
+  .op (.binary f s) (.cons a (.cons b .nil))
+
+/-- Every entry the rational `q`. -/
+def cst (s : Shape) (q : ℚ) : Expr s := .op (.const s q) .nil
+
+end Expr
 
 end Axle

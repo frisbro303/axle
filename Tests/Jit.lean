@@ -3,13 +3,13 @@ import Axle
 /-! # Mathlib functions on XLA
 
 Functions of real numbers, vectors and matrices, declared with `@[jit]` and run on XLA. For each,
-`@[jit]` builds the traced program and the theorem that it computes the function, which Lean's
+`@[jit]` builds the program and the theorem that it computes the function, which Lean's
 kernel checks. -/
 
 open Axle
 open scoped Matrix
 
-namespace Axle.Tests.Reify
+namespace Axle.Tests.Jit
 
 /-- How far the columns of `X` are from orthonormal. -/
 @[jit] def defect (X : ℝ^[4, 3]) : ℝ := ∑ i, ∑ j, (Xᵀ * X - 1)[i, j] ^ 2
@@ -139,4 +139,4 @@ theorem loss_nonneg (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : 0 ≤ loss X 
 theorem sym_symm (A : ℝ^[2, 2]) : (sym A)ᵀ = sym A := by
   ext i j; simp [sym, add_comm]
 
-end Axle.Tests.Reify
+end Axle.Tests.Jit

@@ -1,5 +1,4 @@
 import Mathlib.Data.Matrix.Mul
-import Mathlib.Data.Real.Basic
 import Mathlib.Analysis.Calculus.FDeriv.Basic
 
 /-! # Notation for numerical functions

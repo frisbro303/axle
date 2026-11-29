@@ -1,34 +1,20 @@
-import Axle.Trace.Expr
+import Axle.Program.Expr
 
 /-! # Reverse-mode differentiation
 
 `back x sx e ct` is the backward pass of reverse-mode differentiation: from the cotangent `ct` of
-the traced program `e`, the cotangent of the variable `x` (of shape `sx`). For a scalar program,
+the program `e`, the cotangent of the variable `x` (of shape `sx`). For a scalar program,
 with `ct` the constant `1`, it is the gradient with respect to `x`. Each operation contributes its
 pullback, the transpose of its derivative, and the backward pass applies them from the result back
 to the inputs.
 
-The backward pass is defined for traced programs made of operations (`Supported`), and the
-theorem `back_hasGradient` (`Axle/Trace/GradCorrect.lean`) proves that it computes the gradient
+The backward pass is defined for programs made of operations (`Supported`), and the
+theorem `back_gradient` (`Axle/Program/GradCorrect.lean`) proves that it computes the gradient
 wherever every operation is differentiable at its inputs (`Smooth`). -/
 
 namespace Axle
 
 open StableHLO
-
-namespace Expr
-
-/-- An entrywise function of one tensor. -/
-def un {s : Shape} (f : UnaryFn) (a : Expr s) : Expr s := .op (.unary f s) (.cons a .nil)
-
-/-- An entrywise function of two tensors. -/
-def bin {s : Shape} (f : BinaryFn) (a b : Expr s) : Expr s :=
-  .op (.binary f s) (.cons a (.cons b .nil))
-
-/-- Every entry the rational `q`. -/
-def cst (s : Shape) (q : ℚ) : Expr s := .op (.const s q) .nil
-
-end Expr
 
 /-- The pullback of an entrywise function of one tensor `a`, applied to the cotangent `ct`: `ct`
 times the derivative at `a`, entry by entry. -/

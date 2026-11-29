@@ -1,40 +1,18 @@
-import Axle.Trace.Value
-import Axle.Trace.Grad
+import Axle.Program.Program
 
 open scoped Matrix
 
-/-! # Values as Mathlib's types
+/-! # The rules of the reifier
 
-`Value.view` reads a tensor value as a curried function: a real number at shape `[]`, a vector
-`Fin n → ℝ` at `[n]`, and a Mathlib matrix at `[m, n]` (a `Matrix (Fin m) (Fin n) ℝ` is a function
-`Fin m → Fin n → ℝ`). The reifier turns a Mathlib function into a traced program and proves, with
-one lemma of this file per construct it recognizes, that the traced program's value, viewed this
-way, is the Mathlib term. -/
+The reifier (`Axle/Reify/Reify.lean`) builds a program from a Mathlib function, one rule per
+construct. Each rule has a lemma here, proven once: the expression the rule builds, viewed as
+Mathlib's types (`Value.view`), is the construct, given that the expressions for its arguments are
+its arguments. The reifier assembles these lemmas into a proof that the program is the function,
+which Lean's kernel checks; `meaning_eq` turns that proof into the statement `@[jit]` declares. -/
 
 namespace Axle
 
 open StableHLO
-
-/-- A tensor of shape `s` as a curried function: `ℝ`, `Fin n → ℝ`, `Fin m → Fin n → ℝ`, … -/
-@[reducible] def View : Shape → Type
-  | [] => ℝ
-  | n :: s => Fin n → View s
-
-/-- A value as a curried function. -/
-def Value.view : {s : Shape} → Value s → View s
-  | [], v => v ()
-  | _ :: _, v => fun i => Value.view fun is => v (i, is)
-
-/-- A curried function as a value. -/
-def Value.ofView : {s : Shape} → View s → Value s
-  | [], x => fun _ => x
-  | _ :: _, x => fun i => Value.ofView (x i.1) i.2
-
-theorem Value.ofView_view : {s : Shape} → (v : Value s) → Value.ofView (Value.view v) = v
-  | [], _ => rfl
-  | _ :: s, v => by
-    funext i
-    exact congrFun (Value.ofView_view (s := s) fun is => v (i.1, is)) i.2
 
 /-- A function of reals at each position. -/
 def View.map (f : ℝ → ℝ) : {s : Shape} → View s → View s
@@ -67,7 +45,7 @@ theorem view_const (c : ℝ) : (s : Shape) → Value.view (fun _ : Index s => c)
 
 namespace Reify
 
-/-! ## The traced programs the reifier builds -/
+/-! ## The expressions the reifier builds -/
 
 /-- An entrywise function of one tensor. -/
 def un (s : Shape) (f : UnaryFn) (a : Expr s) : Expr s := Expr.un f a
@@ -179,35 +157,30 @@ theorem matmul_view {m k n : ℕ} (a : Expr [m, k]) (b : Expr [k, n]) (A : Matri
     (B : Matrix (Fin k) (Fin n) ℝ) (ha : (a.eval ρ).view = A) (hb : (b.eval ρ).view = B) :
     ((mm m k n a b).eval ρ).view =
       A * B := by
-  have ha' : (a.eval ρ).toMatrix = A := ha
-  have hb' : (b.eval ρ).toMatrix = B := hb
-  have := toMatrix_matmul (a.eval ρ) (b.eval ρ)
-  rw [ha', hb'] at this
-  exact this
+  rw [← ha, ← hb]
+  funext i j
+  exact (sumIdx_eq _).trans (Index.sum_vector _)
 
 theorem mulVec_view {m n : ℕ} (a : Expr [m, n]) (b : Expr [n]) (A : Matrix (Fin m) (Fin n) ℝ)
     (V : Fin n → ℝ) (ha : (a.eval ρ).view = A) (hb : (b.eval ρ).view = V) :
     ((mv m n a b).eval ρ).view =
       A.mulVec V := by
-  have ha' : (a.eval ρ).toMatrix = A := ha
-  have hb' : (b.eval ρ).toVec = V := hb
-  have := toVec_mulVec (a.eval ρ) (b.eval ρ)
-  rw [ha', hb'] at this
-  exact this
+  rw [← ha, ← hb]
+  funext i
+  exact (sumIdx_eq _).trans (Index.sum_vector _)
 
 theorem dot_view {n : ℕ} (a b : Expr [n]) (V W : Fin n → ℝ) (ha : (a.eval ρ).view = V)
     (hb : (b.eval ρ).view = W) :
     ((dt n a b).eval ρ).view =
       dotProduct V W := by
-  have ha' : (a.eval ρ).toVec = V := ha
-  have hb' : (b.eval ρ).toVec = W := hb
-  have := toReal_dot (a.eval ρ) (b.eval ρ)
-  rw [ha', hb'] at this
-  exact this
+  rw [← ha, ← hb]
+  exact (sumIdx_eq _).trans (Index.sum_vector _)
 
 theorem eye_view (n : ℕ) :
-    ((Reify.eye n).eval ρ).view = (1 : Matrix (Fin n) (Fin n) ℝ) :=
-  toMatrix_eye
+    ((Reify.eye n).eval ρ).view = (1 : Matrix (Fin n) (Fin n) ℝ) := by
+  funext i j
+  show (if i = j then (1 : ℝ) else 0) = (1 : Matrix (Fin n) (Fin n) ℝ) i j
+  rw [Matrix.one_apply]
 
 theorem sum0_view {n : ℕ} (a : Expr [n]) (V : Fin n → ℝ) (ha : (a.eval ρ).view = V) :
     ((sum0 n a).eval ρ).view = ∑ j, V j := by
@@ -267,6 +240,18 @@ theorem index_view {m : ℕ} {s : Shape} (a : Expr (m :: s)) (k : Ident) (A : Fi
 theorem share_view {s t : Shape} (b : Ident) (v : Expr t) (body : Expr s) (X : View s)
     (h : (body.eval (ρ.set t b (v.eval ρ))).view = X) : ((Expr.share b v body).eval ρ).view = X :=
   h
+
+/-! ## The function a program is -/
+
+/-- From the reifier's proof, for every input `xs`, that the program's value viewed as Mathlib's
+types is `B xs`: the program means `B`. -/
+theorem meaning_eq {ins : List Shape} {out : Shape} (P : Program ins out)
+    (B : Values ins → View out) (h : ∀ xs, (P.body.eval (inputEnv ins 0 xs)).view = B xs) :
+    P.meaning = ValueFn.curry ins fun xs => Value.ofView (B xs) := by
+  unfold Program.meaning
+  congr 1
+  funext xs
+  rw [← h, Value.ofView_view]
 
 end Reify
 

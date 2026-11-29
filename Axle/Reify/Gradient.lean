@@ -1,10 +1,10 @@
-import Axle.Reify.View
+import Axle.Reify.Rules
 import Axle.Reify.Notation
-import Axle.Trace.GradCorrect
+import Axle.Program.GradCorrect
 
 /-! # Gradients of reified functions
 
-The reifier compiles `∇ f x` to the backward pass of `f`'s traced program (`back`), which computes
+The reifier compiles `∇ f x` to the backward pass of `f`'s expression (`back`), which computes
 Mathlib's gradient wherever every operation is differentiable at its inputs (`back_gradient`).
 That condition depends on the values, so the reifier checks a sufficient one it can decide: the
 program is made of operations (`Supported`), with no absolute value, square root or sign, and
@@ -171,7 +171,7 @@ theorem view_gradientOf {n : ℕ} (φ : (Fin n → ℝ) → ℝ) (v : Value [n])
 
 namespace Reify
 
-/-- `∇ f a` compiled: `a` named `k`, and the backward pass of `f`'s traced program `b`, in which
+/-- `∇ f a` compiled: `a` named `k`, and the backward pass of `f`'s expression `b`, in which
 `k` names `f`'s argument. -/
 def gradE (n : ℕ) (k : Ident) (a : Expr [n]) (b : Expr []) : Expr [n] :=
   Expr.share k a (back k [n] b (Expr.cst [] 1))
