@@ -4,7 +4,7 @@
   title: "Axle",
   url: "https://frisbro303.github.io/axle/",
   icon: path("logo/axle-mark.svg"),
-  nav: (("GitHub", "https://github.com/frisbro303/axle"),),
+  nav: (("llms.txt", "llms.txt"), ("GitHub", "https://github.com/frisbro303/axle")),
   search: true,
 )
 
