@@ -38,11 +38,21 @@ def stablehloOf {F : (Shape → Type) → Type} {ins : List Shape} {out : Shape}
   | some p => p.toModule
   | none => "axle: the program reads a name it never bound"
 
+/-- **`f` is faithful**: traced, it computes `f` on exact values. It holds by `rfl` for every program
+written against `ArrayOps` (`Value` and `Expr.eval` give each operation the same meaning), and
+`jit` checks it for each program it runs. -/
+def Faithful {F : (Shape → Type) → Type} {ins : List Shape} {out : Shape}
+    [Traceable (F Tracer) ins out] (f : ∀ {A : Shape → Type} [ArrayOps A], F A) : Prop :=
+  ∃ g : ValueFn ins (Value out), meaning (f (A := Tracer)) = g ∧ HEq g (f (A := Value))
+
 /-- **Run a program on XLA**, `jit f A B …` for a program `f`: in the float type of the tensors
-`A B …` (compiled once per program and float type, then cached). -/
+`A B …` (compiled once per program and float type, then cached). Lean checks, when `jit` is
+used, that the program is `Faithful`, so what runs is proven to compute `f` on exact values
+(`jit_computes`). -/
 def jitOf {F : (Shape → Type) → Type} {ins : List Shape} {out : Shape} [Traceable (F Tracer) ins out]
     {ft : FloatType} [RunsIn ft] {G : Type} [Curry ft ins (IO (Tensor out ft)) G]
-    (f : ∀ {A : Shape → Type} [ArrayOps A], F A) : G :=
+    (f : ∀ {A : Shape → Type} [ArrayOps A], F A)
+    (_faithful : Faithful @f := by exact ⟨_, rfl, HEq.rfl⟩) : G :=
   Curry.curry (ft := ft) (ins := ins) fun xs => do
     match compileFn ft (f (A := Tracer)) with
     | some p => return (← p.run (r := [out]) ft xs).1
@@ -72,5 +82,16 @@ theorem compileFn_computes {F : (Shape → Type) → Type} {ins : List Shape} {o
     (xs : Values ins) : p.meaning (toVals ft xs) = Vals.single (ValueFn.uncurry ins g xs) := by
   rw [← hg, meaning, ValueFn.uncurry_curry]
   exact compileFn_meaning ft _ h xs
+
+/-- **What `jit f` runs computes `f` on exact values.** For a faithful program (every program
+`jit` accepts), the StableHLO it compiles to computes `f` at `A := Value`, on every input. -/
+theorem jit_computes {F : (Shape → Type) → Type} {ins : List Shape} {out : Shape}
+    [Traceable (F Tracer) ins out] (ft : FloatType) (f : ∀ {A : Shape → Type} [ArrayOps A], F A)
+    (hf : Faithful @f) {p : Prog (ins.map (ty ft)) [ty ft out]}
+    (h : compileFn ft (f (A := Tracer)) = some p) :
+    ∃ g : ValueFn ins (Value out), HEq g (f (A := Value)) ∧
+      ∀ xs, p.meaning (toVals ft xs) = Vals.single (ValueFn.uncurry ins g xs) := by
+  obtain ⟨g, hg, hfg⟩ := hf
+  exact ⟨g, hfg, fun xs => compileFn_computes ft f g hg h xs⟩
 
 end Axle

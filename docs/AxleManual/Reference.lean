@@ -52,6 +52,10 @@ appears in the source.
 
 # Meaning and correctness
 
+{docstring Axle.jit_computes}
+
+{docstring Axle.Faithful}
+
 {docstring Axle.compileFn_computes}
 
 {docstring Axle.meaning}

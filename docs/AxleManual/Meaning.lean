@@ -12,11 +12,39 @@ open scoped Matrix
 tag := "meaning"
 %%%
 
-This chapter explains what happens between a program and the StableHLO XLA runs: tracing, the
-meaning of a traced program, compiling it to a typed StableHLO program, the proof that the compiled
-program computes the program on exact values, and printing it.
+This chapter explains how Axle knows that what XLA runs is your program. You do not need any of it
+to write, run or prove things about programs; it is the reasoning behind the guarantee.
 
-![From your program to what XLA runs: trace, compile (proven), print (trusted)](diagrams/pipeline.svg)
+# The idea: every step computes the same function
+
+Between your definition and XLA, a program changes form several times. It is traced into a list of
+the operations it performs, compiled into Axle's typed model of StableHLO, printed as StableHLO
+text, and finally compiled and run by XLA. Each form is a different kind of object, so they cannot
+be compared directly. What can be compared is what they compute.
+
+So each form is given a *meaning*: the function it computes, on exact real tensors. Your program's
+meaning is simply the program itself on exact values (`A := Value`), an ordinary Lean function. The
+guarantee is that every step keeps the meaning the same, which compiler writers call *preserving
+meaning*. If each step computes the same function as the one before, XLA computes the function you
+wrote.
+
+![Each form of the program computes the same function](diagrams/lowering.svg)
+
+How each step is known to keep the meaning:
+
+* *Tracing* records the operations your program performs. That the traced program computes your
+  program holds by `rfl`: tracing and exact values give every operation literally the same meaning.
+  `jit` checks this for each program it runs, so you never write it.
+* *Compiling* turns the traced program into the typed StableHLO model. That it keeps the meaning is
+  a theorem, proven once for all programs, and checked by Lean.
+* *Printing and running* are trusted: that the text is the typed program, and that XLA computes
+  each StableHLO operation as specified, up to rounding. The chapter on trust lists exactly what is
+  assumed.
+
+Together they make `jit_computes`: what `jit f` runs computes `f` on exact values. Any theorem you
+prove about `f` on exact values is therefore a theorem about what XLA computes, up to rounding.
+
+The rest of this chapter looks at each step in turn.
 
 # Tracing
 
@@ -49,6 +77,12 @@ example (M : Value [2, 2]) (x b : Value [2]) :
 This holds for every program, but not as one theorem: it is a fact about each program that Lean
 checks by computing. `Value` and `Expr.eval` give every operation literally the same meaning, and a
 loop the same `Fin.foldl`, in a form that Lean compares step against step rather than unrolling.
+A program for which it holds is `Faithful`, and `jit` checks this, by `rfl`, for each program it
+runs:
+
+```lean
+example : Faithful @affine := ⟨_, rfl, HEq.rfl⟩
+```
 
 # Compiling
 
@@ -60,7 +94,8 @@ of every operand and result, so the program is well-typed StableHLO by construct
 The model has its own exact meaning, `Prog.meaning`, defined operation by operation over the real
 numbers (`Axle/Trusted/Semantics/`). `Expr.compile_spec` proves that the compiled program's meaning is the
 traced program's, for every operation, loop and shared value, once and for all programs. With the
-step above, the StableHLO that `jit f` runs computes `f` on exact values:
+step above, the StableHLO that `jit f` runs computes `f` on exact values. For one program it
+reads:
 
 ```lean
 open StableHLO in

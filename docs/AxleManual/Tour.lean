@@ -103,9 +103,10 @@ Mathlib matrix.
 
 # What connects the theorem to XLA
 
-Nothing you write. `jit` runs the StableHLO that `defect` compiles to, and the compiler is proven,
-once and for all programs, to compute the program on exact values (`compileFn_computes`). Lean checks
-the proof. So `defect_nonneg` is a theorem about what XLA computes, under the assumptions listed in
+Nothing you write. `jit` runs the StableHLO that `defect` compiles to. It checks that tracing
+`defect` computes `defect`, and the compiler is proven, once and for all programs, to keep what a
+program computes, so what runs computes `defect` on exact values (`jit_computes`). Lean checks all
+of it. So `defect_nonneg` is a theorem about what XLA computes, under the assumptions listed in
 the chapter on trust: chiefly, that the printed text is the StableHLO program, and that XLA computes
 each StableHLO operation.
 

@@ -49,7 +49,7 @@ of Axle: what is assumed is only that they match StableHLO. Only the runtime may
 Lean's logic, to call into C.
 
 What is not assumed: that a program compiles to the right StableHLO, and that the StableHLO is well
-typed. `compileFn_computes` proves the first, and the typed model makes the second hold by
+typed. `jit_computes` proves the first, and the typed model makes the second hold by
 construction. `Tests.Ops` shows the exact text printed for every operation, for programs, loops and
 shared values, so the printer can be reviewed against the StableHLO specification. The build fails
 if that text changes.
@@ -75,7 +75,7 @@ ways a Lean file can step outside what Lean checks. The test also checks that it
 them. It needs no PJRT plugin.
 
 `lake build Tests.Meaning` checks in the same way that the compiler's correctness theorem,
-`compileFn_computes`, depends only on the standard axioms.
+`jit_computes`, depends only on the standard axioms.
 
 Finally, `lake env leanchecker Axle` replays every declaration of Axle through Lean's kernel, which
 catches anything added to the environment without the kernel's check. The checks run on every

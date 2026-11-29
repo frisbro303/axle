@@ -64,6 +64,9 @@ example (X : Value [3, 2]) : meaning (rowSum (A := Tracer)) X = rowSum X := rfl
 example (M : Value [2, 2]) (x : Value [2]) : meaning (euler (A := Tracer)) M x = euler M x := rfl
 example (v : Value [3]) : meaning (shared (A := Tracer)) v = shared v := rfl
 
+/-- Every program `jit` runs is checked to be faithful in this way. -/
+example : Faithful @defect := ⟨_, rfl, HEq.rfl⟩
+
 /-- So the StableHLO `jit defect` runs computes `defect` on exact values. -/
 example (xs : Values [[4, 3]]) (p : StableHLO.Prog [StableHLO.ty .f32 [4, 3]] [StableHLO.ty .f32 []])
     (h : compileFn .f32 (defect (A := Tracer)) = some p) :
@@ -74,3 +77,6 @@ end Axle.Tests
 
 /-- info: 'Axle.compileFn_computes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Axle.compileFn_computes
+
+/-- info: 'Axle.jit_computes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Axle.jit_computes

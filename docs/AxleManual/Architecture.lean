@@ -11,16 +11,12 @@ open Axle
 tag := "architecture"
 %%%
 
-Axle is one small Lean library, organised in layers. Each layer builds only on the ones below it.
-Everything that must match the world outside Lean, and so is reviewed rather than proven, sits in
-one directory, `Axle/Trusted/`.
-
-![Axle's layers: Trace builds on Semantics and Runtime; Semantics on Tensor; Runtime on Tensor and Print; Tensor and Print on the StableHLO model](diagrams/architecture.svg)
-
-Each arrow points from a layer to one it builds on. The amber layers are the trusted base: they
-must match StableHLO and XLA, and are reviewed against the StableHLO specification. Blue is what
-you write, together with the compiler and its proof, and violet is plain mathematics. Reading from
-the bottom up:
+Axle is one small Lean library, organised in layers that follow how a program is lowered to
+StableHLO: traced, compiled into a typed model of StableHLO, printed, and run on XLA. The chapter on
+how a program is compiled explains why each of these steps keeps what the program computes. Each
+layer builds only on the ones below it, and everything that must match the world outside Lean, and
+so is reviewed rather than proven, sits in one directory, `Axle/Trusted/`. Reading from the bottom
+up:
 
 `StableHLO` is a typed model of StableHLO, the language XLA runs: tensor types, operations and
 programs. The types of an operation's operands and result are part of its type, so every program
