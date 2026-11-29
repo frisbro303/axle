@@ -25,8 +25,7 @@ function. No proofs are needed to run anything.
 
 = Where to go
 
-- *New to Axle?* #link("/install/")[Install it] and follow the #link("/quickstart/")[quickstart]. Then read
-  #link("https://frisbro303.github.io/axle/book/")[the Axle book], which teaches Axle by example.
+- *New to Axle?* #link("/install/")[Install it] and follow the #link("/quickstart/")[quickstart].
 - *Writing functions?* #link("/functions/")[Writing functions] lists every construct `@[jit]`
   compiles, and #link("/sharp-bits/")[floats and other sharp bits] where results can surprise you.
 - *Why believe it?* #link("/promise/")[How Axle keeps its promise] explains how a function

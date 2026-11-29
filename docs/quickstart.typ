@@ -48,5 +48,6 @@ This theorem is about what XLA runs, up to floating-point rounding. When `@[jit]
 
 = Next
 
-#link("https://frisbro303.github.io/axle/book/")[The Axle book] goes on from here: vectors and matrices, proofs, gradients and loops.
-#link("/functions/")[Writing functions] lists everything `@[jit]` compiles.
+#link("/functions/")[Writing functions] lists everything `@[jit]` compiles: vectors and matrices,
+entries and sums, loops and gradients. #link("/sharp-bits/")[Floats and other sharp bits] says
+where results can surprise you.

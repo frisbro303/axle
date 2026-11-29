@@ -8,7 +8,7 @@
 **Fast Verified Numerics.** Numerical functions that are ordinary Mathlib definitions, compiled
 for OpenXLA, the compiler behind JAX, with a proof that what runs is what you wrote.
 
-**[Documentation](https://frisbro303.github.io/axle/)** · **[The Axle book](https://frisbro303.github.io/axle/book/)**
+**[Read the documentation](https://frisbro303.github.io/axle/)**
 
 ```lean
 @[jit] def loss (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ :=
@@ -92,15 +92,13 @@ macOS on Apple silicon and Linux on x86-64 and ARM64. To run on other hardware, 
 
 The documentation, at <https://frisbro303.github.io/axle/>, is written in
 [Typst](https://typst.app), in `docs/`, and built with [tdg](https://github.com/frisbro303/tdg) by
-Typst 0.15 alone. The book, which teaches Axle by example, is a
-[Verso](https://github.com/leanprover/verso) book in `book/`. Both are rebuilt on every push to
-`main`. To build them locally, with tdg installed as a local Typst package (see its README):
+Typst 0.15 alone, and rebuilt on every push to `main`. To build it locally, with tdg installed as a
+local Typst package (see its README):
 
 ```sh
 python3 scripts/check_docs.py      # compile the documentation's Lean examples
 typst compile --features html,bundle --format bundle docs/site.typ site
 python3 scripts/llms.py            # llms.txt and llms-full.txt
-cd book && lake exe axle-book      # the book, in book/_out/html-multi
 ```
 
 ## Contributing

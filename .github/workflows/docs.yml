@@ -23,27 +23,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install elan
-        run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-            | sh -s -- -y --default-toolchain none
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-
-      - name: Restore Lake packages
-        uses: actions/cache@v6
-        with:
-          path: |
-            .lake
-            !.lake/packages/mathlib/.lake/build
-            book/.lake
-          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'book/lake-manifest.json', 'lakefile.lean', 'book/lakefile.lean') }}-${{ github.sha }}
-          restore-keys: |
-            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'book/lake-manifest.json', 'lakefile.lean', 'book/lakefile.lean') }}-
-            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.lean') }}-
-
-      - name: Fetch prebuilt Mathlib
-        run: lake exe cache get
-
       - name: Load the latest benchmark results
         run: |
           if git fetch --depth 1 origin benchmarks; then
@@ -53,10 +32,6 @@ jobs:
             python3 Bench/render.py
           fi
 
-      - name: Build the book
-        working-directory: book
-        run: lake exe axle-book
-
       - uses: typst-community/setup-typst@v5
         with:
           typst-version: 0.15.0
@@ -64,7 +39,7 @@ jobs:
       - name: Install tdg
         run: |
           git clone --quiet https://github.com/frisbro303/tdg "$RUNNER_TEMP/tdg"
-          git -C "$RUNNER_TEMP/tdg" checkout --quiet 608f781ce01c42d18c13f7d6fc73f32c97e49f74
+          git -C "$RUNNER_TEMP/tdg" checkout --quiet 3faa104735ee44f3dadd3970b2f2d9a9cf4d5393
           mkdir -p ~/.local/share/typst/packages/local/tdg
           cp -R "$RUNNER_TEMP/tdg/typst" ~/.local/share/typst/packages/local/tdg/0.1.0
 
@@ -72,7 +47,6 @@ jobs:
         run: |
           typst compile --features html,bundle --format bundle docs/site.typ site
           python3 scripts/llms.py
-          cp -R book/_out/html-multi site/book
 
       - uses: actions/configure-pages@v6
 

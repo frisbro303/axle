@@ -26,8 +26,7 @@ TEMPLATE = re.compile(r'#show: docs\.doc\.with\("([^"]*)", title: "([^"]*)",.*?d
 
 def main():
     pages = re.findall(r'#include "([^"]+)"', (DOCS / "site.typ").read_text())
-    index = [f"# Axle\n\n> {SUMMARY}\n\nThe book, which teaches Axle by example, is at {URL}book/.\n"
-             "The full text of this documentation, in Typst markup, is at "
+    index = [f"# Axle\n\n> {SUMMARY}\n\nThe full text of this documentation, in Typst markup, is at "
              f"{URL}llms-full.txt.\n", "## Documentation\n"]
     full = [f"# Axle\n\n> {SUMMARY}\n"]
     for page in pages:
