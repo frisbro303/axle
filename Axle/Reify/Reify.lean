@@ -1,5 +1,6 @@
 import Axle.Reify.Run
 import Axle.Reify.Notation
+import Axle.Reify.Grad
 
 /-! # The reifier
 
@@ -34,6 +35,9 @@ structure Ctx where
   ρ : Lean.Expr
   /-- The names in scope. -/
   leaves : Array Leaf
+  /-- Whether to inline `let` and squares rather than share them, as inside `∇`, whose backward
+  pass is proven for programs without shared values. -/
+  inline : Bool := false
 
 /-- A reified term: its shape, the traced program, and the proof that the program's value,
 viewed, is the term. -/
@@ -188,6 +192,10 @@ def reify (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := 
   if b.isAppOfArity ``HPow.hPow 6 then
     if (← evalNat (b.getArg! 5) |>.run) == some 2 then
       let r ← reify fuel Γ (b.getArg! 4)
+      if (← read).inline then
+        let e := mkApp4 (mkConst ``bin) (shapeE ds) (mkConst ``StableHLO.BinaryFn.multiply) r.e r.e
+        let pf ← mkAppM ``square_dup_view #[(← read).ρ, r.e, ← lam Γ (b.getArg! 4), r.pf]
+        return ⟨ds, e, ← restate ds e pf target⟩
       let k ← freshName
       let e := mkApp3 (mkConst ``sq) (shapeE ds) k r.e
       let pf ← mkAppM ``square_view #[(← read).ρ, k, r.e, ← lam Γ (b.getArg! 4), r.pf]
@@ -299,6 +307,10 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
       let ds ← dimsOfTerm t
       let e := mkApp2 (mkConst ``Axle.Expr.arg) (shapeE ds) leaf.name
       return some ⟨ds, e, ← restate ds e leaf.proof t⟩
+  if let .letE _ _ v body _ := t then
+    if ctx.inline then
+      let r ← reifyClosed fuel (body.instantiate1 v)
+      return some ⟨r.dims, r.e, ← restate r.dims r.e r.pf t⟩
   if let .letE n ty v body _ := t then
     let rv ← reifyClosed fuel v
     let name ← freshName
@@ -315,6 +327,33 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
         let e := mkApp5 (mkConst ``Axle.Expr.share) (shapeE rb.dims) (shapeE rv.dims) name rv.e rb.e
         let pf ← mkAppM ``share_view #[ρ, name, rv.e, rb.e, body.instantiate1 v, pfB]
         return ⟨rb.dims, e, ← restate rb.dims e pf t⟩)
+  if t.isAppOfArity ``Axle.nabla 3 then
+    let φ := t.getArg! 1
+    let x := t.getArg! 2
+    let rx ← reifyClosed fuel x
+    let [n] := rx.dims | throwError "Axle supports `∇` of functions of a vector only:{indentExpr t}"
+    let k ← freshName
+    let vecTy := mkApp (mkConst ``Value) (shapeE [n])
+    let (b, hb) ← withLocalDeclD `u vecTy fun u => do
+      let w := mkApp2 (mkConst ``Value.view) (shapeE [n]) u
+      let ρu := mkApp4 (mkConst ``NEnv.set) ρ (shapeE [n]) k u
+      let leaf : Leaf := ⟨w, k, ← mkEqRefl w⟩
+      let rb ← withReader (fun c => { c with ρ := ρu, leaves := c.leaves.push leaf, inline := true })
+        (reifyClosed fuel (mkApp φ w).headBeta)
+      unless rb.dims.isEmpty do
+        throwError "Axle supports `∇` of functions to real numbers only:{indentExpr t}"
+      if rb.e.containsFVar u.fvarId! then
+        throwError "Axle cannot differentiate{indentExpr t}"
+      return (rb.e, ← mkLambdaFVars #[u] rb.pf)
+    let gradable := mkApp2 (mkConst ``Gradable) (shapeE []) b
+    let gv ← withTransparency .all <| whnf gradable
+    unless gv.isConstOf ``Bool.true do
+      throwError "Axle can differentiate only functions without `|·|`, `Real.sqrt` or division by a non-constant, whose derivative may not exist:{indentExpr t}"
+    let hg ← mkExpectedTypeHint (← mkEqRefl (mkConst ``Bool.true))
+      (← mkEq gradable (mkConst ``Bool.true))
+    let e := mkApp4 (mkConst ``gradE) (mkNatLit n) k rx.e b
+    let pf := mkAppN (mkConst ``grad_view) #[ρ, mkNatLit n, k, rx.e, b, x, φ, rx.pf, hb, hg]
+    return some ⟨[n], e, ← restate [n] e pf t⟩
   let some ds ← dimsOf (← inferType t) | return none
   if ds.isEmpty then
     if t.isAppOfArity ``dotProduct 7 then
@@ -417,28 +456,38 @@ def arity (ty : Lean.Expr) (acc : List (List Nat)) (fuel : Nat := 64) :
   | some out => return (acc, out)
   | none => throwError "Axle cannot compile a function to{indentExpr ty}"
 
+/-- Bind each input's view, `x := xs.1.view`, under the name of the function's parameter, so that
+messages show the user's names. -/
+def withViews {α : Type} : List (Name × Lean.Expr) → Array Lean.Expr →
+    (Array Lean.Expr → TermElabM α) → TermElabM α
+  | [], acc, k => k acc
+  | (n, v) :: rest, acc, k => do
+    withLetDecl n (← inferType v) v fun x => withViews rest (acc.push x) k
+
 /-- Reify the function `f`: its traced program `tf`, its meaning on exact values `g`, and a
 proof of `meaning tf = g`. -/
 def reifyFn (f : Lean.Expr) : TermElabM (Lean.Expr × Lean.Expr × Lean.Expr) := do
   let (ins, out) ← arity (← inferType f) []
   let insE : Lean.Expr := toExpr ins
   let valuesTy := mkApp (mkConst ``Values) insE
+  let names ← forallBoundedTelescope (← inferType f) ins.length fun xs _ =>
+    xs.toList.mapM fun x => x.fvarId!.getUserName
   withLocalDeclD `xs valuesTy fun xs => do
     let comps := components xs ins
-    let leafTerms := (comps.zip ins).map fun (c, s) => mkApp2 (mkConst ``Value.view) (shapeE s) c
-    let body := (mkAppN f leafTerms.toArray).headBeta
+    let views := (comps.zip ins).map fun (c, s) => mkApp2 (mkConst ``Value.view) (shapeE s) c
     let ρ := mkApp3 (mkConst ``inputEnv) insE (mkNatLit 0) xs
-    let leaves ← (leafTerms.zip ((List.range ins.length).zip ins)).toArray.mapM
-      fun (term, k, _) => do
-        let name := mkApp (mkConst ``Ident.input) (mkNatLit k)
-        return ({ term, name, proof := ← mkEqRefl term } : Leaf)
+    withViews (names.zip views) #[] fun params => do
+    let body := (mkAppN f params).headBeta
+    let leaves ← (params.zip (List.range ins.length).toArray).mapM fun (term, k) => do
+      let name := mkApp (mkConst ``Ident.input) (mkNatLit k)
+      return ({ term, name, proof := ← mkEqRefl term } : Leaf)
     let r ← (reifyClosed 100000 body).run { ρ, leaves } |>.run' 0
     let tf ← ins.foldr (fun s acc => do
         let tracer := mkApp (mkConst ``Tracer) (shapeE s)
         return Lean.mkLambda `x .default tracer (← acc))
       (pure r.e)
-    let B ← mkLambdaFVars #[xs] body
-    let h ← mkLambdaFVars #[xs] r.pf
+    let B ← mkLambdaFVars #[xs] (← mkLetFVars params body)
+    let h ← mkLambdaFVars #[xs] (← mkLetFVars params r.pf)
     let pf ← mkAppOptM ``meaning_eq #[← inferType tf, insE, shapeE out, none, tf, B, h]
     let g ← mkAppOptM ``ValueFn.curry #[mkApp (mkConst ``Value) (shapeE out), insE,
       ← withLocalDeclD `ys valuesTy fun ys => do

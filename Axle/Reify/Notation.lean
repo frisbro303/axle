@@ -1,5 +1,6 @@
 import Mathlib.Data.Matrix.Mul
 import Mathlib.Data.Real.Basic
+import Mathlib.Analysis.Calculus.FDeriv.Basic
 
 /-! # Notation for numerical functions
 
@@ -10,7 +11,8 @@ gives them a compact notation, in the style of SciLean:
 * `X[i, j]` is `X i j`, entry `i, j` of a matrix (entry `i` of a vector is `x i`);
 * `⊞ i => b` and `⊞ i j => b` build a vector and a matrix from their entries;
 * `X * w` is a matrix times a vector, Mathlib's `X *ᵥ w`;
-* `‖x‖₂²` is the squared Euclidean norm and `⟪x, y⟫` the dot product.
+* `‖x‖₂²` is the squared Euclidean norm and `⟪x, y⟫` the dot product;
+* `∇ f x` is the gradient of `f : ℝ^[n] → ℝ` at `x`.
 
 Everything is notation for Mathlib's own types and operations, so theorems about these functions
 are plain Mathlib. -/
@@ -56,6 +58,14 @@ instance {m n : ℕ} : HMul (Matrix (Fin m) (Fin n) ℝ) (Fin n → ℝ) (Fin m 
 
 theorem mul_vec_eq {m n : ℕ} (X : Matrix (Fin m) (Fin n) ℝ) (w : Fin n → ℝ) :
     X * w = X.mulVec w := rfl
+
+/-- `∇ f x`: the gradient of `f` at `x`, the derivative of `f` along each unit vector. Where `f` is
+not differentiable, Mathlib's derivative, and so the gradient, is `0`. -/
+noncomputable def nabla {n : ℕ} (f : (Fin n → ℝ) → ℝ) (x : Fin n → ℝ) : Fin n → ℝ :=
+  fun i => fderiv ℝ f x (Pi.single i 1)
+
+@[inherit_doc nabla]
+notation "∇" => nabla
 
 theorem normSq_eq {n : ℕ} (x : Fin n → ℝ) : ‖x‖₂² = x ⬝ᵥ x := rfl
 

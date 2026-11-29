@@ -114,6 +114,13 @@ theorem binary_view {s : Shape} (f : BinaryFn) (a b : Expr s) (A B : View s)
     ((bin s f a b).eval ρ).view = View.zip f.eval A B := by
   rw [← ha, ← hb]; exact view_zip f.eval (a.eval ρ) (b.eval ρ)
 
+theorem square_dup_view {s : Shape} (a : Expr s) (A : View s) (ha : (a.eval ρ).view = A) :
+    ((bin s .multiply a a).eval ρ).view = View.map (· ^ 2) A := by
+  rw [← ha]
+  have : (bin s .multiply a a).eval ρ = fun i => (a.eval ρ i) ^ 2 := by
+    funext i; simp [bin, Expr.bin, Expr.eval, Exprs.eval, FOp.meaning, BinaryFn.eval, _root_.sq]
+  rw [this]; exact view_map (· ^ 2) (a.eval ρ)
+
 /-- `a ^ 2`: `a` computed once, named `k`, and multiplied by itself. -/
 def sq (s : Shape) (k : Ident) (a : Expr s) : Expr s :=
   Expr.share k a (bin s .multiply (Expr.arg k) (Expr.arg k))

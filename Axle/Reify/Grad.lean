@@ -1,0 +1,193 @@
+import Axle.Reify.View
+import Axle.Reify.Notation
+import Axle.Trace.GradCorrect
+
+/-! # Gradients of reified functions
+
+The reifier compiles `∇ f x` to the backward pass of `f`'s traced program (`back`), which computes
+Mathlib's gradient wherever every operation is differentiable at its inputs (`back_gradient`).
+That condition depends on the values, so the reifier checks a sufficient one it can decide: the
+program is made of operations (`Supported`), with no absolute value, square root or sign, and
+divides only by nonzero constants (`Gradable`). -/
+
+namespace Axle
+
+open StableHLO
+
+mutual
+
+/-- A nonzero constant, possibly repeated. -/
+def nonzeroConst : {s : Shape} → Expr s → Bool
+  | _, .op o args => nonzeroConstOp o args
+  | _, .arg _ => false
+  | _, .index .. => false
+  | _, .share .. => false
+  | _, .loop .. => false
+
+/-- An operation that makes a nonzero constant, possibly repeated. -/
+def nonzeroConstOp : {ins : List Shape} → {s : Shape} → FOp ins s → Exprs ins → Bool
+  | _, _, .const _ q, .nil => q != 0
+  | _, _, .broadcast .., .cons a .nil => nonzeroConst a
+  | _, _, .eye _, .nil => false
+  | _, _, .unary .., .cons _ .nil => false
+  | _, _, .binary .., .cons _ (.cons _ .nil) => false
+  | _, _, .contract .., .cons _ (.cons _ .nil) => false
+  | _, _, .transpose .., .cons _ .nil => false
+  | _, _, .sum .., .cons _ .nil => false
+  | _, _, .reshape .., .cons _ .nil => false
+
+end
+
+mutual
+
+theorem nonzeroConst_eval (ρ : NEnv) : {s : Shape} → (b : Expr s) → nonzeroConst b = true →
+    ∀ i, b.eval ρ i ≠ 0
+  | _, .op o args, h => nonzeroConstOp_eval ρ o args h
+  | _, .arg _, h => by simp [nonzeroConst] at h
+  | _, .index .., h => by simp [nonzeroConst] at h
+  | _, .share .., h => by simp [nonzeroConst] at h
+  | _, .loop .., h => by simp [nonzeroConst] at h
+
+theorem nonzeroConstOp_eval (ρ : NEnv) : {ins : List Shape} → {s : Shape} → (o : FOp ins s) →
+    (args : Exprs ins) → nonzeroConstOp o args = true → ∀ i, (Expr.op o args).eval ρ i ≠ 0
+  | _, _, .const _ q, .nil, h, _ => by
+    change (q != 0) = true at h
+    simpa [Expr.eval, Exprs.eval, FOp.meaning] using h
+  | _, _, .broadcast _ t, .cons a .nil, h, i =>
+    nonzeroConst_eval ρ a h (Index.snd t i)
+  | _, _, .eye _, .nil, h, _ => Bool.noConfusion h
+  | _, _, .unary .., .cons _ .nil, h, _ => Bool.noConfusion h
+  | _, _, .binary .., .cons _ (.cons _ .nil), h, _ => Bool.noConfusion h
+  | _, _, .contract .., .cons _ (.cons _ .nil), h, _ => Bool.noConfusion h
+  | _, _, .transpose .., .cons _ .nil, h, _ => Bool.noConfusion h
+  | _, _, .sum .., .cons _ .nil, h, _ => Bool.noConfusion h
+  | _, _, .reshape .., .cons _ .nil, h, _ => Bool.noConfusion h
+
+end
+
+mutual
+
+/-- A program whose gradient the reifier compiles: made of operations, with no absolute value,
+square root or sign, dividing only by nonzero constants. -/
+def Gradable : {t : Shape} → Expr t → Bool
+  | _, .arg _ => true
+  | _, .op o args => GradableOp o args
+  | _, .index .. => false
+  | _, .share .. => false
+  | _, .loop .. => false
+
+/-- One operation of a `Gradable` program, applied to `args`. -/
+def GradableOp : {ins : List Shape} → {t : Shape} → FOp ins t → Exprs ins → Bool
+  | _, _, .const .., .nil => true
+  | _, _, .eye _, .nil => true
+  | _, _, .unary f _, .cons a .nil => (f == .negate || f == .exponential) && Gradable a
+  | _, _, .binary f _, .cons a (.cons b .nil) =>
+    Gradable a && Gradable b && (f != .divide || nonzeroConst b)
+  | _, _, .broadcast .., .cons a .nil => Gradable a
+  | _, _, .contract .., .cons a (.cons b .nil) => Gradable a && Gradable b
+  | _, _, .transpose .., .cons a .nil => Gradable a
+  | _, _, .sum .., .cons a .nil => Gradable a
+  | _, _, .reshape .., .cons a .nil => Gradable a
+
+end
+
+mutual
+
+theorem Gradable.supported_smooth (ρ : NEnv) : {t : Shape} → (e : Expr t) → Gradable e = true →
+    Supported e = true ∧ Smooth ρ e
+  | _, .arg _, _ => ⟨rfl, trivial⟩
+  | _, .op o args, h => by
+    have := GradableOp.supported_smooth ρ o args h
+    exact ⟨by simpa [Supported] using this.1, this.2⟩
+  | _, .index .., h => by simp [Gradable] at h
+  | _, .share .., h => by simp [Gradable] at h
+  | _, .loop .., h => by simp [Gradable] at h
+
+theorem GradableOp.supported_smooth (ρ : NEnv) : {ins : List Shape} → {t : Shape} →
+    (o : FOp ins t) → (args : Exprs ins) → GradableOp o args = true →
+      SupportedArgs args = true ∧ SmoothOp ρ o args
+  | _, _, .const .., .nil, _ => ⟨rfl, trivial⟩
+  | _, _, .eye _, .nil, _ => ⟨rfl, trivial⟩
+  | _, _, .unary f _, .cons a .nil, h => by
+    change ((f == .negate || f == .exponential) && Gradable a) = true at h
+    simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+    have ha := Gradable.supported_smooth ρ a h.2
+    refine ⟨by simp [SupportedArgs, ha.1], ha.2, fun hf => ?_⟩
+    rcases h.1 with rfl | rfl <;> simp at hf
+  | _, _, .binary f _, .cons a (.cons b .nil), h => by
+    change (Gradable a && Gradable b && (f != .divide || nonzeroConst b)) = true at h
+    simp only [Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq] at h
+    have ha := Gradable.supported_smooth ρ a h.1.1
+    have hb := Gradable.supported_smooth ρ b h.1.2
+    refine ⟨by simp [SupportedArgs, ha.1, hb.1], ha.2, hb.2, fun hf => ?_⟩
+    rcases h.2 with h' | h'
+    · exact absurd hf h'
+    · exact nonzeroConst_eval ρ b h'
+  | _, _, .broadcast .., .cons a .nil, h => by
+    have ha := Gradable.supported_smooth ρ a h
+    exact ⟨by simp [SupportedArgs, ha.1], ha.2⟩
+  | _, _, .contract .., .cons a (.cons b .nil), h => by
+    change (Gradable a && Gradable b) = true at h
+    simp only [Bool.and_eq_true] at h
+    have ha := Gradable.supported_smooth ρ a h.1
+    have hb := Gradable.supported_smooth ρ b h.2
+    exact ⟨by simp [SupportedArgs, ha.1, hb.1], ha.2, hb.2⟩
+  | _, _, .transpose .., .cons a .nil, h => by
+    have ha := Gradable.supported_smooth ρ a h
+    exact ⟨by simp [SupportedArgs, ha.1], ha.2⟩
+  | _, _, .sum .., .cons a .nil, h => by
+    have ha := Gradable.supported_smooth ρ a h
+    exact ⟨by simp [SupportedArgs, ha.1], ha.2⟩
+  | _, _, .reshape .., .cons a .nil, h => by
+    have ha := Gradable.supported_smooth ρ a h
+    exact ⟨by simp [SupportedArgs, ha.1], ha.2⟩
+
+end
+
+/-- A vector value as a vector of Mathlib's, linearly. -/
+noncomputable def viewCLE (n : ℕ) : Value [n] ≃L[ℝ] (Fin n → ℝ) :=
+  LinearEquiv.toContinuousLinearEquiv
+    (LinearEquiv.funCongrLeft ℝ ℝ (Equiv.prodPUnit (Fin n)).symm)
+
+theorem viewCLE_apply (n : ℕ) (v : Value [n]) : viewCLE n v = v.view := rfl
+
+/-- The gradient on values, read as vectors, is Mathlib's gradient `∇`. -/
+theorem view_gradientOf {n : ℕ} (φ : (Fin n → ℝ) → ℝ) (v : Value [n]) :
+    (gradientOf (fun w : Value [n] => φ w.view) v).view = ∇ φ v.view := by
+  funext j
+  show fderiv ℝ (φ ∘ viewCLE n) v (Pi.single (j, ()) 1) = fderiv ℝ φ v.view (Pi.single j 1)
+  rw [ContinuousLinearEquiv.comp_right_fderiv]
+  show fderiv ℝ φ v.view (viewCLE n (Pi.single (j, ()) 1)) = _
+  congr 1
+  funext k
+  show (Pi.single (j, ()) (1 : ℝ) : Value [n]) (k, ()) = (Pi.single j (1 : ℝ) : Fin n → ℝ) k
+  by_cases hk : k = j
+  · subst hk
+    rw [Pi.single_eq_same]
+    exact Pi.single_eq_same (M := fun _ : Fin n × Unit => ℝ) (k, ()) 1
+  · rw [Pi.single_eq_of_ne hk]
+    exact Pi.single_eq_of_ne (show ((k, ()) : Fin n × Unit) ≠ (j, ()) from
+      fun h => hk (congrArg Prod.fst h)) 1
+
+namespace Reify
+
+/-- `∇ f a` compiled: `a` named `k`, and the backward pass of `f`'s traced program `b`, in which
+`k` names `f`'s argument. -/
+def gradE (n : ℕ) (k : Ident) (a : Expr [n]) (b : Expr []) : Expr [n] :=
+  Expr.share k a (back k [n] b (Expr.cst [] 1))
+
+theorem grad_view (ρ : NEnv) (n : ℕ) (k : Ident) (a : Expr [n]) (b : Expr []) (X : Fin n → ℝ)
+    (φ : (Fin n → ℝ) → ℝ) (ha : (a.eval ρ).view = X)
+    (hb : ∀ u : Value [n], (b.eval (ρ.set [n] k u)).view = φ u.view)
+    (hg : Gradable b = true) :
+    ((gradE n k a b).eval ρ).view = ∇ φ X := by
+  have hsm := Gradable.supported_smooth (ρ.set [n] k (a.eval ρ)) b hg
+  show (Expr.eval (ρ.set [n] k (a.eval ρ)) (back k [n] b (Expr.cst [] 1))).view = _
+  rw [back_gradient b hsm.1 hsm.2]
+  have : (fun w : Value [n] => Expr.eval (ρ.set [n] k w) b ()) = fun w => φ w.view :=
+    funext hb
+  rw [this, view_gradientOf, ha]
+
+end Reify
+
+end Axle

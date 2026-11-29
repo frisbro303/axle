@@ -66,6 +66,34 @@ noncomputable def sq (v : ℝ^[3]) : ℝ := ⟪v, v⟫
 /-- info: [20.000000] -/
 #guard_msgs in #eval do IO.println (repr (← shared.run (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 2])))
 
+/-! Gradients: `∇ f x` compiles to the backward pass, proven to compute Mathlib's derivative. -/
+
+@[jit] def dloss (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ^[2] := ∇ (fun w => loss X w y) w
+
+@[jit] def dsum (x : ℝ^[3]) : ℝ^[3] := ∇ (fun x => ∑ i, (Real.exp (x i) / 2 + x i ^ 2)) x
+
+/-- A step of gradient descent. -/
+@[jit] def step (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ^[2] :=
+  w - (0.1 : ℝ) • ∇ (fun w => loss X w y) w
+
+/-- info: [4.000000, 6.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← dloss.run (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 2]) (.ofList [1, 1, 1])))
+
+/-- info: [0.500000, 3.359141, 7.694528] -/
+#guard_msgs in #eval do IO.println (repr (← dsum.run (ft := .f64) (.ofList [0, 1, 2])))
+
+/-- info: [0.600000, 1.400000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← step.run (ft := .f64) (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 2])
+    (.ofList [1, 1, 1])))
+
+/--
+error: Axle can differentiate only functions without `|·|`, `Real.sqrt` or division by a non-constant, whose derivative may not exist:
+  ∇ (fun x => ∑ i, |x i|) x
+-/
+#guard_msgs in @[jit] def dabs (x : ℝ^[3]) : ℝ^[3] := ∇ (fun x => ∑ i, |x i|) x
+
 /-! The value of `let` is computed once. -/
 /--
 info: func.func @main(%arg0: tensor<3x2xf32>, %arg1: tensor<2xf32>) -> (tensor<f32>) {
