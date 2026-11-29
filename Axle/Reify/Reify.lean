@@ -38,6 +38,8 @@ structure Ctx where
   /-- Whether to inline `let` and squares rather than share them, as inside `∇`, whose backward
   pass is proven for programs without shared values. -/
   inline : Bool := false
+  /-- The loop counters in scope: the variable, its name, and the number of steps. -/
+  counters : Array (Lean.Expr × Lean.Expr × Nat) := #[]
 
 /-- A reified term: its shape, the traced program, and the proof that the program's value,
 viewed, is the term. -/
@@ -101,6 +103,7 @@ def restate (ds : List Nat) (e pf X : Lean.Expr) : M Lean.Expr := do
 /-- A numeral: `0`, `1`, `n`, or a decimal such as `0.5`. -/
 def reifyNumeral (b : Lean.Expr) : M (Option R) := do
   let ρ := (← read).ρ
+  unless (← whnfR (← inferType b)).isConstOf ``Real do return none
   if b.isAppOfArity ``OfNat.ofNat 3 then
     let some n ← (evalNat (b.getArg! 1)).run | return none
     let (q, pf) ← match n with
@@ -307,6 +310,50 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
       let ds ← dimsOfTerm t
       let e := mkApp2 (mkConst ``Axle.Expr.arg) (shapeE ds) leaf.name
       return some ⟨ds, e, ← restate ds e leaf.proof t⟩
+  if t.isApp then
+    let c := t.appArg!
+    if let some (_, k, m) := ctx.counters.find? fun (i, _, _) => i == c then
+      let T := t.appFn!
+      unless T.containsFVar c.fvarId! do
+        let rT ← reifyClosed fuel T
+        let d :: rest := rT.dims
+          | throwError "Axle cannot compile{indentExpr t}"
+        unless d == m do
+          throwError "Axle reads entry `{c}` of an array at a loop counter only if the array has as many entries as the loop has steps:{indentExpr t}"
+        let e := mkApp4 (mkConst ``Axle.Expr.index) (mkNatLit d) (shapeE rest) rT.e k
+        let iv := mkApp2 (mkConst ``Fin.val) (mkNatLit m) c
+        let hk ← mkExpectedTypeHint (← mkEqRefl iv) (← mkEq (mkApp2 (mkConst ``NEnv.ctr) ρ k) iv)
+        let pf := mkAppN (mkConst ``index_view) #[ρ, mkNatLit d, shapeE rest, rT.e, k, T, c, rT.pf, hk]
+        return some ⟨rest, e, ← restate rest e pf t⟩
+  if t.isAppOfArity ``Fin.foldl 4 || t.isAppOfArity ``Nat.iterate 4 then
+    let isFold := t.isAppOfArity ``Fin.foldl 4
+    let (nE, f, x0) := if isFold then (t.getArg! 1, t.getArg! 2, t.getArg! 3)
+      else (t.getArg! 2, t.getArg! 1, t.getArg! 3)
+    let some n ← (evalNat nE).run
+      | throwError "Axle needs the number of steps of a loop to be a number:{indentExpr t}"
+    let r0 ← reifyClosed fuel x0
+    let s := shapeE r0.dims
+    let k ← freshName
+    let (step, hstep) ← withLocalDeclD `u (mkApp (mkConst ``Value) s) fun u =>
+      withLocalDeclD `i (mkApp (mkConst ``Fin) (mkNatLit n)) fun i => do
+        let x := mkApp2 (mkConst ``Value.view) s u
+        let ρc := mkApp3 (mkConst ``NEnv.setCtr) ρ k (mkApp2 (mkConst ``Fin.val) (mkNatLit n) i)
+        let ρ' := mkApp4 (mkConst ``NEnv.set) ρc s k u
+        let leaf : Leaf := ⟨x, k, ← mkEqRefl x⟩
+        let body := if isFold then (mkApp2 f x i).headBeta else (mkApp f x).headBeta
+        let ctr := (i, k, n)
+        let rb ← withReader
+          (fun c => { c with ρ := ρ', leaves := c.leaves.push leaf, counters := c.counters.push ctr })
+          (reifyClosed fuel body)
+        unless rb.dims == r0.dims do
+          throwError "Axle needs each step of a loop to keep the shape of its state:{indentExpr t}"
+        if rb.e.containsFVar u.fvarId! || rb.e.containsFVar i.fvarId! then
+          throwError "Axle cannot compile{indentExpr t}"
+        return (rb.e, ← mkLambdaFVars #[u, i] rb.pf)
+    let e := mkApp5 (mkConst ``Axle.Expr.loop) s (mkNatLit n) k r0.e step
+    let rule := if isFold then ``loop_view else ``iterate_view
+    let pf := mkAppN (mkConst rule) #[ρ, s, mkNatLit n, k, r0.e, step, x0, f, r0.pf, hstep]
+    return some ⟨r0.dims, e, ← restate r0.dims e pf t⟩
   if let .letE _ _ v body _ := t then
     if ctx.inline then
       let r ← reifyClosed fuel (body.instantiate1 v)
@@ -348,7 +395,7 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
     let gradable := mkApp2 (mkConst ``Gradable) (shapeE []) b
     let gv ← withTransparency .all <| whnf gradable
     unless gv.isConstOf ``Bool.true do
-      throwError "Axle can differentiate only functions without `|·|`, `Real.sqrt` or division by a non-constant, whose derivative may not exist:{indentExpr t}"
+      throwError "Axle can differentiate only functions without `|·|`, `Real.sqrt`, division by a non-constant, or loops:{indentExpr t}"
     let hg ← mkExpectedTypeHint (← mkEqRefl (mkConst ``Bool.true))
       (← mkEq gradable (mkConst ``Bool.true))
     let e := mkApp4 (mkConst ``gradE) (mkNatLit n) k rx.e b
@@ -365,6 +412,23 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
     return none
   let tyHead := (← whnfR (← inferType t)).getAppFn
   let isMatrix := tyHead.isConstOf ``Matrix
+  let isZero ← if t.isAppOfArity ``OfNat.ofNat 3 then
+      pure ((← evalNat (t.getArg! 1) |>.run) == some 0)
+    else pure (t.isAppOfArity ``Zero.zero 2)
+  if isZero then
+    let zero := mkApp (mkConst ``cst) (← mkAppOptM ``OfNat.ofNat #[mkConst ``Rat, mkRawNatLit 0, none])
+    let pz := mkApp (mkConst ``cst_zero) ρ
+    let zR ← mkAppOptM ``OfNat.ofNat #[mkConst ``Real, mkRawNatLit 0, none]
+    match ds with
+    | [n] =>
+      let e := mkApp2 (mkConst ``bc1) (mkNatLit n) zero
+      let pf ← mkAppOptM ``bc1_view #[ρ, mkNatLit n, zero, zR, pz]
+      return some ⟨ds, e, ← restate ds e pf t⟩
+    | [m, n] =>
+      let e := mkApp3 (mkConst ``bc2) (mkNatLit m) (mkNatLit n) zero
+      let pf ← mkAppOptM ``bc2_view #[ρ, mkNatLit m, mkNatLit n, zero, zR, pz]
+      return some ⟨ds, e, ← restate ds e pf t⟩
+    | _ => pure ()
   let matVec ← if t.isAppOfArity ``HMul.hMul 6 && !isMatrix then
       pure ((← whnfR (t.getArg! 0)).getAppFn.isConstOf ``Matrix)
     else pure false

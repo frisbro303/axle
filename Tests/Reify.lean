@@ -89,10 +89,34 @@ noncomputable def sq (v : ℝ^[3]) : ℝ := ⟪v, v⟫
     (.ofList [1, 1, 1])))
 
 /--
-error: Axle can differentiate only functions without `|·|`, `Real.sqrt` or division by a non-constant, whose derivative may not exist:
+error: Axle can differentiate only functions without `|·|`, `Real.sqrt`, division by a non-constant, or loops:
   ∇ (fun x => ∑ i, |x i|) x
 -/
 #guard_msgs in @[jit] def dabs (x : ℝ^[3]) : ℝ^[3] := ∇ (fun x => ∑ i, |x i|) x
+
+/-! Loops: `f^[n] x` and `Fin.foldl`, each one StableHLO loop however many steps it takes. -/
+
+/-- 1000 steps of Euler's method for `x' = M x`. -/
+@[jit] def euler (M : ℝ^[2, 2]) (x₀ : ℝ^[2]) : ℝ^[2] :=
+  (fun (x : ℝ^[2]) => x + (0.01 : ℝ) • (M * x))^[1000] x₀
+
+/-- The sum of the rows of a matrix, one row per step. -/
+@[jit] def rowSum (X : ℝ^[3, 2]) : ℝ^[2] := Fin.foldl 3 (fun x i => x + X i) 0
+
+@[jit] def runningSum (t : ℝ^[5]) (x₀ : ℝ) : ℝ := Fin.foldl 5 (fun x i => x + t i) x₀
+
+/-- info: [-0.882280, 0.571618] -/
+#guard_msgs in #eval do
+  IO.println (repr (← euler.run (ft := .f64) (.ofList [0, 1, -1, 0]) (.ofList [1, 0])))
+
+/-- info: [9.000000, 12.000000] -/
+#guard_msgs in #eval do IO.println (repr (← rowSum.run (.ofList [1, 2, 3, 4, 5, 6])))
+
+/-- info: [15.000000] -/
+#guard_msgs in #eval do IO.println (repr (← runningSum.run (.ofList [1, 2, 3, 4, 5]) (.ofList [0])))
+
+theorem rowSum_eq (X : ℝ^[3, 2]) : rowSum X = X 0 + X 1 + X 2 := by
+  simp [rowSum, Fin.foldl_succ_last]
 
 /-! The value of `let` is computed once. -/
 /--

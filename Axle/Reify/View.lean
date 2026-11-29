@@ -224,6 +224,44 @@ theorem sum1_view {m n : ℕ} (a : Expr [m, n]) (A : Fin m → Fin n → ℝ) (h
   rw [sumIdx_eq, Index.sum_vector]
   rfl
 
+/-! ## Loops -/
+
+theorem foldl_hom {α β : Type} (v : α → β) : {n : ℕ} → (G : α → Fin n → α) → (F : β → Fin n → β) →
+    (∀ a i, v (G a i) = F (v a) i) → ∀ a, v (Fin.foldl n G a) = Fin.foldl n F (v a)
+  | 0, _, _, _, _ => by simp [Fin.foldl_zero]
+  | _ + 1, G, F, h, a => by
+    rw [Fin.foldl_succ, Fin.foldl_succ, ← h]
+    exact foldl_hom v (fun x i => G x i.succ) (fun x i => F x i.succ) (fun a i => h a i.succ) _
+
+theorem foldl_iterate {β : Type} : (n : ℕ) → (f : β → β) → (x : β) →
+    Fin.foldl n (fun x _ => f x) x = f^[n] x
+  | 0, _, _ => rfl
+  | n + 1, f, x => by rw [Fin.foldl_succ, foldl_iterate n, Function.iterate_succ_apply]
+
+theorem loop_view {s : Shape} (n : ℕ) (k : Ident) (init step : Expr s) (X : View s)
+    (F : View s → Fin n → View s) (hinit : (init.eval ρ).view = X)
+    (hstep : ∀ (u : Value s) (i : Fin n), (step.eval ((ρ.setCtr k i).set s k u)).view = F u.view i) :
+    ((Expr.loop n k init step).eval ρ).view = Fin.foldl n F X := by
+  show (foldLoop n (fun M i => step.eval ((ρ.setCtr k i).set s k M)) (init.eval ρ)).view = _
+  rw [foldLoop_eq, ← hinit]
+  exact foldl_hom Value.view _ _ hstep _
+
+theorem iterate_view {s : Shape} (n : ℕ) (k : Ident) (init step : Expr s) (X : View s)
+    (f : View s → View s) (hinit : (init.eval ρ).view = X)
+    (hstep : ∀ (u : Value s) (i : Fin n), (step.eval ((ρ.setCtr k i).set s k u)).view = f u.view) :
+    ((Expr.loop n k init step).eval ρ).view = f^[n] X := by
+  rw [loop_view ρ n k init step X (fun x _ => f x) hinit hstep, foldl_iterate]
+
+theorem index_view {m : ℕ} {s : Shape} (a : Expr (m :: s)) (k : Ident) (A : Fin m → View s)
+    (i : Fin m) (ha : (a.eval ρ).view = A) (hk : ρ.ctr k = i) :
+    ((Expr.index a k).eval ρ).view = A i := by
+  rw [← ha]
+  show Value.view (fun j => if h : 0 < m then a.eval ρ (clampIndex m h (ρ.ctr k), j) else 0) =
+    Value.view (fun j => a.eval ρ (i, j))
+  congr 1
+  funext j
+  rw [dite_cond_eq_true (eq_true (Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt)), hk, clampIndex_fin]
+
 /-! ## Names -/
 
 theorem share_view {s t : Shape} (b : Ident) (v : Expr t) (body : Expr s) (X : View s)
