@@ -3,7 +3,7 @@ import Lean.Meta.Instances
 
 /-! # The reference
 
-Writes `docs/reference.md`, the reference of everything users work with: each declaration's
+Writes `docs/reference.typ`, the reference of everything users work with: each declaration's
 signature and docstring, in sections. It is regenerated whenever the tests are built, and CI fails
 if the committed file differs, so the reference always matches the code. The build also fails if
 a documented declaration of a module users work with is missing from it. -/
@@ -63,19 +63,34 @@ def userFacing : CoreM (Array Name) := do
     out := out.push n
   return out.qsort (·.toString < ·.toString)
 
-/-- One entry as Markdown. -/
-def entry (e : Entry) : MetaM String := do
-  let doc := (← findDocString? (← getEnv) e.name).getD ""
-  let sig ← match e.form with
-    | some f => pure f
-    | none => return s!"### `{e.name}`\n\n```lean\n{(← PrettyPrinter.ppSignature e.name).fmt.pretty 100}\n```\n\n{doc.trimAscii}\n"
-  return s!"### `{sig}`\n\n{doc.trimAscii}\n"
+/-- Text outside code, escaped for Typst, with Markdown's `**bold**` as Typst's `*bold*`. -/
+def typstText (t : String) : String :=
+  let t := t.replace "\\" "\\\\"
+  let t := ["#", "$", "@", "<", "_", "~"].foldl (fun t c => t.replace c ("\\" ++ c)) t
+  t.replace "**" "*"
 
-/-- The reference as Markdown. -/
+/-- A docstring, written in Markdown, as Typst: code is kept as it is, and the text between is
+escaped. -/
+def typstDoc (doc : String) : String :=
+  let blocks := doc.splitOn "```"
+  String.intercalate "```" <| blocks.mapIdx fun i b =>
+    if i % 2 == 1 then b
+    else String.intercalate "`" <| (b.splitOn "`").mapIdx fun j t => if j % 2 == 1 then t else typstText t
+
+/-- One entry as Typst. -/
+def entry (e : Entry) : MetaM String := do
+  let doc := (typstDoc ((← findDocString? (← getEnv) e.name).getD "")).trimAscii.toString
+  match e.form with
+  | some f => return s!"== `{f}`\n\n{doc}\n"
+  | none =>
+    let sig := (← PrettyPrinter.ppSignature e.name).fmt.pretty 100
+    return s!"== `{e.name}`\n\n```lean\n{sig}\n```\n\n{doc}\n"
+
+/-- The reference as a page of the documentation. -/
 def render : MetaM String := do
-  let mut out := "# Reference\n\nEverything you use to write and run numerical functions, generated from Axle's\ndocstrings. `@[jit] def f` also declares `f.run`, `f.stablehlo`, `f.run_computes` and\n`f.program`; see [writing functions](functions.md).\n"
+  let mut out := "#import \"@local/tdg:0.1.0\": *\n#show: docs.doc.with(\"reference\", title: \"Reference\", order: 10,\n  description: \"Everything you use to write and run numerical functions, from Axle's docstrings.\")\n\nEverything you use to write and run numerical functions, generated from Axle's docstrings.\n`@[jit] def f` also declares `f.run`, `f.stablehlo`, `f.run_computes` and `f.program`; see\n#link(\"/functions/\")[writing functions].\n"
   for (title, intro, entries) in sections do
-    out := out ++ s!"\n## {title}\n\n{intro}\n"
+    out := out ++ s!"\n= {title}\n\n{typstDoc intro}\n"
     for e in entries do
       out := out ++ "\n" ++ (← entry e)
   return out
@@ -88,7 +103,7 @@ def missing : CoreM (List Name) := do
 end Axle.Tests.Reference
 
 #eval show MetaM Unit from do
-  IO.FS.writeFile "docs/reference.md" (← Axle.Tests.Reference.render)
+  IO.FS.writeFile "docs/reference.typ" (← Axle.Tests.Reference.render)
 
 /-- info: [] -/
 #guard_msgs in #eval Axle.Tests.Reference.missing

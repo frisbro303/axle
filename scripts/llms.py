@@ -1,14 +1,13 @@
 """Write the documentation for language models into the built site.
 
-After `mkdocs build`, writes site/llms.txt, an index of the documentation in the llms.txt format,
-site/llms-full.txt, every page as one Markdown file, and a Markdown copy of each page next to its
-HTML (site/quickstart.md for site/quickstart/), so that tools can read the source of any page.
-Run from the repository root: python3 scripts/llms.py
+After the site is built (typst compile ... docs/site.typ site), writes site/llms.txt, an index of
+the documentation in the llms.txt format, with each page's title and description, and
+site/llms-full.txt, every page's text in order. The pages are Typst markup, which reads much like
+Markdown. Run from the repository root: python3 scripts/llms.py
 """
 
 import pathlib
-
-import yaml
+import re
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -21,34 +20,26 @@ SUMMARY = (
     "program computes the function. Theorems about the function are plain Mathlib theorems and "
     "hold for what XLA runs, up to floating-point rounding."
 )
-
-
-def pages(nav):
-    for item in nav:
-        value = item if isinstance(item, str) else next(iter(item.values()))
-        if isinstance(value, list):
-            yield from pages(value)
-        elif value.endswith(".md"):
-            yield value
-
-
-def title(text):
-    return next(line[2:].strip() for line in text.splitlines() if line.startswith("# "))
+TEMPLATE = re.compile(r'#show: docs\.doc\.with\("([^"]*)", title: "([^"]*)",.*?description: "([^"]*)"\)',
+                      re.S)
 
 
 def main():
-    nav = yaml.safe_load((ROOT / "mkdocs.yml").read_text())["nav"]
-    index = [f"# Axle\n\n> {SUMMARY}\n\nThe book, which teaches Axle by example, is at {URL}book/.\n",
-             "## Documentation\n"]
+    pages = re.findall(r'#include "([^"]+)"', (DOCS / "site.typ").read_text())
+    index = [f"# Axle\n\n> {SUMMARY}\n\nThe book, which teaches Axle by example, is at {URL}book/.\n"
+             "The full text of this documentation, in Typst markup, is at "
+             f"{URL}llms-full.txt.\n", "## Documentation\n"]
     full = [f"# Axle\n\n> {SUMMARY}\n"]
-    for page in pages(nav):
+    for page in pages:
         text = (DOCS / page).read_text()
-        (SITE / page).parent.mkdir(parents=True, exist_ok=True)
-        (SITE / page).write_text(text)
-        index.append(f"- [{title(text)}]({URL}{page})")
-        full.append(text)
+        m = TEMPLATE.search(text)
+        slug, title, description = m.groups()
+        url = URL if slug == "index" else f"{URL}{slug}/"
+        index.append(f"- [{title}]({url}): {description}")
+        body = text[m.end():].strip()
+        full.append(f"= {title}\n\n{body}\n")
     (SITE / "llms.txt").write_text("\n".join(index) + "\n")
-    (SITE / "llms-full.txt").write_text("\n\n---\n\n".join(full))
+    (SITE / "llms-full.txt").write_text("\n\n".join(full))
 
 
 if __name__ == "__main__":

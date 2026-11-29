@@ -57,14 +57,20 @@ jobs:
         working-directory: book
         run: lake exe axle-book
 
-      - uses: actions/setup-python@v6
+      - uses: typst-community/setup-typst@v5
         with:
-          python-version: "3.13"
+          typst-version: 0.15.0
+
+      - name: Install tdg
+        run: |
+          git clone --quiet https://github.com/frisbro303/tdg "$RUNNER_TEMP/tdg"
+          git -C "$RUNNER_TEMP/tdg" checkout --quiet 608f781ce01c42d18c13f7d6fc73f32c97e49f74
+          mkdir -p ~/.local/share/typst/packages/local/tdg
+          cp -R "$RUNNER_TEMP/tdg/typst" ~/.local/share/typst/packages/local/tdg/0.1.0
 
       - name: Build the documentation
         run: |
-          pip install mkdocs-material
-          mkdocs build --strict
+          typst compile --features html,bundle --format bundle docs/site.typ site
           python3 scripts/llms.py
           cp -R book/_out/html-multi site/book
 

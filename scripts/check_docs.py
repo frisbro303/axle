@@ -1,6 +1,6 @@
 """Check the Lean examples in the documentation.
 
-Every ```lean block of a page in docs/ is compiled against Axle, the blocks of a page together and
+Every ```lean block of a page in docs/ (a Typst file) is compiled against Axle, the blocks of a page together and
 in order, after `import Axle`, `open Axle` and `open scoped Matrix`. Plain ``` blocks, such as
 calls of `f.run`, which need the native runtime, are not checked, nor is the generated reference,
 whose blocks are signatures. Run from the repository root
@@ -21,8 +21,8 @@ BLOCK = re.compile(r"^```lean\n(.*?)^```", re.M | re.S)
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     failed = False
-    for page in sorted((ROOT / "docs").rglob("*.md")):
-        if page.name == "reference.md":
+    for page in sorted((ROOT / "docs").glob("*.typ")):
+        if page.name in ("reference.typ", "site.typ"):
             continue
         blocks = BLOCK.findall(page.read_text())
         if not blocks:

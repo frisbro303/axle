@@ -8,17 +8,16 @@ a construct to `@[jit]`.
 
 `lake build Tests` must pass. It runs the golden tests of the printed StableHLO, runs functions on
 XLA, checks the proofs, the layers and the trust boundary, checks that no Lean or C file has a plain
-comment, and regenerates `docs/reference.md`, which you commit with your change. If you changed
+comment, and regenerates `docs/reference.typ`, which you commit with your change. If you changed
 the API or the documentation, also run `python3 scripts/check_docs.py`, which compiles the Lean
 examples of the documentation, and build the book (`cd book && lake exe axle-book`), whose
 examples are checked too.
 
 Lean files have no plain comments, only docstrings; run `git config core.hooksPath .githooks`
 once to have a hook check this before each commit. Documentation belongs in docstrings, in the
-documentation (`docs/`, Markdown) and in the book (`book/`, Verso). The diagrams in
-`docs/diagrams` are [Typst](https://typst.app) files using the fletcher package, with the SVGs
-they compile to checked in beside them; after changing one, run
-`typst compile --format svg docs/diagrams/<name>.typ`.
+documentation (`docs/`, [Typst](https://typst.app) pages built with
+[tdg](https://github.com/frisbro303/tdg)) and in the book (`book/`, Verso). Diagrams are Typst too,
+in `docs/diagrams`, drawn with the fletcher package when the pages are built.
 
 ## Changing the trusted base
 
@@ -43,7 +42,7 @@ that existing operations can compute, such as `Real.cosh x` as `(exp x + exp (-x
    the expression and applying the lemma. Each rule must be decided by the shape of the term,
    without search.
 3. Add a function using it to `Tests/Jit.lean`, run on XLA, and a row to the table in
-   `docs/functions.md`.
+   `docs/functions.typ`.
 
 Lean's kernel checks the proof the reifier assembles, so a wrong rule makes `@[jit]` fail rather
 than compile the wrong program.

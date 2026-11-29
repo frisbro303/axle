@@ -1,4 +1,6 @@
-# Installation
+#import "@local/tdg:0.1.0": *
+#show: docs.doc.with("install", title: "Installation", order: 2,
+  description: "Adding Axle to a Lean project, and the XLA plugin it fetches.")
 
 Add Axle to your project's `lakefile.lean`:
 
@@ -10,7 +12,7 @@ Your project must use Axle's Lean toolchain, the one in Axle's `lean-toolchain`.
 `lake exe cache get` downloads Mathlib prebuilt, and `lake build` builds the rest. `import Axle`
 gives you the whole library, including Mathlib.
 
-## The XLA plugin
+= The XLA plugin
 
 The first build also fetches XLA's CPU plugin for your platform and the C header Axle's runtime is
 compiled against, both checked against pinned SHA-256s. The plugin is built from XLA's source, at
@@ -25,7 +27,7 @@ plugin:
 export AXLE_PJRT_PLUGIN=/path/to/pjrt_c_api_gpu_plugin.so
 ```
 
-## Checking an installation
+= Checking an installation
 
 From a clone of Axle's repository, `lake build Tests` builds Axle and runs its tests, including
 functions on XLA.

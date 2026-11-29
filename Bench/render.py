@@ -2,7 +2,7 @@
 
 Reads Bench/axle.json (from `lake exe axle-bench`) and Bench/python.json (from Bench/bench.py),
 one JSON object per line, and Bench/meta.json (the machine, date and commit of the measurement),
-and writes docs/performance.md and the table in README.md's section on performance. With --meta, first writes Bench/meta.json for a
+and writes docs/performance.typ and the table in README.md's section on performance. With --meta, first writes Bench/meta.json for a
 measurement just made on this machine.
 
 The Benchmarks workflow measures on GitHub and saves the three files to the benchmarks branch; the
@@ -80,11 +80,13 @@ def main():
     for key, what in PROGRAMS:
         n, j, a = by[(key, "numpy")], by[(key, "jax")], by[(key, "axle")]
         same = "yes" if agree([n["checksum"], j["checksum"], a["checksum"]]) else "no"
-        steady.append(f"| {what} | {ms(n['median_ms'])} | {ms(j['median_ms'])} | "
-                      f"{ms(a['median_ms'])} | {same} |")
-        first.append(f"| {what} | {ms(j['first_ms'])} | {ms(a['first_ms'])} |")
+        steady.append(f"  [{what}], [{ms(n['median_ms'])}], [{ms(j['median_ms'])}], "
+                      f"[{ms(a['median_ms'])}], [{same}],")
+        first.append(f"  [{what}], [{ms(j['first_ms'])}], [{ms(a['first_ms'])}],")
 
-    text = f'''# Performance
+    text = f'''#import "@local/tdg:0.1.0": *
+#show: docs.doc.with("performance", title: "Performance", order: 9,
+  description: "Axle against NumPy and JAX on five programs, measured on GitHub.")
 
 This page compares Axle with NumPy and JAX on the same five programs, with the same inputs, in
 `f32` on the CPU. The numbers are measured on GitHub's machines whenever Axle changes, and loaded
@@ -96,25 +98,29 @@ Every call starts and ends with arrays in host memory, as calls to Axle do, so t
 and Axle include moving data to XLA and back. NumPy runs each operation in turn, with no compiler;
 its matrix products use the system's linear algebra library.
 
-## Time per call
+= Time per call
 
 The median of 20 calls after the first. The last column says whether the three results agree, to
 one part in 10⁴.
 
-| Program | NumPy (ms) | JAX (ms) | Axle (ms) | Same result |
-|---|---|---|---|---|
+#table(
+  columns: 5,
+  [*Program*], [*NumPy (ms)*], [*JAX (ms)*], [*Axle (ms)*], [*Same result*],
 {chr(10).join(steady)}
+)
 
-## The first call
+= The first call
 
 The first call to a program compiles it for the machine, in JAX and in Axle alike, and later calls
 reuse the compiled program.
 
-| Program | JAX (ms) | Axle (ms) |
-|---|---|---|
+#table(
+  columns: 3,
+  [*Program*], [*JAX (ms)*], [*Axle (ms)*],
 {chr(10).join(first)}
+)
 '''
-    (ROOT / "docs" / "performance.md").write_text(text)
+    (ROOT / "docs" / "performance.typ").write_text(text)
 
     rows = "\n".join(f"| {what} | {ms(by[(key, 'numpy')]['median_ms'])} | "
                      f"{ms(by[(key, 'jax')]['median_ms'])} | {ms(by[(key, 'axle')]['median_ms'])} |"

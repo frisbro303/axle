@@ -78,7 +78,7 @@ lake build Tests
 
 The first builds the library. The second runs the tests: golden tests of the printed StableHLO,
 functions on XLA in `f32` and `f64`, proofs of what they compute, and the trust, architecture and
-no-comments checks. It also regenerates `docs/reference.md`.
+no-comments checks. It also regenerates `docs/reference.typ`.
 
 Running functions needs no setup. Like JAX, Axle does not copy XLA into its source: the first build
 fetches, from one XLA commit pinned in `lakefile.lean` (`xlaCommit`, the one JAX 0.12.1 is built
@@ -90,15 +90,16 @@ macOS on Apple silicon and Linux on x86-64 and ARM64. To run on other hardware, 
 
 ## Documentation
 
-The documentation, at <https://frisbro303.github.io/axle/>, is Markdown in `docs/`, built with
-[MkDocs](https://www.mkdocs.org) and the [Material](https://squidfunk.github.io/mkdocs-material/)
-theme from `mkdocs.yml`. The book, which teaches Axle by example, is a
+The documentation, at <https://frisbro303.github.io/axle/>, is written in
+[Typst](https://typst.app), in `docs/`, and built with [tdg](https://github.com/frisbro303/tdg) by
+Typst 0.15 alone. The book, which teaches Axle by example, is a
 [Verso](https://github.com/leanprover/verso) book in `book/`. Both are rebuilt on every push to
-`main`. To build them locally:
+`main`. To build them locally, with tdg installed as a local Typst package (see its README):
 
 ```sh
 python3 scripts/check_docs.py      # compile the documentation's Lean examples
-pip install mkdocs-material && mkdocs build --strict && python3 scripts/llms.py
+typst compile --features html,bundle --format bundle docs/site.typ site
+python3 scripts/llms.py            # llms.txt and llms-full.txt
 cd book && lake exe axle-book      # the book, in book/_out/html-multi
 ```
 

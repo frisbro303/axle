@@ -43,7 +43,7 @@ jobs:
         run: lake build Tests
 
       - name: Check that the generated reference is current
-        run: git diff --exit-code docs/reference.md
+        run: git diff --exit-code docs/reference.typ
 
       - name: Compile the documentation's Lean examples
         run: python3 scripts/check_docs.py

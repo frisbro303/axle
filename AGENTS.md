@@ -1,7 +1,8 @@
 # Notes for coding agents
 
-- Documentation belongs in docstrings, in the documentation (`docs/*.md`) and in the book
-  (`book/`, Verso). Do not create or edit other Markdown (`.md`) files unless explicitly asked to.
+- Documentation belongs in docstrings, in the documentation (`docs/*.typ`, Typst pages built with
+  tdg) and in the book (`book/`, Verso). Do not create or edit Markdown (`.md`) files unless
+  explicitly asked to.
 - Lean files have no plain comments (`--`, `/- -/`); see `CONTRIBUTING.md`.
 - Do not add any agent attribution to commits. This is not a place for advertisement.
 
@@ -13,7 +14,7 @@
   PJRT plugin. `Tests.Run` runs programs on XLA.
 - `python3 scripts/check_docs.py` compiles the Lean examples in `docs/`, and
   `cd book && lake exe axle-book` builds the book, whose examples are checked; run both after
-  changing the API or the docs. `lake build Tests` regenerates `docs/reference.md`; commit it.
+  changing the API or the docs. `lake build Tests` regenerates `docs/reference.typ`; commit it.
 - `lake env leanchecker <Module>` replays a module through Lean's kernel. CI runs it per module.
 - Scratch files: `lake env lean /tmp/foo.lean`. Running functions (`f.run`) only works inside the
   built library or tests, not from a scratch file.
