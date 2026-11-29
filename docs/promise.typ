@@ -16,10 +16,7 @@ object, so they cannot be compared directly. What can be compared is what they c
 So each form is given a _meaning_, the function it computes on exact real numbers, and every step
 keeps the meaning the same:
 
-#figure(
-  context if target() == "html" { html.frame(lowering) } else { lowering },
-  caption: [Each form of the program computes the same function.],
-)
+#figure(lowering, caption: [Each form of the program computes the same function.])
 
 - *Reifying.* `@[jit]` reads the Lean term of your function and builds the program, one
   rule for each construct it knows, as listed in #link("/functions/")[writing functions]. Each rule

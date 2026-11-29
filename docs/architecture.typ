@@ -1,10 +1,14 @@
 #import "@local/tdg:0.1.0": *
+#import "diagrams/layers.typ": layers
 #show: docs.doc.with("architecture", title: "Architecture", order: 8,
   description: "Axle's layers, from the model of StableHLO up to @[jit].")
 
 Axle is one Lean library, organised in layers that follow how a function reaches XLA. Each layer
 builds only on the ones below it, and everything that must match the world outside Lean, and so is
-reviewed rather than proven, sits in one directory, `Axle/Trusted/`. From the bottom up:
+reviewed rather than proven, sits in one directory, `Axle/Trusted/`. The diagram shows each layer
+above the ones it imports; the table lists them from the bottom up.
+
+#figure(layers, caption: [Axle's layers, each above the layers it imports.])
 
 #table(
   columns: 2,
