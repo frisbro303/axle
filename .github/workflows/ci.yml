@@ -66,12 +66,7 @@ jobs:
       - name: Fetch prebuilt Mathlib
         run: lake exe cache get
 
-      - name: Build the C bridge with AddressSanitizer and UndefinedBehaviorSanitizer
-        env:
-          AXLE_SANITIZE: "1"
-        run: lake build Axle
-
-      - name: Run the programs on XLA under the sanitizers
+      - name: Build with sanitizers, and run the programs on XLA under them
         env:
           AXLE_SANITIZE: "1"
           ASAN_OPTIONS: detect_leaks=0:verify_asan_link_order=0:abort_on_error=1
