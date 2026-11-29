@@ -41,6 +41,18 @@ jobs:
       - name: Fetch prebuilt Mathlib
         run: lake exe cache get
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Measure performance
+        run: |
+          lake build axle-bench
+          .lake/build/bin/axle-bench > bench/axle.json
+          python -m pip install --quiet numpy jax
+          python bench/bench.py > bench/python.json
+          python bench/render.py
+
       - name: Build the manual
         working-directory: docs
         run: lake exe axle-manual

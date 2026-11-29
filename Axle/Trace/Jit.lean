@@ -53,9 +53,10 @@ def jitOf {F : (Shape → Type) → Type} {ins : List Shape} {out : Shape} [Trac
     {ft : FloatType} [RunsIn ft] {G : Type} [Curry ft ins (IO (Tensor out ft)) G]
     (f : ∀ {A : Shape → Type} [ArrayOps A], F A)
     (_faithful : Faithful @f := by exact ⟨_, rfl, HEq.rfl⟩) : G :=
+  let text := (compileFn ft (f (A := Tracer))).map (·.toModule)
   Curry.curry (ft := ft) (ins := ins) fun xs => do
-    match compileFn ft (f (A := Tracer)) with
-    | some p => return (← p.run (r := [out]) ft xs).1
+    match text with
+    | some text => return (← StableHLO.Prog.run.runModule (r := [out]) ft text xs).1
     | none => throw (IO.userError "axle: the program reads a name it never bound")
 
 /-- `jit f A B …`: run the program `f` on XLA (`jitOf`). `jit (ft := .f64) f A B …` computes in

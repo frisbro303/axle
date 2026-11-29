@@ -5,6 +5,7 @@ import AxleManual.HowItWorks
 import AxleManual.Guides
 import AxleManual.Reference
 import AxleManual.Contributing
+import AxleManual.Performance
 
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
@@ -51,8 +52,8 @@ manual is built, so they cannot drift out of date.
 *How this manual is organised.* *Getting started* installs Axle and follows one program from Lean to
 a theorem and to XLA. *How Axle works* explains the layers, the operations, how a program is
 compiled and why that is correct, and what is trusted. *Guides* cover writing programs and proving
-things about them, adding an operation, and the library's sharp edges. *Contributing* says what a
-change must satisfy. *Reference* lists the API with each definition's documentation.
+things about them, adding an operation, and the library's sharp edges. *Performance* compares Axle
+with NumPy and JAX. *Contributing* says what a change must satisfy. *Reference* lists the API with each definition's documentation.
 
 *Acknowledgements.* Axle stands on the shoulders of
 [SciLean](https://github.com/lecopivo/SciLean), Tomáš Skřivan's library for scientific computing in
@@ -72,6 +73,8 @@ with four rows and three columns.
 {include 0 AxleManual.HowItWorks}
 
 {include 0 AxleManual.Guides}
+
+{include 0 AxleManual.Performance}
 
 {include 0 AxleManual.Contributing}
 

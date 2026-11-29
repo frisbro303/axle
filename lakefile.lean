@@ -106,6 +106,11 @@ lean_lib Axle where
   globs := #[.andSubmodules `Axle]
   precompileModules := true
 
+/-- Benchmarks of programs run with `jit` (`lake exe axle-bench`), for the manual's chapter on
+performance. -/
+lean_exe «axle-bench» where
+  root := `Bench.Main
+
 /-- Golden tests of the printed StableHLO, runs on XLA, and the trust checks (`lake build Tests`). -/
 lean_lib Tests where
   globs := #[.submodules `Tests]

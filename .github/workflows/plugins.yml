@@ -69,7 +69,9 @@ jobs:
         working-directory: xla
         run: |
           extra=""
-          if [ "$RUNNER_OS" = "macOS" ]; then extra="--macos_minimum_os=11.0"; fi
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            extra="--macos_minimum_os=11.0 --features=-layering_check --host_features=-layering_check"
+          fi
           bazel --output_user_root="$BAZEL_ROOT/root" build -c opt --config=nonccl \
             --disk_cache="$BAZEL_ROOT/disk-cache" $extra \
             //xla/pjrt/c:pjrt_c_api_cpu_plugin.so

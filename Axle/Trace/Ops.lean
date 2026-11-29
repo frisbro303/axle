@@ -79,9 +79,9 @@ noncomputable instance : ArrayOps Value where
   binary f a b := fun i => f.eval (a i) (b i)
   broadcast _ s a := fun i => a (Index.snd s i)
   contract _ k n a b := fun i =>
-    ∑ j : Index k, a (Index.append k (Index.fst n i) j) * b (Index.append n j (Index.snd n i))
+    sumIdx fun j : Index k => a (Index.append k (Index.fst n i) j) * b (Index.append n j (Index.snd n i))
   transpose s t a := fun i => a (Index.append t (Index.snd s i) (Index.fst s i))
-  sumLast _ t a := fun i => ∑ j : Index t, a (Index.append t i j)
+  sumLast _ t a := fun i => sumIdx fun j : Index t => a (Index.append t i j)
   reshape {s} t h a := fun i => a ((Index.equivFin s).symm (Fin.cast h.symm (Index.equivFin t i)))
   index {n} _ a k := fun j => if h : 0 < n then a (clampIndex n h k, j) else 0
   share v body := body v

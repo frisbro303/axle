@@ -20,6 +20,21 @@ inductive Ident where
   | local (k : ℕ)
   deriving DecidableEq, Repr
 
+theorem exists_sumIdx : ∃ g : (t : Shape) → (Index t → ℝ) → ℝ, g = fun _ f => ∑ j, f j :=
+  ⟨_, rfl⟩
+
+/-- A sum over all positions, as a function that neither Lean's elaborator nor its kernel unfolds. -/
+noncomputable def sumIdxFn : (t : Shape) → (Index t → ℝ) → ℝ := Classical.choose exists_sumIdx
+
+/-- `∑ j, f j` over the positions of a tensor of shape `t`. It is never unfolded by definition, so
+that checking that two programs compute the same sum compares the summands rather than adding up
+every position (`sumIdx_eq` unfolds it). -/
+noncomputable def sumIdx {t : Shape} (f : Index t → ℝ) : ℝ := sumIdxFn t f
+
+@[simp] theorem sumIdx_eq {t : Shape} (f : Index t → ℝ) : sumIdx f = ∑ j, f j := by
+  unfold sumIdx sumIdxFn
+  rw [Classical.choose_spec exists_sumIdx]
+
 /-- **The operations of traced programs**, on tensors of real numbers, with the shapes of their
 inputs and of their result. Each compiles to one StableHLO operation, or a few. -/
 inductive FOp : List Shape → Shape → Type
@@ -51,9 +66,10 @@ noncomputable def FOp.meaning : {ins : List Shape} → {s : Shape} → FOp ins s
   | _, _, .binary f _, v => fun i => f.eval (v.1 i) (v.2.1 i)
   | _, _, .broadcast _ t, v => fun i => v.1 (Index.snd t i)
   | _, _, .contract _ k n, v => fun i =>
-    ∑ j : Index k, v.1 (Index.append k (Index.fst n i) j) * v.2.1 (Index.append n j (Index.snd n i))
+    sumIdx fun j : Index k =>
+      v.1 (Index.append k (Index.fst n i) j) * v.2.1 (Index.append n j (Index.snd n i))
   | _, _, .transpose s t, v => fun i => v.1 (Index.append t (Index.snd s i) (Index.fst s i))
-  | _, _, .sum _ t, v => fun i => ∑ j : Index t, v.1 (Index.append t i j)
+  | _, _, .sum _ t, v => fun i => sumIdx fun j : Index t => v.1 (Index.append t i j)
   | _, _, .reshape s t h, v => fun i =>
     v.1 ((Index.equivFin s).symm (Fin.cast h.symm (Index.equivFin t i)))
 

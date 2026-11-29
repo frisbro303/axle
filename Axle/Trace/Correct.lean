@@ -65,13 +65,18 @@ theorem FOp.emit_spec {Δ : Scope} {r : List TensorType} : {ins : List Shape} �
   | _, _, .unary _ _, _, _, _, _, _, hK, h => op1_spec hK h
   | _, _, .binary _ _, _, _, _, _, _, hK, h => op1_spec hK h
   | _, _, .broadcast _ _, _, _, _, _, _, hK, h => op1_spec hK h
-  | _, _, .contract _ _ _, _, _, _, _, _, hK, h => op1_spec hK h
+  | _, _, .contract _ _ _, _, _, _, Φ, _, hK, h => by
+    rw [op1_spec hK h]
+    congr 1
+    funext i
+    simp only [Op.meaning, FOp.meaning, sumIdx_eq]
+    rfl
   | _, _, .transpose _ _, _, _, _, _, _, hK, h => op1_spec hK h
   | _, _, .sum s t, .cons x .nil, _, ρ, Φ, _, hK, h => by
     obtain ⟨body, hb, rfl⟩ := Option.map_eq_some_iff.mp h
     refine (hK _ _ _ _ body (fun _ => rfl) hb).trans (congrArg Φ ?_)
     show (fun i => FloatLit.val ⟨0, 1⟩ + ∑ j : Index t, x.get ρ (Index.append t i j)) =
-      fun i => ∑ j : Index t, x.get ρ (Index.append t i j)
+      fun i => sumIdx fun j : Index t => x.get ρ (Index.append t i j)
     funext i
     simp [FloatLit.val]
   | _, _, .reshape _ _ _, _, _, _, _, _, hK, h => op1_spec hK h

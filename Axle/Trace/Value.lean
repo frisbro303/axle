@@ -91,17 +91,17 @@ theorem Value.cast_apply {u : Shape} (h : u = s) (v : Value u) (i : Index s) :
     (matmul a b).toMatrix = a.toMatrix * b.toMatrix := by
   ext i j
   simp only [Value.toMatrix, Matrix.of_apply, Matrix.mul_apply]
-  exact Index.sum_vector _
+  exact (sumIdx_eq _).trans (Index.sum_vector _)
 
 @[simp] theorem toVec_mulVec (a : Value [m, n]) (v : Value [n]) :
     (mulVec a v).toVec = a.toMatrix *ᵥ v.toVec := by
   ext i
   simp only [Value.toVec, Value.toMatrix, Matrix.mulVec, dotProduct, Matrix.of_apply]
-  exact Index.sum_vector _
+  exact (sumIdx_eq _).trans (Index.sum_vector _)
 
 @[simp] theorem toReal_dot (v w : Value [n]) : (dot v w).toReal = v.toVec ⬝ᵥ w.toVec := by
   simp only [Value.toReal, Value.toVec, dotProduct]
-  exact Index.sum_vector _
+  exact (sumIdx_eq _).trans (Index.sum_vector _)
 
 @[simp] theorem Value.toVec_const_zero : Value.toVec (fun _ => (0 : ℝ) : Value [n]) = 0 := rfl
 @[simp] theorem Value.toMatrix_const_zero :
@@ -113,7 +113,9 @@ theorem Value.cast_apply {u : Shape} (h : u = s) (v : Value u) (i : Index s) :
   ext i j
   simp [Value.toMatrix, eye, ArrayOps.eye, Matrix.one_apply]
 
-@[simp] theorem toReal_sum (a : Value s) : (sum a).toReal = ∑ i, a i := rfl
+@[simp] theorem toReal_sum (a : Value s) : (sum a).toReal = ∑ i, a i := by
+  simp [Value.toReal, sum, sumLast, ArrayOps.sumLast]
+  rfl
 
 end Value
 

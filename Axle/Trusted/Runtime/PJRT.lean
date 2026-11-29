@@ -144,9 +144,14 @@ end Internal
 
 /-- **Run a program on the backend**: its inputs are the values in scope. -/
 def StableHLO.Prog.run {ins r : List Shape} (ft : FloatType) (p : Prog (ins.map (ty ft)) (r.map (ty ft)))
-    (xs : Tensors ft ins) : IO (Tensors ft r) := do
-  let outs ← Internal.runRaw p.toModule (Internal.tensorsData xs) (Internal.shapesArray ins)
-    (r.map (·.size.toUSize)).toArray ft.code
-  return Internal.ofResults r outs.toList
+    (xs : Tensors ft ins) : IO (Tensors ft r) :=
+  runModule (r := r) ft p.toModule xs
+where
+  /-- Run the printed module `text` of a program. -/
+  runModule {r : List Shape} (ft : FloatType) (text : String) (xs : Tensors ft ins) :
+      IO (Tensors ft r) := do
+    let outs ← Internal.runRaw text (Internal.tensorsData xs) (Internal.shapesArray ins)
+      (r.map (·.size.toUSize)).toArray ft.code
+    return Internal.ofResults r outs.toList
 
 end Axle
