@@ -27,7 +27,8 @@ represented: `A [4, 3]` is a $`4 \times 3` matrix and `A []` a scalar, for any `
 
 ```lean
 def defect {A} [ArrayOps A] (X : A [4, 3]) : A [] :=
-  share (matmul (transpose X) X - eye 3) fun G => sum (G * G)
+  share (matmul (transpose X) X - eye 3) fun G =>
+    sum (G * G)
 ```
 
 As in JAX, `*` multiplies entrywise and `matmul` is the matrix product. `share v fun G => …`
@@ -87,11 +88,13 @@ turns the program into Mathlib's own terms:
 
 ```lean
 theorem defect_formula (X : Value [4, 3]) :
-    (defect X).toReal =
-      ∑ i, ∑ j, ((X.toMatrixᵀ * X.toMatrix - 1 : Matrix (Fin 3) (Fin 3) ℝ) i j) ^ 2 := by
+    (defect X).toReal = ∑ i, ∑ j,
+      ((X.toMatrixᵀ * X.toMatrix - 1 :
+        Matrix (Fin 3) (Fin 3) ℝ) i j) ^ 2 := by
   simp [defect, Index.sum_matrix, sq]
 
-theorem defect_nonneg (X : Value [4, 3]) : 0 ≤ (defect X).toReal := by
+theorem defect_nonneg (X : Value [4, 3]) :
+    0 ≤ (defect X).toReal := by
   rw [defect_formula]; positivity
 ```
 

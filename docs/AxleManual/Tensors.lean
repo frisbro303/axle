@@ -35,7 +35,8 @@ rank-zero value into a real number, each with an inverse (`ofMatrix`, `ofVec`, `
 example, the entry in row 1, column 2:
 
 ```lean
-example (X : Value [4, 3]) : X.toMatrix 1 2 = X (1, 2, ()) := rfl
+example (X : Value [4, 3]) :
+    X.toMatrix 1 2 = X (1, 2, ()) := rfl
 ```
 
 Shapes are StableHLO's (`Shape`, from Axle's model of StableHLO). In memory, and in StableHLO,

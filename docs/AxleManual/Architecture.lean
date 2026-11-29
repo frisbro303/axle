@@ -15,7 +15,7 @@ Axle is one small Lean library, organised in layers. Each layer builds only on t
 Everything that must match the world outside Lean, and so is reviewed rather than proven, sits in
 one directory, `Axle/Trusted/`.
 
-![Axle's layers: Trace builds on Semantics and Runtime; Semantics on Tensor; Runtime on Tensor and Print; Tensor and Print on the StableHLO model](../../diagrams/architecture.svg)
+![Axle's layers: Trace builds on Semantics and Runtime; Semantics on Tensor; Runtime on Tensor and Print; Tensor and Print on the StableHLO model](diagrams/architecture.svg)
 
 Each arrow points from a layer to one it builds on. The amber layers are the trusted base: they
 must match StableHLO and XLA, and are reviewed against the StableHLO specification. Blue is what

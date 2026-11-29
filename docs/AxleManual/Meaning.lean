@@ -16,7 +16,7 @@ This chapter explains what happens between a program and the StableHLO XLA runs:
 meaning of a traced program, compiling it to a typed StableHLO program, the proof that the compiled
 program computes the program on exact values, and printing it.
 
-![From your program to what XLA runs: trace, compile (proven), print (trusted)](../../diagrams/pipeline.svg)
+![From your program to what XLA runs: trace, compile (proven), print (trusted)](diagrams/pipeline.svg)
 
 # Tracing
 
@@ -25,7 +25,9 @@ of operations whose leaves are the inputs, and running the program on traced inp
 builds the expression it computes, as JAX's tracing does. For
 
 ```lean
-def affine {A} [ArrayOps A] (M : A [2, 2]) (x b : A [2]) : A [2] := mulVec M x + b
+def affine {A} [ArrayOps A] (M : A [2, 2]) (x b : A [2]) :
+    A [2] :=
+  mulVec M x + b
 ```
 
 the traced program is `mulVec x₀ x₁ + x₂`. A loop is one node, whose step is traced once with a
@@ -40,7 +42,8 @@ itself on exact values, by definition, so Lean checks it with `rfl`:
 
 ```lean
 example (M : Value [2, 2]) (x b : Value [2]) :
-    meaning (affine (A := Tracer)) M x b = affine M x b := rfl
+    meaning (affine (A := Tracer)) M x b =
+      affine M x b := rfl
 ```
 
 This holds for every program, but not as one theorem: it is a fact about each program that Lean
@@ -60,12 +63,13 @@ traced program's, for every operation, loop and shared value, once and for all p
 step above, the StableHLO that `jit f` runs computes `f` on exact values:
 
 ```lean
+open StableHLO in
 example (xs : Values [[2, 2], [2], [2]])
-    (p : StableHLO.Prog [StableHLO.ty .f32 [2, 2], StableHLO.ty .f32 [2], StableHLO.ty .f32 [2]]
-      [StableHLO.ty .f32 [2]])
+    (p : Prog [ty .f32 [2, 2], ty .f32 [2], ty .f32 [2]]
+      [ty .f32 [2]])
     (h : compileFn .f32 (affine (A := Tracer)) = some p) :
-    p.meaning (toVals .f32 xs) =
-      StableHLO.Vals.single (ValueFn.uncurry [[2, 2], [2], [2]] affine xs) :=
+    p.meaning (toVals .f32 xs) = Vals.single
+      (ValueFn.uncurry [[2, 2], [2], [2]] affine xs) :=
   compileFn_computes .f32 affine affine rfl h xs
 ```
 

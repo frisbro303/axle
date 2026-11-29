@@ -64,10 +64,13 @@ numbers. In its body it can use:
 loop compiles to one `stablehlo.while`, not `n` copies of the step:
 
 ```lean
-def rowSum {A} [ArrayOps A] (X : A [3, 2]) : A [2] := loop 3 0 fun i x => x + X[i]
+def rowSum {A} [ArrayOps A] (X : A [3, 2]) : A [2] :=
+  loop 3 0 fun i x => x + X[i]
 
-def euler {A} [ArrayOps A] (M : A [2, 2]) (x₀ : A [2]) : A [2] :=
-  loop 1000 x₀ fun _ x => x + (0.01 : A []) • mulVec M x
+def euler {A} [ArrayOps A] (M : A [2, 2]) (x₀ : A [2]) :
+    A [2] :=
+  loop 1000 x₀ fun _ x =>
+    x + (0.01 : A []) • mulVec M x
 ```
 
 A Lean `let` does not share a value: the traced program contains it once per use, and XLA computes
@@ -81,14 +84,17 @@ terms: entrywise arithmetic becomes arithmetic of functions, `matmul` becomes Ma
 product, and so on. Then the proof continues with Mathlib:
 
 ```lean
-def gram {A} [ArrayOps A] (X : A [4, 3]) : A [3, 3] := matmul (transpose X) X
+def gram {A} [ArrayOps A] (X : A [4, 3]) : A [3, 3] :=
+  matmul (transpose X) X
 
 theorem gram_formula (X : Value [4, 3]) :
     (gram X).toMatrix = X.toMatrixᵀ * X.toMatrix := by
   simp [gram]
 
-theorem gram_symm (X : Value [4, 3]) : (gram X).toMatrixᵀ = (gram X).toMatrix := by
-  rw [gram_formula, Matrix.transpose_mul, Matrix.transpose_transpose]
+theorem gram_symm (X : Value [4, 3]) :
+    (gram X).toMatrixᵀ = (gram X).toMatrix := by
+  rw [gram_formula, Matrix.transpose_mul,
+    Matrix.transpose_transpose]
 ```
 
 A loop is a `Fin.foldl`, and Mathlib's lemmas about `Fin.foldl`, such as `Fin.foldl_succ_last`,
@@ -96,7 +102,8 @@ apply:
 
 ```lean
 theorem rowSum_formula (X : Value [3, 2]) :
-    (rowSum X).toVec = X.toMatrix 0 + X.toMatrix 1 + X.toMatrix 2 := by
+    (rowSum X).toVec =
+      X.toMatrix 0 + X.toMatrix 1 + X.toMatrix 2 := by
   simp [rowSum, Fin.foldl_succ_last]
 ```
 

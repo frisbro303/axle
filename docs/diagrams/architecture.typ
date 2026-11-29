@@ -1,6 +1,6 @@
 #import "@preview/fletcher:0.5.8" as fletcher: diagram, node, edge
 
-#set page(width: auto, height: auto, margin: 6pt, fill: none)
+#set page(width: auto, height: auto, margin: 10pt, fill: white)
 #set text(font: "Helvetica Neue", size: 10pt, fill: rgb(40, 40, 40))
 
 #let ink = rgb(40, 40, 40)
