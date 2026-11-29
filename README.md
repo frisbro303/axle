@@ -74,13 +74,14 @@ macOS on Apple silicon and Linux on x86-64 and ARM64. To run on other hardware, 
 ## Documentation
 
 The documentation, at <https://frisbro303.github.io/axle/>, is Markdown in `docs/`, built with
-[Zensical](https://zensical.org) from `mkdocs.yml`. The book, which teaches Axle by example, is a
+[MkDocs](https://www.mkdocs.org) and the [Material](https://squidfunk.github.io/mkdocs-material/)
+theme from `mkdocs.yml`. The book, which teaches Axle by example, is a
 [Verso](https://github.com/leanprover/verso) book in `book/`. Both are rebuilt on every push to
 `main`. To build them locally:
 
 ```sh
 python3 scripts/check_docs.py      # compile the documentation's Lean examples
-pip install zensical pyyaml && zensical build && python3 scripts/llms.py
+pip install mkdocs-material && mkdocs build --strict && python3 scripts/llms.py
 cd book && lake exe axle-book      # the book, in book/_out/html-multi
 ```
 

@@ -63,8 +63,8 @@ jobs:
 
       - name: Build the documentation
         run: |
-          pip install zensical pyyaml
-          zensical build
+          pip install mkdocs-material
+          mkdocs build --strict
           python3 scripts/llms.py
           cp -R book/_out/html-multi site/book
 
