@@ -9,14 +9,33 @@ open Axle
 
 %%%
 tag := "reference"
+number := false
 %%%
 
-This part lists Axle's definitions, grouped by layer, with each definition's documentation as it
-appears in the source.
+Every definition you use, with its documentation from the source. A test checks that none is
+missing.
 
-# Writing and running programs
+# Programs
 
 {docstring Axle.ArrayOps}
+
+{docstring Axle.Arr.const}
+
+{docstring Axle.Arr.eye}
+
+{docstring Axle.Arr.abs}
+
+{docstring Axle.Arr.sqrt}
+
+{docstring Axle.Arr.exp}
+
+{docstring Axle.Arr.sign}
+
+{docstring Axle.Arr.scale}
+
+{docstring Axle.Arr.broadcast}
+
+{docstring Axle.Arr.contract}
 
 {docstring Axle.Arr.matmul}
 
@@ -26,13 +45,17 @@ appears in the source.
 
 {docstring Axle.Arr.transpose}
 
+{docstring Axle.Arr.sumLast}
+
 {docstring Axle.Arr.sum}
 
-{docstring Axle.Arr.eye}
+{docstring Axle.Arr.reshape}
+
+{docstring Axle.Arr.share}
 
 {docstring Axle.Arr.loop}
 
-{docstring Axle.Arr.share}
+# Running
 
 {docstring Axle.jitOf}
 
@@ -48,9 +71,21 @@ appears in the source.
 
 {docstring Axle.Tensor.get}
 
+{docstring Axle.Tensor.getFlat}
+
 {docstring Axle.Tensor.toList}
 
-# Meaning and correctness
+{docstring Axle.Tensor.rows}
+
+{docstring Axle.Tensors}
+
+{docstring Axle.Buffer}
+
+{docstring Axle.RunsIn}
+
+{docstring Axle.Curry}
+
+# The guarantee
 
 {docstring Axle.jit_computes}
 
@@ -58,66 +93,44 @@ appears in the source.
 
 {docstring Axle.compileFn_computes}
 
-{docstring Axle.meaning}
-
-{docstring Axle.compileFn}
-
-{docstring Axle.compileFn_meaning}
-
-{docstring Axle.Tracer}
-
-{docstring Axle.Expr}
-
-{docstring Axle.FOp}
-
-{docstring Axle.FOp.meaning}
-
-{docstring Axle.Expr.eval}
-
-{docstring Axle.Expr.compile}
-
-# Tensors and values
-
-{docstring Axle.Shape}
-
-{docstring Axle.Index}
+# Exact values
 
 {docstring Axle.Value}
 
 {docstring Axle.Values}
 
-{docstring Axle.Value.ofMatrix}
-
-{docstring Axle.Value.ofVec}
+{docstring Axle.Values.single}
 
 {docstring Axle.Value.ofReal}
 
+{docstring Axle.Value.ofVec}
+
+{docstring Axle.Value.ofMatrix}
+
+{docstring Axle.Value.matrixEquiv}
+
+{docstring Axle.Value.apply_vec}
+
+{docstring Axle.Value.apply_matrix}
+
+{docstring Axle.Value.toVec_row}
+
+{docstring Axle.Value.toReal_map}
+
+{docstring Axle.Index}
+
 {docstring Axle.Index.equivFin}
+
+{docstring Axle.Index.append}
+
+{docstring Axle.Index.fst}
+
+{docstring Axle.Index.snd}
+
+{docstring Axle.Index.appendEquiv}
 
 {docstring Axle.Index.sum_vector}
 
 {docstring Axle.Index.sum_matrix}
 
-# StableHLO
-
-{docstring Axle.StableHLO.ElemType}
-
-{docstring Axle.StableHLO.TensorType}
-
-{docstring Axle.StableHLO.Op}
-
-{docstring Axle.StableHLO.Prog}
-
-{docstring Axle.StableHLO.Var}
-
-{docstring Axle.StableHLO.Args}
-
-{docstring Axle.StableHLO.Op.meaning}
-
-{docstring Axle.StableHLO.Prog.meaning}
-
-{docstring Axle.StableHLO.Op.mlir}
-
-{docstring Axle.StableHLO.Prog.toModule}
-
-{docstring Axle.StableHLO.Prog.run}
+{docstring Axle.Index.sum_append}

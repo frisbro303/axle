@@ -1,6 +1,6 @@
 import VersoManual
 import AxleManual.Install
-import AxleManual.Tour
+import AxleManual.Quickstart
 
 open Verso.Genre Manual
 
@@ -8,12 +8,11 @@ open Verso.Genre Manual
 
 %%%
 tag := "getting-started"
+number := false
 %%%
 
-This part gets Axle running and shows what it does, in two chapters. The first installs Axle and
-connects it to XLA. The second is a tour: it follows one program to the StableHLO that XLA runs and
-to a theorem about what it computes, and it points to the chapters that explain each step.
+Install Axle, then write, run and prove things about a first program.
 
 {include AxleManual.Install}
 
-{include AxleManual.Tour}
+{include AxleManual.Quickstart}

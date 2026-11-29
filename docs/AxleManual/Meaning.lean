@@ -6,13 +6,14 @@ open Verso.Genre.Manual.InlineLean
 open Axle Arr
 open scoped Matrix
 
-#doc (Manual) "How a program is compiled" =>
+#doc (Manual) "How Axle keeps its promise" =>
 
 %%%
 tag := "meaning"
+number := false
 %%%
 
-This chapter explains how Axle knows that what XLA runs is your program. You do not need any of it
+This page explains how Axle knows that what XLA runs is your program. You do not need any of it
 to write, run or prove things about programs; it is the reasoning behind the guarantee.
 
 # The idea: every step computes the same function
@@ -38,13 +39,13 @@ How each step is known to keep the meaning:
 * *Compiling* turns the traced program into the typed StableHLO model. That it keeps the meaning is
   a theorem, proven once for all programs, and checked by Lean.
 * *Printing and running* are trusted: that the text is the typed program, and that XLA computes
-  each StableHLO operation as specified, up to rounding. The chapter on trust lists exactly what is
+  each StableHLO operation as specified, up to rounding. The page on trust lists exactly what is
   assumed.
 
 Together they make `jit_computes`: what `jit f` runs computes `f` on exact values. Any theorem you
 prove about `f` on exact values is therefore a theorem about what XLA computes, up to rounding.
 
-The rest of this chapter looks at each step in turn.
+The rest of this page looks at each step in turn.
 
 # Tracing
 
@@ -132,6 +133,6 @@ The matrix–vector product is StableHLO's `dot_general`, and the addition its `
 as one `stablehlo.while`, whose `i32` counter runs from `0` to `n - 1`.
 
 That the printed text is the typed program, and that XLA computes each StableHLO operation's
-meaning, is assumed. The chapter on trust states these assumptions precisely. Together with the
+meaning, is assumed. The page on trust states these assumptions precisely. Together with the
 checked proof, they make a theorem about a program on exact values a theorem about what XLA
 computes.

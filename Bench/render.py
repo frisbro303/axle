@@ -90,9 +90,10 @@ open Verso.Genre Manual
 
 %%%
 tag := "performance"
+number := false
 %%%
 
-This chapter compares Axle with NumPy and JAX on the same five programs, with the same inputs, in
+This page compares Axle with NumPy and JAX on the same five programs, with the same inputs, in
 `f32` on the CPU. The numbers are measured on GitHub's machines whenever Axle changes, and loaded
 when the manual is built: these are from {machine}, measured on {date} at commit `{commit}`, with
 NumPy {versions["numpy"]} and JAX {versions["jax"]}. The programs are in `Bench/Main.lean` and `Bench/bench.py`.

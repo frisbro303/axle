@@ -94,7 +94,7 @@ private def entryAt : (ft : FloatType) → Buffer → USize → ft.Scalar
   | .f64, b, k => b.f64At k
 
 /-- The dimensions of shape `s`, for the bridge. -/
-def dims (s : Shape) : Array USize := (s.map Nat.toUSize).toArray
+private def dims (s : Shape) : Array USize := (s.map Nat.toUSize).toArray
 
 /-- The tensor with entries `f i` (`i` in row-major order). -/
 def ofFn (f : Index s → ft.Scalar) : Tensor s ft := Id.run do
@@ -130,7 +130,7 @@ instance : Repr (Tensor s ft) where
     | _ => repr t.toList
 
 /-- A buffer from the bridge, known to hold a tensor of shape `s`. -/
-def ofBufferUnchecked (b : Buffer) : Tensor s ft := ⟨b⟩
+private def ofBufferUnchecked (b : Buffer) : Tensor s ft := ⟨b⟩
 
 end Tensor
 

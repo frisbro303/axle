@@ -9,11 +9,12 @@ open Axle
 
 %%%
 tag := "architecture"
+number := false
 %%%
 
 Axle is one small Lean library, organised in layers that follow how a program is lowered to
-StableHLO: traced, compiled into a typed model of StableHLO, printed, and run on XLA. The chapter on
-how a program is compiled explains why each of these steps keeps what the program computes. Each
+StableHLO: traced, compiled into a typed model of StableHLO, printed, and run on XLA. "How Axle
+keeps its promise" explains why each of these steps keeps what the program computes. Each
 layer builds only on the ones below it, and everything that must match the world outside Lean, and
 so is reviewed rather than proven, sits in one directory, `Axle/Trusted/`. Reading from the bottom
 up:

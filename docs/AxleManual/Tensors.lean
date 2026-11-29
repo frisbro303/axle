@@ -9,9 +9,10 @@ open Axle
 
 %%%
 tag := "tensors"
+number := false
 %%%
 
-Programs compute with tensors, using a fixed set of operations. This chapter describes both. It
+Programs compute with tensors, using a fixed set of operations. This page describes both. It
 first says what a tensor is, exactly, and how it relates to Mathlib's numbers, vectors and
 matrices, and then describes the operations and what each one means.
 

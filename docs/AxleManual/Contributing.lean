@@ -1,4 +1,5 @@
 import VersoManual
+import AxleManual.Extending
 
 open Verso.Genre Manual
 
@@ -6,9 +7,10 @@ open Verso.Genre Manual
 
 %%%
 tag := "contributing"
+number := false
 %%%
 
-Axle is developed at [github.com/frisbro303/axle](https://github.com/frisbro303/axle). This chapter
+Axle is developed at [github.com/frisbro303/axle](https://github.com/frisbro303/axle). This page
 describes what a change must satisfy and how changes to the trusted base are reviewed.
 
 # Before you open a pull request
@@ -46,3 +48,5 @@ other:
   StableHLO specification, because there Lean cannot catch mistakes.
 * Do not add any agent attribution to commits or pull requests. This is not a place for
   advertisement.
+
+{include AxleManual.Extending}

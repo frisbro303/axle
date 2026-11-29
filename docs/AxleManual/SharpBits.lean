@@ -4,15 +4,15 @@ import Axle
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
 
-#doc (Manual) "Sharp bits" =>
+#doc (Manual) "Floats and other sharp bits" =>
 
 %%%
 tag := "sharp-bits"
+number := false
 %%%
 
-This chapter collects the places where Axle behaves differently from what one might expect. Most
-come from the gap between exact real numbers, which meanings are about, and the floats XLA computes
-with.
+Where Axle behaves differently from what one might expect. Most of it comes from the gap between
+exact real numbers, which theorems are about, and the floats XLA computes with.
 
 # Floating point is not analysed
 

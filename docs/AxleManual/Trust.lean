@@ -9,12 +9,13 @@ open Axle
 
 %%%
 tag := "trust"
+number := false
 %%%
 
 A theorem about a program `f` on exact values says something about XLA's results through the
 compiler's correctness proof, which Lean checks, and through assumptions about the world outside
 Lean: that Axle's model of StableHLO means what StableHLO means, that the printed text is the
-program, and that XLA computes it. This chapter lists them, says what is deliberately left out, and
+program, and that XLA computes it. This page lists them, says what is deliberately left out, and
 explains how the build makes sure nothing else is assumed.
 
 # What is assumed
@@ -63,7 +64,7 @@ of equations, they are not, and nothing in Axle will tell you. Judging the effec
 left to you, as it is in JAX.
 
 The last assumption also fails where floats have no counterpart of the exact meaning: division by
-zero, square roots of negative numbers, and overflow. The chapter on sharp bits explains these.
+zero, square roots of negative numbers, and overflow. The guide on floats and other sharp bits explains these.
 
 # The build checks the boundary
 

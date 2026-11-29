@@ -9,6 +9,7 @@ open Axle
 
 %%%
 tag := "extending"
+number := false
 %%%
 
 This guide adds a new operation to Axle. As a running example it adds `tanh`, the entrywise

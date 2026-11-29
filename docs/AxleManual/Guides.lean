@@ -1,6 +1,6 @@
 import VersoManual
+import AxleManual.Programs
 import AxleManual.Proving
-import AxleManual.Extending
 import AxleManual.SharpBits
 
 open Verso.Genre Manual
@@ -9,13 +9,13 @@ open Verso.Genre Manual
 
 %%%
 tag := "guides"
+number := false
 %%%
 
-These guides are recipes for specific tasks. They assume you have taken the tour, and they point to
-the chapters of the previous part for the ideas behind each step.
+How to do specific things with Axle.
+
+{include AxleManual.Programs}
 
 {include AxleManual.Proving}
-
-{include AxleManual.Extending}
 
 {include AxleManual.SharpBits}
