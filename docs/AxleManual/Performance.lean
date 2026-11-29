@@ -10,8 +10,8 @@ tag := "performance"
 
 This chapter compares Axle with NumPy and JAX on the same five programs, with the same inputs, in
 `f32` on the CPU. It is generated when the manual is built, from measurements on the machine that
-built it: Apple M5, measured on 2026-11-29 at commit `69ce68493f54`, with NumPy 2.5.5 and JAX
-0.12.1. The programs are in `Bench/Main.lean` and `bench/bench.py`.
+built it: Apple M5, measured on 2026-11-29 at commit `2876fbfeec38`, with NumPy 2.5.5 and JAX
+0.12.1. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
 
 Every call starts and ends with arrays in host memory, as calls to Axle do, so the times for JAX
 and Axle include moving data to XLA and back. NumPy runs each operation in turn, with no compiler;

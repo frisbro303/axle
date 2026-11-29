@@ -1,4 +1,4 @@
 .lake/
 .DS_Store
 docs/_out/
-bench/*.json
+Bench/*.json

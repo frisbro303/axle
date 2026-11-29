@@ -1,6 +1,6 @@
 """Render benchmark results as the manual's chapter on performance.
 
-Reads bench/axle.json (from `lake exe axle-bench`) and bench/python.json (from bench/bench.py),
+Reads Bench/axle.json (from `lake exe axle-bench`) and Bench/python.json (from Bench/bench.py),
 one JSON object per line, and writes docs/AxleManual/Performance.lean. CI runs this before building
 the manual, so the published chapter shows measurements from the machine that built it.
 """
@@ -24,7 +24,7 @@ PROGRAMS = [
 
 def read(name):
     rows = []
-    for line in (ROOT / "bench" / name).read_text().splitlines():
+    for line in (ROOT / "Bench" / name).read_text().splitlines():
         if line.strip():
             rows.append(json.loads(line))
     return rows
@@ -81,7 +81,7 @@ tag := "performance"
 This chapter compares Axle with NumPy and JAX on the same five programs, with the same inputs, in
 `f32` on the CPU. It is generated when the manual is built, from measurements on the machine that
 built it: {cpu()}, measured on {date} at commit `{commit}`, with NumPy {versions["numpy"]} and JAX
-{versions["jax"]}. The programs are in `Bench/Main.lean` and `bench/bench.py`.
+{versions["jax"]}. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
 
 Every call starts and ends with arrays in host memory, as calls to Axle do, so the times for JAX
 and Axle include moving data to XLA and back. NumPy runs each operation in turn, with no compiler;

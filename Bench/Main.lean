@@ -4,8 +4,8 @@ import Axle
 
 `lake exe axle-bench` runs each benchmark program with `jit` and prints one JSON object per program:
 the time of the first call (which includes compiling), the median time of later calls, and a
-checksum of the result. `bench/bench.py` runs the same programs, on the same inputs, with NumPy
-and JAX, and `bench/render.py` turns both into the manual's chapter on performance. Inputs are
+checksum of the result. `Bench/bench.py` runs the same programs, on the same inputs, with NumPy
+and JAX, and `Bench/render.py` turns both into the manual's chapter on performance. Inputs are
 deterministic: entry `k` of an input with seed `c` is `((7k + c) mod 11 - 5) / d`. -/
 
 open Axle Arr
