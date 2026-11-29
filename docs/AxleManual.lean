@@ -10,7 +10,7 @@ open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
 open Axle
 
-#doc (Manual) "Axle: verified JAX in Lean" =>
+#doc (Manual) "Axle: Fast Verified Numerics" =>
 
 %%%
 shortTitle := "Axle"

@@ -5,8 +5,8 @@
   </picture>
 </h1>
 
-Numerical programs that are ordinary Lean definitions, are the mathematics they compute, and run
-fast on OpenXLA, the compiler behind JAX.
+**Fast Verified Numerics.** Numerical programs that are ordinary Lean definitions, are the
+mathematics they compute, and run fast on OpenXLA, the compiler behind JAX.
 
 **[Read the manual](https://frisbro303.github.io/axle/)**
 
