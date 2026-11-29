@@ -72,8 +72,10 @@ jobs:
           ASAN_OPTIONS: detect_leaks=0:verify_asan_link_order=0:abort_on_error=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: |
+          rm -f .lake/build/lib/lean/Tests/Run.* .lake/build/ir/Tests/Run.*
           export LD_PRELOAD="$(gcc -print-file-name=libasan.so):$(gcc -print-file-name=libubsan.so)"
-          lake build Tests.Run
+          lake build Tests.Run 2>&1 | tee run.log
+          grep -q "Built Tests.Run" run.log
 
   kernel:
     name: Replay through the kernel
