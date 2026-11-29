@@ -1,0 +1,116 @@
+name: Plugins
+
+on:
+  workflow_dispatch:
+    inputs:
+      xla_commit:
+        description: The OpenXLA commit to build (the one the pinned JAX release is built from)
+        required: true
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  cpu:
+    name: CPU plugin (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-amd64
+            runner: ubuntu-24.04
+            lib: libpjrt_cpu.so
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            lib: libpjrt_cpu.so
+          - platform: darwin-arm64
+            runner: macos-15
+            lib: libpjrt_cpu.dylib
+    steps:
+      - name: Check out OpenXLA
+        uses: actions/checkout@v7
+        with:
+          repository: openxla/xla
+          ref: ${{ inputs.xla_commit }}
+          path: xla
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Use the large disk for Bazel (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo mkdir -p /mnt/bazel
+          sudo chown "$USER" /mnt/bazel
+          echo "BAZEL_ROOT=/mnt/bazel" >> "$GITHUB_ENV"
+
+      - name: Use the home directory for Bazel (macOS)
+        if: runner.os == 'macOS'
+        run: echo "BAZEL_ROOT=$HOME/bazel" >> "$GITHUB_ENV"
+
+      - name: Restore Bazel's cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.BAZEL_ROOT }}/disk-cache
+          key: bazel-cpu-plugin-${{ matrix.platform }}-${{ inputs.xla_commit }}
+          restore-keys: |
+            bazel-cpu-plugin-${{ matrix.platform }}-
+
+      - name: Configure
+        working-directory: xla
+        run: python3 configure.py --backend=CPU
+
+      - name: Build the CPU plugin
+        working-directory: xla
+        run: |
+          extra=""
+          if [ "$RUNNER_OS" = "macOS" ]; then extra="--macos_minimum_os=11.0"; fi
+          bazel --output_user_root="$BAZEL_ROOT/root" build -c opt --config=nonccl \
+            --disk_cache="$BAZEL_ROOT/disk-cache" $extra \
+            //xla/pjrt/c:pjrt_c_api_cpu_plugin.so
+
+      - name: Package
+        run: |
+          mkdir -p out
+          cp -L xla/bazel-bin/xla/pjrt/c/pjrt_c_api_cpu_plugin.so "out/${{ matrix.lib }}"
+          chmod u+w "out/${{ matrix.lib }}"
+          tar -C out -czf "pjrt-cpu_${{ matrix.platform }}.tar.gz" "${{ matrix.lib }}"
+          shasum -a 256 "pjrt-cpu_${{ matrix.platform }}.tar.gz" | tee "pjrt-cpu_${{ matrix.platform }}.tar.gz.sha256"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: pjrt-cpu_${{ matrix.platform }}
+          path: |
+            pjrt-cpu_${{ matrix.platform }}.tar.gz
+            pjrt-cpu_${{ matrix.platform }}.tar.gz.sha256
+
+  release:
+    name: Publish
+    needs: cpu
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: pjrt-cpu_*
+          merge-multiple: true
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: pjrt-cpu_*.tar.gz
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit="${{ inputs.xla_commit }}"
+          tag="pjrt-cpu-${commit:0:12}"
+          gh release create "$tag" pjrt-cpu_*.tar.gz pjrt-cpu_*.tar.gz.sha256 \
+            --repo "${{ github.repository }}" \
+            --title "PJRT CPU plugin, OpenXLA ${commit:0:12}" \
+            --notes "XLA's CPU PJRT plugin (//xla/pjrt/c:pjrt_c_api_cpu_plugin.so), built by the Plugins workflow from https://github.com/openxla/xla/tree/${commit}. Each archive has its SHA-256 beside it and a build-provenance attestation."
