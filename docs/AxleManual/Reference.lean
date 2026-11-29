@@ -55,6 +55,8 @@ missing.
 
 {docstring Axle.Arr.loop}
 
+{docstring Axle.Arr.grad}
+
 # Running
 
 {docstring Axle.jitOf}

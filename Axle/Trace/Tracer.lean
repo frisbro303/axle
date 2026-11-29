@@ -1,4 +1,5 @@
 import Axle.Trace.Correct
+import Axle.Trace.Grad
 
 /-! # Tracing
 
@@ -105,6 +106,79 @@ program written against `ArrayOps`, it is the program itself on exact values. -/
 noncomputable def meaning {F : Type} {ins : List Shape} {out : Shape} [Traceable F ins out]
     (f : F) : ValueFn ins (Value out) :=
   ValueFn.curry ins (meaningAt f)
+
+/-! ## Gradients -/
+
+/-- Several arrays of shapes `ss`, one after another. -/
+def Arrays (A : Shape → Type) : List Shape → Type
+  | [] => Unit
+  | s :: ss => A s × Arrays A ss
+
+/-- Several exact values as `Values`. -/
+def Arrays.toValues : {ss : List Shape} → Arrays Value ss → Values ss
+  | [], _ => ()
+  | _ :: _, (v, vs) => (v, Arrays.toValues vs)
+
+/-- Functions of arrays of shapes `ss`, taking them one by one. -/
+@[reducible] def ArraysFn (A : Shape → Type) : List Shape → Type → Type
+  | [], R => R
+  | s :: ss, R => A s → ArraysFn A ss R
+
+/-- A function of several arrays, taking them one by one. -/
+def ArraysFn.curry {A : Shape → Type} {R : Type} : (ss : List Shape) → (Arrays A ss → R) →
+    ArraysFn A ss R
+  | [], f => f ()
+  | _ :: ss, f => fun a => ArraysFn.curry ss fun as => f (a, as)
+
+/-- A function of several arrays, taking them all at once. -/
+def ArraysFn.uncurry {A : Shape → Type} {R : Type} : (ss : List Shape) → ArraysFn A ss R →
+    Arrays A ss → R
+  | [], f, _ => f
+  | _ :: ss, f, as => ArraysFn.uncurry ss (f as.1) as.2
+
+theorem ArraysFn.uncurry_curry {A : Shape → Type} {R : Type} : (ss : List Shape) →
+    (g : Arrays A ss → R) → (as : Arrays A ss) → ArraysFn.uncurry ss (ArraysFn.curry ss g) as = g as
+  | [], _, _ => rfl
+  | _ :: ss, g, as => ArraysFn.uncurry_curry ss (fun bs => g (as.1, bs)) as.2
+
+/-- The largest local name in several traced programs. -/
+def Arrays.maxLocal : {ss : List Shape} → Arrays Tracer ss → ℕ
+  | [], _ => 0
+  | _ :: _, (e, es) => max (Expr.maxLocal e) (Arrays.maxLocal es)
+
+/-- The backward pass of a scalar program `e` of inputs `s :: cs`, with respect to input `0`, or
+`none` if `e` is not made of operations. -/
+def gradBody {s : Shape} (e : Expr []) : Option (Expr s) :=
+  if Supported e then some (back (.input 0) s e (.cst [] 1)) else none
+
+/-- `body` with inputs `i, i+1, …` bound to the locals `k, k+1, …`. -/
+def bindInputs {t : Shape} : (ins : List Shape) → ℕ → ℕ → Expr t → Expr t
+  | [], _, _, body => body
+  | s :: ss, i, k, body => .share (.input i) (Expr.arg (s := s) (.local k)) (bindInputs ss (i + 1) (k + 1) body)
+
+/-- `body` with the locals `k, k+1, …` bound to `xs`. -/
+def bindLocals {t : Shape} : (ins : List Shape) → Arrays Tracer ins → ℕ → Expr t → Expr t
+  | [], _, _, body => body
+  | _ :: ss, (x, xs), k, body => .share (.local k) x (bindLocals ss xs (k + 1) body)
+
+/-- A traced gradient: `xs` computed, then bound to the inputs of the backward pass of `e`. If
+`e` is not made of operations, a reference to a name that is never bound, so that compiling
+fails. -/
+def Tracer.grad {s : Shape} {cs : List Shape} (e : Expr []) (xs : Arrays Tracer (s :: cs)) :
+    Tracer s :=
+  match gradBody (s := s) e with
+  | some body =>
+    let k := Arrays.maxLocal xs + 1
+    bindLocals (s :: cs) xs k (bindInputs (s :: cs) 0 k body)
+  | none => Expr.arg (.local 0)
+
+/-- What a traced gradient computes at the exact values `xs`: the backward pass of `e`, with its
+inputs bound to `xs`. -/
+noncomputable def Tracer.gradValue {s : Shape} {cs : List Shape} (e : Expr [])
+    (xs : Values (s :: cs)) : Value s :=
+  match gradBody (s := s) e with
+  | some body => body.eval (inputEnv (s :: cs) 0 xs)
+  | none => (default : NEnv).val s (.local 0)
 
 /-! ## Compiling -/
 

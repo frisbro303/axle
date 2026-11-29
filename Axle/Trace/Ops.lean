@@ -1,4 +1,5 @@
 import Axle.Trace.Tracer
+import Axle.Trace.Grad
 
 /-! # Writing programs
 
@@ -52,6 +53,8 @@ class ArrayOps (A : Shape → Type) where
   share : {s t : Shape} → A t → (A t → A s) → A s
   /-- `loop n init body`: from `init`, `body i x` for `i = 0, …, n - 1`. -/
   loop : {s : Shape} → ℕ → A s → (Ctr → A s → A s) → A s
+  /-- The gradient of a traced scalar program of inputs `s :: cs` in its first input, at `xs`. -/
+  grad : {s : Shape} → {cs : List Shape} → Expr [] → Arrays A (s :: cs) → A s
 
 /-- Tracing: each operation builds its expression. -/
 instance : ArrayOps Tracer where
@@ -68,6 +71,7 @@ instance : ArrayOps Tracer where
   index a i := .index a i.name
   share := Tracer.share
   loop := Tracer.loop
+  grad e xs := Tracer.grad e xs
 
 /-- **The exact meaning** of every operation: tensors of real numbers, as `FOp.meaning` and
 `Expr.eval` give them. -/
@@ -86,6 +90,7 @@ noncomputable instance : ArrayOps Value where
   index {n} _ a k := fun j => if h : 0 < n then a (clampIndex n h k, j) else 0
   share v body := body v
   loop n init body := foldLoop n (fun M i => body i M) init
+  grad e xs := Tracer.gradValue e xs.toValues
 
 /-! ## The API -/
 
@@ -154,6 +159,15 @@ def share (v : A t) (body : A t → A s) : A s := ArrayOps.share v body
 /-- `loop n init fun i x => step`, JAX's `fori_loop`: from `init`, `step` for
 `i = 0, …, n - 1`, where `x` is the current state. One StableHLO loop however large `n` is. -/
 def loop (n : ℕ) (init : A s) (body : @ArrayOps.Ctr A _ → A s → A s) : A s := ArrayOps.loop n init body
+
+/-- `grad @f x c₁ … cₙ`: the gradient of the scalar program `f` in its first argument, at `x`, with
+its other arguments `c₁ … cₙ` held fixed, computed by reverse-mode differentiation (JAX's
+`grad(f)(x, c₁, …, cₙ)`). Where every operation of `f` is differentiable at its inputs, it is
+Mathlib's gradient (`grad_value`). `f` must be made of operations (no `share` or loops yet);
+otherwise compiling a program that uses its gradient fails. -/
+def grad {F : (Shape → Type) → Type} {cs : List Shape} [Traceable (F Tracer) (s :: cs) []]
+    (f : ∀ {B : Shape → Type} [ArrayOps B], F B) (x : A s) : ArraysFn A cs (A s) :=
+  ArraysFn.curry cs fun xs => ArrayOps.grad (trace (f (B := Tracer))) (x, xs)
 
 /-- `a[i]`: entry `i` of the array `a`, at a loop counter (clamped to the array). -/
 instance : GetElem (A (n :: s)) (@ArrayOps.Ctr A _) (A s) (fun _ _ => True) :=

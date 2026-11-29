@@ -44,6 +44,18 @@ def runningSum (t : A [5]) (x₀ : A []) : A [] := loop 5 x₀ fun i x => x + t[
 /-- `v ⊙ v` computed once and used twice. -/
 def shared (v : A [3]) : A [] := share (v * v) fun y => sum y + dot y y
 
+/-- `x ⬝ x + Σ exp x / 2`, a scalar program to differentiate. -/
+def energy (x : A [3]) : A [] := dot x x + sum (exp x) / 2
+
+/-- Its gradient, `2x + exp x / 2`. -/
+def dEnergy (x : A [3]) : A [3] := grad @energy x
+
+/-- The squared residual of a linear fit. -/
+def loss (w : A [2]) (X : A [3, 2]) (y : A [3]) : A [] := dot (mulVec X w - y) (mulVec X w - y)
+
+/-- Its gradient in the weights, `2 Xᵀ (X w - y)`, with the data held fixed. -/
+def dLoss (w : A [2]) (X : A [3, 2]) (y : A [3]) : A [2] := grad @loss w X y
+
 /-! ## Each operation -/
 
 /--

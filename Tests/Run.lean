@@ -31,6 +31,16 @@ open Axle Axle.Tests
 #guard_msgs in #eval do
   IO.println (repr (← jit shared (.ofList [1, 2, 3])))
 
+/-! Gradients, by reverse-mode differentiation. -/
+
+/-- info: [0.500000, 3.359141, 7.694528] -/
+#guard_msgs in #eval do
+  IO.println (repr (← jit (ft := .f64) dEnergy (.ofList [0, 1, 2])))
+
+/-- info: [4.000000, 6.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← jit dLoss (.ofList [1, 2]) (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 1, 1])))
+
 /-! Operations that compile to several StableHLO operations, or to constants. -/
 
 /-- info: [[1.000000, 0.000000], [0.000000, 1.000000]] -/
