@@ -31,18 +31,6 @@ checks. The compiler from programs to StableHLO is proven correct once, for all 
 `∇` is reverse-mode differentiation, proven to compute Mathlib's gradient. You need no theorem to
 run anything.
 
-**Status: under development.**
-
-| Step | | Status |
-|---|---|---|
-| 1 | Typed model of StableHLO, with an exact meaning over `ℝ` | done |
-| 2 | Compiler to StableHLO, proven correct, and running on XLA in `f32` and `f64` | done |
-| 3 | `@[jit]`: Mathlib functions of numbers, vectors and matrices, with a kernel-checked proof per function | done |
-| 4 | `∇`: reverse-mode differentiation, proven to compute Mathlib's gradient | done |
-| 5 | Loops (`f^[n] x`, `Fin.foldl`) | done |
-| 6 | Tensors of rank three and above | next |
-| 7 | `vmap`: batching | planned |
-
 ## Performance
 
 <!-- performance: written by Bench/render.py -->
