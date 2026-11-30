@@ -54,6 +54,40 @@ structure R where
 /-- The reifier's monad: the context, and the next free local name. -/
 abbrev M := ReaderT Ctx (StateRefT Nat TermElabM)
 
+/-- Where to read what `@[jit]` compiles. -/
+def functionsPage : String := "https://frisbro303.github.io/axle/functions/"
+
+/-- **An error in the user's definition**: a term `@[jit]` does not compile. The message names the
+term, and says where to read what is supported. It is tagged, so that it is told apart from the
+reifier's own errors (`internal`). -/
+def unsupported {α : Type} (msg : MessageData) : MetaM α :=
+  throwError MessageData.tagged `Axle.unsupported
+    m!"{msg}\n\n`@[jit]` compiles the constructs listed at {functionsPage}"
+
+/-- Whether an error is Axle's own: about the user's definition (`unsupported`) or the reifier
+(`internal`). -/
+def isAxleError (e : Exception) : Bool :=
+  match e with
+  | .error _ msg => msg.hasTag fun t => t == `Axle.unsupported || t == `Axle.internal
+  | _ => false
+
+/-- **An error in Axle itself**: the reifier built a proof that does not check. It says so, so that
+the user is not left reading a kernel error about a term they never wrote. -/
+def internal {α : Type} (what : MessageData) : MetaM α :=
+  throwError MessageData.tagged `Axle.internal m!"`@[jit]` failed to build the proof that the program is your function: {what}\n\n\
+    This is a bug in Axle, not in your definition. Please report it at \
+    https://github.com/frisbro303/axle/issues"
+
+/-- Whether the application `e` is well typed one level deep: each argument has the type its
+function expects. The arguments themselves were checked when they were built. -/
+def appWellTyped (e : Lean.Expr) : MetaM Bool := do
+  let mut ty ← inferType e.getAppFn
+  for a in e.getAppArgs do
+    let .forallE _ d b _ ← whnf ty | return false
+    unless ← isDefEq (← inferType a) d do return false
+    ty := b.instantiate1 a
+  return true
+
 /-- A shape as a term. -/
 def shapeE (ds : List Nat) : Lean.Expr := toExpr ds
 
@@ -93,12 +127,19 @@ def dimsOfTerm (t : Lean.Expr) : MetaM (List Nat) := do
   let ty ← inferType t
   match ← dimsOf ty with
   | some ds => return ds
-  | none => throwError "Axle cannot compile a term of type{indentExpr ty}\nonly real numbers, vectors `Fin n → ℝ` and matrices `Matrix (Fin m) (Fin n) ℝ` are supported"
+  | none => unsupported m!"Axle cannot compile a term of type{indentExpr ty}\nonly real numbers, vectors `Fin n → ℝ` and matrices `Matrix (Fin m) (Fin n) ℝ` are supported"
 
 /-- A proof `h : view (e.eval ρ) = A`, restated as `view (e.eval ρ) = X` for a term `X` that is
-`A` by definition. -/
+`A` by definition. It is checked here, as each rule's proof is built: that the rule's lemma is
+applied to arguments of the right types, and that it is about `X`. A rule with a bug is then an
+`internal` error naming the lemma and the term, not a kernel error at the end. -/
 def restate (ds : List Nat) (e pf X : Lean.Expr) : M Lean.Expr := do
   let ty ← viewEq (← read).ρ ds e X
+  let rule := pf.getAppFn
+  unless ← appWellTyped pf do
+    internal m!"the lemma `{rule}` is applied to arguments of the wrong type, compiling{indentExpr X}"
+  unless ← isDefEq (← inferType pf) ty do
+    internal m!"the lemma `{rule}` proves a statement about another term than{indentExpr X}"
   mkExpectedTypeHint pf ty
 
 /-- A numeral: `0`, `1`, `n`, or a decimal such as `0.5`. -/
@@ -181,7 +222,7 @@ mutual
 /-- Reify `b`, a real number depending on the index variables `Γ`, as a tensor over `Γ`. -/
 def reify (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := do
   match fuel with
-  | 0 => throwError "Axle cannot compile a term this deep"
+  | 0 => unsupported m!"Axle cannot compile a term this deep"
   | fuel + 1 =>
   let b ← instantiateMVars b
   let ds := Γ.toList.map (·.2)
@@ -223,9 +264,9 @@ def reify (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := 
     let body := b.getArg! 4
     let idxTy ← whnfR (b.getArg! 0)
     let some k ← (if idxTy.isAppOfArity ``Fin 1 then evalNat (idxTy.getArg! 0) |>.run
-      else pure none) | throwError "Axle supports sums over `Fin n` only:{indentExpr b}"
+      else pure none) | unsupported m!"Axle supports sums over `Fin n` only:{indentExpr b}"
     unless (b.getArg! 3).isAppOf ``Finset.univ do
-      throwError "Axle supports sums over all of `Fin n` only:{indentExpr b}"
+      unsupported m!"Axle supports sums over all of `Fin n` only:{indentExpr b}"
     return ← withLocalDeclD `j idxTy fun j => do
       let r ← reify fuel (Γ.push (j, k)) (body.beta #[j]).headBeta
       let e := mkApp3 (mkConst ``sumAll) (shapeE ds) (mkNatLit k) r.e
@@ -234,12 +275,12 @@ def reify (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := 
       return ⟨ds, e, ← restate ds e pf target⟩
   if let some r ← reifyIndexed fuel Γ b then return r
   if let some b' ← unfold? b then return ← reify fuel Γ b'
-  throwError "Axle cannot compile{indentExpr b}"
+  unsupported m!"Axle cannot compile{indentExpr b}"
 
 /-- `T i j …`, a tensor without index variables applied to index variables. -/
 def reifyIndexed (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M (Option R) := do
   match fuel with
-  | 0 => throwError "Axle cannot compile a term this deep"
+  | 0 => unsupported m!"Axle cannot compile a term this deep"
   | fuel + 1 =>
   let args := b.getAppArgs
   let k := (args.reverse.takeWhile fun a => Γ.any fun (i, _) => a == i).size
@@ -268,12 +309,12 @@ def reifyIndexed (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : 
     let e := mkApp3 (mkConst ``cols) (mkNatLit ds[0]!) (mkNatLit ds[1]!) r.e
     let pf ← mkAppOptM ``cols_view #[ρ, none, mkNatLit ds[1]!, r.e, T, r.pf]
     return some ⟨ds, e, ← restate ds e pf target⟩
-  | _, _ => throwError "Axle reads an entry `T i j …` only with the index variables in the order they are bound, or the last of them, or as `M j i` or `v i` for a matrix `M` and a vector `v`:{indentExpr b}"
+  | _, _ => unsupported m!"Axle reads an entry `T i j …` only with the index variables in the order they are bound, or the last of them, or as `M j i` or `v i` for a matrix `M` and a vector `v`:{indentExpr b}"
 
 /-- Reify a term without index variables: a real number, or a tensor of any rank. -/
 def reifyClosed (fuel : Nat) (t : Lean.Expr) : M R := do
   match fuel with
-  | 0 => throwError "Axle cannot compile a term this deep"
+  | 0 => unsupported m!"Axle cannot compile a term this deep"
   | fuel + 1 =>
   if let some r ← reifyStructural fuel t then return r
   let ds ← dimsOfTerm t
@@ -285,13 +326,13 @@ def reifyClosed (fuel : Nat) (t : Lean.Expr) : M R := do
     return ⟨r.dims, r.e, ← restate r.dims r.e r.pf t⟩
   if let some t'' ← unfold? t' then return ← reifyClosed fuel t''
   if t'.isLambda then return ← opened
-  throwError "Axle cannot compile{indentExpr t}"
+  unsupported m!"Axle cannot compile{indentExpr t}"
 
 /-- The constructs on whole tensors: names, `let`, and Mathlib's operations on vectors and
 matrices. -/
 def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
   match fuel with
-  | 0 => throwError "Axle cannot compile a term this deep"
+  | 0 => unsupported m!"Axle cannot compile a term this deep"
   | fuel + 1 =>
   let ctx ← read
   let ρ := ctx.ρ
@@ -307,9 +348,9 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
       unless T.containsFVar c.fvarId! do
         let rT ← reifyClosed fuel T
         let d :: rest := rT.dims
-          | throwError "Axle cannot compile{indentExpr t}"
+          | unsupported m!"Axle cannot compile{indentExpr t}"
         unless d == m do
-          throwError "Axle reads entry `{c}` of an array at a loop counter only if the array has as many entries as the loop has steps:{indentExpr t}"
+          unsupported m!"Axle reads entry `{c}` of an array at a loop counter only if the array has as many entries as the loop has steps:{indentExpr t}"
         let e := mkApp4 (mkConst ``Axle.Expr.index) (mkNatLit d) (shapeE rest) rT.e k
         let iv := mkApp2 (mkConst ``Fin.val) (mkNatLit m) c
         let hk ← mkExpectedTypeHint (← mkEqRefl iv) (← mkEq (mkApp2 (mkConst ``NEnv.ctr) ρ k) iv)
@@ -320,7 +361,7 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
     let (nE, f, x0) := if isFold then (t.getArg! 1, t.getArg! 2, t.getArg! 3)
       else (t.getArg! 2, t.getArg! 1, t.getArg! 3)
     let some n ← (evalNat nE).run
-      | throwError "Axle needs the number of steps of a loop to be a number:{indentExpr t}"
+      | unsupported m!"Axle needs the number of steps of a loop to be a number:{indentExpr t}"
     let r0 ← reifyClosed fuel x0
     let s := shapeE r0.dims
     let k ← freshName
@@ -336,9 +377,9 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
           (fun c => { c with ρ := ρ', leaves := c.leaves.push leaf, counters := c.counters.push ctr })
           (reifyClosed fuel body)
         unless rb.dims == r0.dims do
-          throwError "Axle needs each step of a loop to keep the shape of its state:{indentExpr t}"
+          unsupported m!"Axle needs each step of a loop to keep the shape of its state:{indentExpr t}"
         if rb.e.containsFVar u.fvarId! || rb.e.containsFVar i.fvarId! then
-          throwError "Axle cannot compile{indentExpr t}"
+          unsupported m!"Axle cannot compile{indentExpr t}"
         return (rb.e, ← mkLambdaFVars #[u, i] rb.pf)
     let e := mkApp5 (mkConst ``Axle.Expr.loop) s (mkNatLit n) k r0.e step
     let rule := if isFold then ``loop_view else ``iterate_view
@@ -368,7 +409,7 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
     let φ := t.getArg! 1
     let x := t.getArg! 2
     let rx ← reifyClosed fuel x
-    let [n] := rx.dims | throwError "Axle supports `∇` of functions of a vector only:{indentExpr t}"
+    let [n] := rx.dims | unsupported m!"Axle supports `∇` of functions of a vector only:{indentExpr t}"
     let k ← freshName
     let vecTy := mkApp (mkConst ``Value) (shapeE [n])
     let (b, hb) ← withLocalDeclD `u vecTy fun u => do
@@ -378,14 +419,14 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
       let rb ← withReader (fun c => { c with ρ := ρu, leaves := c.leaves.push leaf, inline := true })
         (reifyClosed fuel (mkApp φ w).headBeta)
       unless rb.dims.isEmpty do
-        throwError "Axle supports `∇` of functions to real numbers only:{indentExpr t}"
+        unsupported m!"Axle supports `∇` of functions to real numbers only:{indentExpr t}"
       if rb.e.containsFVar u.fvarId! then
-        throwError "Axle cannot differentiate{indentExpr t}"
+        unsupported m!"Axle cannot differentiate{indentExpr t}"
       return (rb.e, ← mkLambdaFVars #[u] rb.pf)
     let gradable := mkApp2 (mkConst ``Gradable) (shapeE []) b
     let gv ← withTransparency .all <| whnf gradable
     unless gv.isConstOf ``Bool.true do
-      throwError "Axle can differentiate only functions without `|·|`, `Real.sqrt`, division by a non-constant, or loops:{indentExpr t}"
+      unsupported m!"Axle can differentiate only functions without `|·|`, `Real.sqrt`, division by a non-constant, or loops:{indentExpr t}"
     let hg ← mkExpectedTypeHint (← mkEqRefl (mkConst ``Bool.true))
       (← mkEq gradable (mkConst ``Bool.true))
     let e := mkApp4 (mkConst ``gradE) (mkNatLit n) k rx.e b
@@ -488,7 +529,7 @@ def components (xs : Lean.Expr) : List (List Nat) → List Lean.Expr
 def arity (ty : Lean.Expr) (acc : List (List Nat)) (fuel : Nat := 64) :
     MetaM (List (List Nat) × List Nat) := do
   match fuel with
-  | 0 => throwError "Axle cannot compile a function of so many arguments"
+  | 0 => unsupported m!"Axle cannot compile a function of so many arguments"
   | fuel + 1 =>
   let ty ← whnfR ty
   if let .forallE _ dom body _ := ty then
@@ -497,7 +538,7 @@ def arity (ty : Lean.Expr) (acc : List (List Nat)) (fuel : Nat := 64) :
         return ← arity body (acc ++ [ds]) fuel
   match ← dimsOf ty with
   | some out => return (acc, out)
-  | none => throwError "Axle cannot compile a function to{indentExpr ty}"
+  | none => unsupported m!"Axle cannot compile a function to{indentExpr ty}"
 
 /-- Bind each input's view, `x := xs.1.view`, under the name of the function's parameter, so that
 messages show the user's names. -/
@@ -524,7 +565,10 @@ def reifyFn (f : Lean.Expr) : TermElabM (Lean.Expr × Lean.Expr × Lean.Expr) :=
     let leaves ← (params.zip (List.range ins.length).toArray).mapM fun (term, k) => do
       let name := mkApp (mkConst ``Ident.input) (mkNatLit k)
       return ({ term, name, proof := ← mkEqRefl term } : Leaf)
-    let r ← (reifyClosed 100000 body).run { ρ, leaves } |>.run' 0
+    let r ← try (reifyClosed 100000 body).run { ρ, leaves } |>.run' 0
+      catch ex => match ex with
+        | .error .. => if isAxleError ex then throw ex else internal ex.toMessageData
+        | _ => throw ex
     let P := mkApp3 (mkConst ``Program.mk) insE (shapeE out) r.e
     let B ← mkLambdaFVars #[xs] (← mkLetFVars params body)
     let h ← mkLambdaFVars #[xs] (← mkLetFVars params r.pf)

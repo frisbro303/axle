@@ -61,7 +61,12 @@ non-constant, or loops, and rejects others.
 
 = Errors
 
-`@[jit]` fails at the declaration, naming the part it cannot compile. `f` itself is still declared.
+`@[jit]` fails at the declaration, naming the part it cannot compile and pointing to this page.
+`f` itself is still declared, as an ordinary Mathlib definition.
+
+The other error `@[jit]` can give says that it failed to build the proof that the program is your
+function. That is a bug in Axle, not in your definition: the reifier checks each step of the proof
+as it builds it, and names the lemma and the term where it went wrong. Please report it.
 
 = Limitations
 

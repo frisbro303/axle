@@ -91,8 +91,38 @@ noncomputable def sq (v : ℝ^[3]) : ℝ := ⟪v, v⟫
 /--
 error: Axle can differentiate only functions without `|·|`, `Real.sqrt`, division by a non-constant, or loops:
   ∇ (fun x => ∑ i, |x i|) x
+
+`@[jit]` compiles the constructs listed at https://frisbro303.github.io/axle/functions/
 -/
 #guard_msgs in @[jit] def dabs (x : ℝ^[3]) : ℝ^[3] := ∇ (fun x => ∑ i, |x i|) x
+
+/-! Errors. A term `@[jit]` does not compile is named, with where to read what it compiles. -/
+
+/--
+error: Axle cannot compile
+  Real.log (x 0)
+
+`@[jit]` compiles the constructs listed at https://frisbro303.github.io/axle/functions/
+-/
+#guard_msgs in @[jit] def logFirst (x : ℝ^[3]) : ℝ := Real.log (x 0)
+
+/-! A rule with a bug is reported as a bug in Axle, naming its lemma and the term, as soon as its
+proof is built: here a proof that a constant is `1`, restated as one that it is `2`. -/
+
+open Lean Meta Elab Term Axle.Reify in
+/--
+error: `@[jit]` failed to build the proof that the program is your function: the lemma `cst_one` proves a statement about another term than
+  2
+
+This is a bug in Axle, not in your definition. Please report it at https://github.com/frisbro303/axle/issues
+-/
+#guard_msgs in
+#eval show TermElabM Unit from do
+  let ρ ← elabTerm (← `((default : Axle.NEnv))) none
+  let e ← elabTerm (← `(Axle.Reify.cst 1)) none
+  let pf ← elabTerm (← `(@Axle.Reify.cst_one (default : Axle.NEnv))) none
+  let X ← elabTerm (← `((2 : ℝ))) none
+  discard <| ((restate [] e pf X).run { ρ, leaves := #[] }).run' 0
 
 /-! Loops: `f^[n] x` and `Fin.foldl`, each one StableHLO loop however many steps it takes. -/
 

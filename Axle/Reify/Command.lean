@@ -58,7 +58,8 @@ def elabJitDecl : CommandElab := fun stx => do
     addDocStringCore (name `program) s!"The program `@[jit]` built from `{declName}`."
     let spec ← mkEq (mkApp3 (mkConst ``Program.meaning) (pTy.getArg! 0) (pTy.getArg! 1)
       (mkConst (name `program))) g
-    addDecl <| .thmDecl { name := name `run_computes, levelParams := [], type := spec, value := pf }
+    try addDecl <| .thmDecl { name := name `run_computes, levelParams := [], type := spec, value := pf }
+    catch ex => internal m!"Lean's kernel rejected it:{indentD ex.toMessageData}"
     addDocStringCore (name `run_computes)
       s!"`{declName}.program` computes `{declName}`: checked by Lean's kernel when `@[jit]` declares it."
     let ftTy := Lean.mkConst ``StableHLO.FloatType
