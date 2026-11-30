@@ -1,5 +1,5 @@
-{"bench": "matmul512", "impl": "axle", "first_ms": 100.952223, "median_ms": 1.532528, "checksum": -32.171875}
-{"bench": "mulVec2048", "impl": "axle", "first_ms": 35.943921, "median_ms": 0.489696, "checksum": 191.671875}
-{"bench": "defect", "impl": "axle", "first_ms": 58.364537, "median_ms": 2.740547, "checksum": 23051420.000000}
-{"bench": "chain", "impl": "axle", "first_ms": 9.009116, "median_ms": 0.665315, "checksum": 595524.312500}
-{"bench": "euler", "impl": "axle", "first_ms": 40.578081, "median_ms": 0.210554, "checksum": 1.126943}
+{"bench": "matmul512", "impl": "axle", "first_ms": 24.966772, "median_ms": 1.289479, "checksum": -32.171875}
+{"bench": "mulVec2048", "impl": "axle", "first_ms": 17.137853, "median_ms": 0.178227, "checksum": 191.671875}
+{"bench": "defect", "impl": "axle", "first_ms": 20.498369, "median_ms": 0.884443, "checksum": 23051420.000000}
+{"bench": "chain", "impl": "axle", "first_ms": 6.649977, "median_ms": 0.422962, "checksum": 595524.312500}
+{"bench": "euler", "impl": "axle", "first_ms": 31.825611, "median_ms": 0.143785, "checksum": 1.126943}
