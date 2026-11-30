@@ -15,7 +15,7 @@ computes a function on exact real values, and each step keeps that function the 
 - *Compiling*, proven for all programs. `Expr.compile_spec` says the StableHLO program computes what
   the program does.
 - *Printing and running*, by the axioms below. They say XLA computes what the printed program
-  means. `f.run_spec` combines all three.
+  means, assuming every operation is exact. `f.run_spec` combines all three.
 
 `#print axioms f.run_spec` lists everything a function relies on: Lean's `propext`,
 `Classical.choice` and `Quot.sound`, and Axle's axioms.
@@ -65,8 +65,10 @@ XLA and checks the result, and fails the build if an axiom has no such run.
 
 = Floats, and other things outside the axioms
 
-The axioms are about exact values. What XLA computes differs from them in these ways, which no
-theorem covers:
+The axioms assume every operation is exact. That is an idealization: read literally, they are false
+for floats, since in `f32` `10⁸ + 1` is `10⁸`. What they establish is that XLA runs the right
+computation, your function's operations in your function's arrangement. What XLA computes differs
+from that in these ways, which no theorem covers:
 
 - *Rounding.* XLA computes in `f32` or `f64` and rounds every operation. Axle does not bound the
   difference, which can be large for ill-conditioned problems.

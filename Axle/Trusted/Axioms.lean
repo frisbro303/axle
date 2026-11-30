@@ -20,9 +20,13 @@ states it as Lean axioms, in three parts that are checked against different sour
 the three parts, `xla_computes` proves that XLA computes what a program means, and every theorem
 about what runs depends on the axioms, so `#print axioms` shows them.
 
-The axioms are about exact values: real numbers for floats. XLA computes in `f32` or `f64`,
-rounding the result of each operation; that, and that the C bridge hands buffers to XLA and back
-unchanged (`Axle/Trusted/Runtime/`), are assumed outside Lean.
+The axioms assume that every operation is exact: floats are real numbers, and no result is rounded.
+That is an idealization, not a description. XLA computes in `f32` or `f64` and rounds the result
+of each operation, so read literally the axioms are false for floats: in `f32`, `10⁸ + 1` is `10⁸`.
+They are consistent all the same (`Tests/Consistency.lean`), and what they give is that XLA runs the
+right computation, the function's operations in the function's arrangement. How far rounding moves
+the result is not covered. That, and that the C bridge hands buffers to XLA and back unchanged
+(`Axle/Trusted/Runtime/`), are outside the axioms.
 
 The axioms are about Axle's typed programs, not their text: `spec.op o` is what the specification
 says `o` computes as Axle prints it. That the printer prints each operation as its docstring says is
