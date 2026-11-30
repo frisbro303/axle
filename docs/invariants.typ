@@ -37,8 +37,8 @@ check is never edited to make it pass. A change to one is declared with `Checks:
 
 _Build_ is `lake build Tests`, _CI_ the Checks workflow on every push, and _commit_ the
 `commit-msg` and `pre-commit` hooks. `git log --grep '^Trusted:'` is the history of the trusted
-base, and `CODEOWNERS` asks for review of the trusted base and the checks. `main` is protected:
-a pull request needs every check to pass and a code owner's review before it merges, and no one
+base, and `CODEOWNERS` asks for review of the trusted base and the checks. `main` is protected.
+A pull request needs every check to pass and a code owner's review before it merges, and no one
 can force-push to `main` or delete it.
 
 = How the invariants guard AI-assisted work
