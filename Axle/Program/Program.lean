@@ -1,4 +1,4 @@
-import Axle.Program.Correct
+import Axle.Program.Kinds
 import Axle.Trusted.Runtime.PJRT
 import Axle.Trusted.Axioms
 
@@ -184,24 +184,6 @@ theorem xla_computes {ins out : List TensorType} (p : Prog ins out) :
   funext _ _ o
   exact spec_op_meaning o
 
-/-- **Each operation of `p` computes its meaning**, as the axiom about it says. `@[jit]` proves it
-for each function from the axioms of the operations its program has, and no others. -/
-def Prog.SpecOK : {Γ : Scope} → {r : List TensorType} → Prog Γ r → Prop
-  | _, _, .ret _ => True
-  | _, _, .op o _ body => spec.op o = o.meaning ∧ body.SpecOK
-  | _, _, .loop _ _ step body => step.SpecOK ∧ body.SpecOK
-
-theorem Prog.meaningWith_specOK : {Γ : Scope} → {r : List TensorType} → (p : Prog Γ r) →
-    p.SpecOK → p.meaningWith (fun o => spec.op o) = p.meaning
-  | _, _, .ret _, _ => rfl
-  | _, _, .op o _ body, h => by
-    funext ρ
-    simp only [Prog.meaningWith, Prog.meaning, h.1, Prog.meaningWith_specOK body h.2]
-  | _, _, .loop _ _ step body, h => by
-    funext ρ
-    simp only [Prog.meaningWith, Prog.meaning, Prog.meaningWith_specOK step h.1,
-      Prog.meaningWith_specOK body h.2]
-
 /-- **XLA computes what a program means**, from the axioms about the operations it has. -/
 theorem xla_computes_of {ins out : List TensorType} (p : Prog ins out) (h : p.SpecOK) :
     exec p = p.meaning := by
@@ -235,19 +217,29 @@ theorem Program.xla_eq {ins : List Shape} {out : Shape} (ft : FloatType) (P : Pr
     rfl
   · rfl
 
-/-- **What runs computes the program**, from the axioms about the operations of the StableHLO it
-compiles to: what `P.run` returns is `P.meaning`. `@[jit]` proves `f.run_spec` this way, so that
+/-- The operations of the StableHLO a program compiles to compute their meanings, if its kinds
+are `OK`. -/
+theorem Program.compile_specOK {ins : List Shape} {out : Shape} {ft : FloatType}
+    (P : Program ins out) (h : KindsOK P.body.kinds) {p : Prog (ins.map (ty ft)) [ty ft out]}
+    (hp : P.compile ft = some p) : p.SpecOK :=
+  Expr.compile_specOK P.body _ _ h (fun _ _ _ q hq => by
+    simp only [Option.some.injEq] at hq
+    subst hq
+    trivial) hp
+
+/-- **What runs computes the program**, from the axioms about the kinds of operation it compiles to:
+what `P.run` returns is `P.meaning`. `@[jit]` proves `f.run_spec` this way, so that
 `#print axioms f.run_spec` lists only the axioms `f` needs. -/
-theorem Program.xla_eq_of {ins : List Shape} {out : Shape} (ft : FloatType) (P : Program ins out)
-    (p : Prog (ins.map (ty ft)) [ty ft out]) (hp : P.compile ft = some p) (hs : p.SpecOK) :
-    P.xla ft = P.meaning := by
+theorem Program.xla_eq_kinds {ins : List Shape} {out : Shape} (ft : FloatType) (P : Program ins out)
+    (h : KindsOK P.body.kinds) : P.xla ft = P.meaning := by
   rw [← ValueFn.curry_uncurry ins P.meaning, Program.xla]
   congr 1
   funext xs
-  rw [hp]
-  show (StableHLO.exec p (toVals ft xs)).1 = _
-  rw [StableHLO.xla_computes_of p hs, Program.compile_meaning ft P hp xs]
-  rfl
+  split
+  · next p hp =>
+    rw [StableHLO.xla_computes_of p (P.compile_specOK h hp), Program.compile_meaning ft P hp xs]
+    rfl
+  · rfl
 
 /-! ## Running -/
 

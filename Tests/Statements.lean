@@ -291,11 +291,10 @@ info: @Axle.Program.xla_eq : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (ft 
 #guard_msgs in #check @Axle.Program.xla_eq
 
 /--
-info: @Axle.Program.xla_eq_of : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.StableHLO.FloatType)
-  (P : Axle.Program ins out) (p : Axle.StableHLO.Prog (List.map (Axle.StableHLO.ty ft) ins) [Axle.StableHLO.ty ft out]),
-  Axle.Program.compile ft P = some p → p.SpecOK → Axle.Program.xla ft P = P.meaning
+info: @Axle.Program.xla_eq_kinds : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.StableHLO.FloatType)
+  (P : Axle.Program ins out), Axle.KindsOK P.body.kinds → Axle.Program.xla ft P = P.meaning
 -/
-#guard_msgs in #check @Axle.Program.xla_eq_of
+#guard_msgs in #check @Axle.Program.xla_eq_kinds
 
 /--
 info: Axle.Tests.Jit.loss.run_spec (ft : Axle.StableHLO.FloatType) :

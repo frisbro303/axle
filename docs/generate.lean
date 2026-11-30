@@ -65,7 +65,8 @@ def sections : List (String × String × List Entry) :=
 
 /-- Declarations of those modules that only Axle itself uses. -/
 def notForUsers : List Name :=
-  [``Axle.Buffer, ``Axle.Tensors, ``Axle.Reify.opAxiom, ``Axle.Reify.specOKProof]
+  [``Axle.Buffer, ``Axle.Tensors, ``Axle.Reify.kindAxiom, ``Axle.Reify.listKinds,
+   ``Axle.Reify.kindsOKProof]
 
 /-- The modules whose declarations users work with. -/
 def userModules : List Name :=

@@ -22,55 +22,46 @@ namespace Axle.Reify
 
 open Lean Elab Command Meta Term
 
-/-- The axiom about the operation `o` of a compiled program: what it says `o` computes. -/
-def opAxiom (o : Lean.Expr) : MetaM Lean.Expr := do
-  let args := o.getAppArgs
-  let fn (f : Lean.Expr) (table : List (Name × Name)) : MetaM Name := do
-    let some ax := table.lookup f.constName! | throwError "no axiom for {f}"
-    return ax
-  match o.getAppFn.constName! with
-  | ``StableHLO.Op.constant => return mkAppN (Lean.mkConst ``StableHLO.spec_constant) args
-  | ``StableHLO.Op.iota => return mkAppN (Lean.mkConst ``StableHLO.spec_iota) args
-  | ``StableHLO.Op.unary =>
-    let ax ← fn args[0]! [(``StableHLO.UnaryFn.negate, ``StableHLO.spec_negate),
-      (``StableHLO.UnaryFn.abs, ``StableHLO.spec_abs), (``StableHLO.UnaryFn.sqrt, ``StableHLO.spec_sqrt),
-      (``StableHLO.UnaryFn.exponential, ``StableHLO.spec_exponential),
-      (``StableHLO.UnaryFn.sign, ``StableHLO.spec_sign)]
-    return mkAppN (Lean.mkConst ax) (args.extract 1 args.size)
-  | ``StableHLO.Op.binary =>
-    let ax ← fn args[0]! [(``StableHLO.BinaryFn.add, ``StableHLO.spec_add),
-      (``StableHLO.BinaryFn.subtract, ``StableHLO.spec_subtract),
-      (``StableHLO.BinaryFn.multiply, ``StableHLO.spec_multiply),
-      (``StableHLO.BinaryFn.divide, ``StableHLO.spec_divide)]
-    return mkAppN (Lean.mkConst ax) (args.extract 1 args.size)
-  | ``StableHLO.Op.compare =>
-    let ax ← fn args[0]! [(``StableHLO.CompareDir.eq, ``StableHLO.spec_compare_eq)]
-    return mkAppN (Lean.mkConst ax) (args.extract 1 args.size)
-  | ``StableHLO.Op.select => return mkAppN (Lean.mkConst ``StableHLO.spec_select) args
-  | ``StableHLO.Op.broadcast => return mkAppN (Lean.mkConst ``StableHLO.spec_broadcast) args
-  | ``StableHLO.Op.dotGeneral => return mkAppN (Lean.mkConst ``StableHLO.spec_dotGeneral) args
-  | ``StableHLO.Op.transpose => return mkAppN (Lean.mkConst ``StableHLO.spec_transpose) args
-  | ``StableHLO.Op.dynamicSlice => return mkAppN (Lean.mkConst ``StableHLO.spec_dynamicSlice) args
-  | ``StableHLO.Op.reshape => return mkAppN (Lean.mkConst ``StableHLO.spec_reshape) args
-  | c => throwError "no axiom for the operation {c}"
+/-- The axiom about a kind of operation, which proves that the kind is `OK`. -/
+def kindAxiom (k : Name) : MetaM Name := do
+  let table : List (Name × Name) :=
+    [(``StableHLO.OpKind.constant, ``StableHLO.spec_constant),
+     (``StableHLO.OpKind.iota, ``StableHLO.spec_iota),
+     (``StableHLO.OpKind.negate, ``StableHLO.spec_negate),
+     (``StableHLO.OpKind.abs, ``StableHLO.spec_abs),
+     (``StableHLO.OpKind.sqrt, ``StableHLO.spec_sqrt),
+     (``StableHLO.OpKind.exponential, ``StableHLO.spec_exponential),
+     (``StableHLO.OpKind.sign, ``StableHLO.spec_sign),
+     (``StableHLO.OpKind.add, ``StableHLO.spec_add),
+     (``StableHLO.OpKind.subtract, ``StableHLO.spec_subtract),
+     (``StableHLO.OpKind.multiply, ``StableHLO.spec_multiply),
+     (``StableHLO.OpKind.divide, ``StableHLO.spec_divide),
+     (``StableHLO.OpKind.compareEq, ``StableHLO.spec_compare_eq),
+     (``StableHLO.OpKind.select, ``StableHLO.spec_select),
+     (``StableHLO.OpKind.broadcast, ``StableHLO.spec_broadcast),
+     (``StableHLO.OpKind.dotGeneral, ``StableHLO.spec_dotGeneral),
+     (``StableHLO.OpKind.transpose, ``StableHLO.spec_transpose),
+     (``StableHLO.OpKind.dynamicSlice, ``StableHLO.spec_dynamicSlice),
+     (``StableHLO.OpKind.reshape, ``StableHLO.spec_reshape)]
+  let some ax := table.lookup k | throwError "no axiom for the kind {k}"
+  return ax
 
-/-- A proof that each operation of the compiled program `p` computes its meaning (`Prog.SpecOK`),
-from the axioms about those operations only. -/
-def specOKProof : Nat → Lean.Expr → MetaM Lean.Expr
-  | 0, _ => throwError "a compiled program too long to prove"
-  | fuel + 1, p => do
-  if p.isAppOf ``StableHLO.Prog.ret then return Lean.mkConst ``True.intro
-  if p.isAppOf ``StableHLO.Prog.op then
-    let args := p.getAppArgs
-    let ha ← opAxiom args[4]!
-    let hb ← specOKProof fuel args[6]!
-    return mkApp4 (Lean.mkConst ``And.intro) (← inferType ha) (← inferType hb) ha hb
-  if p.isAppOf ``StableHLO.Prog.loop then
-    let args := p.getAppArgs
-    let hs ← specOKProof fuel args[5]!
-    let hb ← specOKProof fuel args[6]!
-    return mkApp4 (Lean.mkConst ``And.intro) (← inferType hs) (← inferType hb) hs hb
-  throwError "not a compiled program: {p}"
+/-- The kinds of a list literal, as the names of their constructors. -/
+def listKinds : Nat → Lean.Expr → MetaM (List Name)
+  | 0, _ => throwError "a list of kinds too long"
+  | fuel + 1, l => do
+    if l.isAppOfArity ``List.nil 1 then return []
+    if l.isAppOfArity ``List.cons 3 then
+      return (l.getArg! 1).constName! :: (← listKinds fuel (l.getArg! 2))
+    throwError "not a list of kinds: {l}"
+
+/-- A proof that the kinds `ks` are `OK` (`KindsOK`), from their axioms only. -/
+def kindsOKProof : List Name → MetaM Lean.Expr
+  | [] => return Lean.mkConst ``KindsOK.nil
+  | k :: ks => do
+    let ksE ← mkListLit (Lean.mkConst ``StableHLO.OpKind) (ks.map Lean.mkConst)
+    return mkApp4 (Lean.mkConst ``KindsOK.cons) (Lean.mkConst k) ksE
+      (Lean.mkConst (← kindAxiom k)) (← kindsOKProof ks)
 
 /-- `@[jit]` compiles a function of real numbers, vectors and matrices for XLA. -/
 syntax (name := jitAttr) "jit" : attr
@@ -120,13 +111,19 @@ def elabJitDecl : CommandElab := fun stx => do
       let (ins, out, prog) := (pTy.getArg! 0, pTy.getArg! 1, Lean.mkConst (name `program))
       let generic := mkApp4 (Lean.mkConst ``Program.xla_eq) ins out ft prog
       let xlaEq ← try
-          let compiled := mkApp4 (Lean.mkConst ``Program.compile) ins out ft prog
-          let red ← withTransparency .all <| Meta.reduce compiled (skipTypes := false)
-          unless red.isAppOfArity ``Option.some 2 do throwError "did not compile"
-          let p := red.appArg!
-          let hs ← specOKProof 1000000 p
-          let hp ← mkExpectedTypeHint (← mkEqRefl compiled) (← mkEq compiled red)
-          pure (mkAppN (Lean.mkConst ``Program.xla_eq_of) #[ins, out, ft, prog, p, hp, hs])
+          let body := mkApp3 (Lean.mkConst ``Program.body) ins out prog
+          let kindsE := mkApp2 (Lean.mkConst ``Expr.kinds) out body
+          let red ← withTransparency .all <| Meta.reduce kindsE (skipTypes := true)
+          let ks := (← listKinds 1000000 red).eraseDups
+          let ksE ← mkListLit (Lean.mkConst ``StableHLO.OpKind) (ks.map Lean.mkConst)
+          let hd ← kindsOKProof ks
+          let containsE ← withLocalDeclD `k (Lean.mkConst ``StableHLO.OpKind) fun k => do
+            mkLambdaFVars #[k] (← mkAppM ``List.contains #[ksE, k])
+          let allE ← mkAppM ``List.all #[kindsE, containsE]
+          let hall ← mkExpectedTypeHint (← mkEqRefl (Lean.mkConst ``Bool.true))
+            (← mkEq allE (Lean.mkConst ``Bool.true))
+          let hk ← mkAppM ``KindsOK.of_all #[hd, hall]
+          pure (mkAppN (Lean.mkConst ``Program.xla_eq_kinds) #[ins, out, ft, prog, hk])
         catch _ => pure generic
       mkLambdaFVars #[ft] (← mkEqTrans xlaEq (Lean.mkConst (name `run_computes)))
     addDecl <| .thmDecl { name := name `run_spec, levelParams := [], type := runSpec, value := runSpecPf }
