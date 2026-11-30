@@ -35,6 +35,10 @@ jobs:
           - platform: darwin-arm64
             runner: macos-15
             lib: libpjrt_cpu.dylib
+          - platform: darwin-amd64
+            runner: macos-15-intel
+            lib: libpjrt_cpu.dylib
+            copts: --copt=-march=haswell --host_copt=-march=haswell
     steps:
       - name: Check out OpenXLA
         uses: actions/checkout@v7
