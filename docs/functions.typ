@@ -3,7 +3,7 @@
   description: "Everything @[jit] compiles, and what it declares.")
 
 `@[jit] def f … := …` declares the Mathlib function `f` and compiles it. Sizes must be numbers, since
-XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares:
+XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
 
 #table(
   columns: 2,
@@ -65,7 +65,7 @@ non-constant, or loops, and rejects others.
 `f` itself is still declared, as an ordinary Mathlib definition.
 
 The other error `@[jit]` can give says that it failed to build the proof that the program is your
-function. That is a bug in Axle, not in your definition: the reifier checks each step of the proof
+function. That is a bug in Axle, not in your definition. The reifier checks each step of the proof
 as it builds it, and names the lemma and the term where it went wrong. Please report it.
 
 = Limitations

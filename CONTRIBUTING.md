@@ -37,9 +37,9 @@ functionality compiles to existing operations and touches neither the trusted ba
 ## Adding a construct to `@[jit]`
 
 `@[jit]` compiles a term by one rule per construct (`Axle/Reify/Reify.lean`), each with a lemma
-(`Axle/Reify/Rules.lean`). For a construct existing operations compute, such as `Real.cosh x`:
+(`Axle/Reify/Rules.lean`). For a construct existing operations compute, such as `Real.cosh x`, follow these steps.
 
-1. Prove the lemma: the expression the rule builds, viewed as Mathlib's types, is the construct.
+1. Prove the lemma that the expression the rule builds, viewed as Mathlib's types, is the construct.
 2. Add the rule. It must be decided by the shape of the term, without search.
 3. Add a function using it to `Tests/Jit.lean`, run on XLA, and a row to `docs/functions.typ`.
 
@@ -47,7 +47,7 @@ The kernel checks what the reifier assembles, so a wrong rule fails rather than 
 
 ## Adding an operation
 
-When StableHLO has something existing operations cannot express, or express fast:
+When StableHLO has something existing operations cannot express, or express fast, follow these steps.
 
 1. Add the constructor to `FOp` (`Axle/Program/Expr.lean`), with its meaning in `FOp.meaning`.
 2. Give its StableHLO in `FOp.emit` and prove its case of `FOp.emit_spec`, usually `op1_spec`.

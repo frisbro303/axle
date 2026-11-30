@@ -28,7 +28,7 @@ declare axioms. No trusted layer depends on `Axle/Program` or `Axle/Reify`.
 
 To reify is to turn something abstract into data. Lean elaborates a definition into a term built
 from Mathlib's functions, and that term cannot run. The reifier (`Axle/Reify/Reify.lean`) walks it
-and builds a program, an `Expr` that Axle can compile:
+and builds a program, an `Expr` that Axle can compile. Some constructs and what they become follow.
 
 #table(
   columns: 2,
@@ -44,11 +44,11 @@ and builds a program, an `Expr` that Axle can compile:
 Each construct has one rule, and one lemma in `Axle/Reify/Rules.lean`, proven once, which says the
 rule's program computes the construct. For `X * w` the lemma says the contraction's meaning is
 `Matrix.mulVec`. As it builds the program, the reifier combines these lemmas into one proof for your
-function, `f.run_computes`, which Lean's kernel checks. So the reifier is not trusted: a wrong rule
-gives a proof the kernel rejects.
+function, `f.run_computes`, which Lean's kernel checks. So the reifier is not trusted, since a wrong
+rule gives a proof the kernel rejects.
 
 The reifier does not search and does not call `simp`. A construct either has its rule or is an
 error at the declaration, naming the term. Your own definitions are unfolded where they are used.
-Inside `⊞` and `∑`, a term depending on indices becomes a tensor over them: `M[i, j]` is `M`,
+Inside `⊞` and `∑`, a term depending on indices becomes a tensor over them. `M[i, j]` is `M`,
 `M[j, i]` its transpose, `v j` the vector repeated along `i`, and a term without indices a number
 repeated.

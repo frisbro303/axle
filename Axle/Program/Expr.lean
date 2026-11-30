@@ -60,7 +60,7 @@ inductive FOp : List Shape → Shape → Type
   /-- The same entries, in row-major order, in another shape. -/
   | reshape (s t : Shape) (h : s.size = t.size) : FOp [s] t
 
-/-- **What an operation means**: its exact result on exact inputs. -/
+/-- **What an operation means**, its exact result on exact inputs. -/
 noncomputable def FOp.meaning : {ins : List Shape} → {s : Shape} → FOp ins s → Values ins → Value s
   | _, _, .const _ c, _ => fun _ => (c : ℝ)
   | _, _, .eye _, _ => fun i => if i.1 = i.2.1 then 1 else 0
@@ -81,7 +81,7 @@ noncomputable def FOp.meaning : {ins : List Shape} → {s : Shape} → FOp ins s
 
 mutual
 
-/-- **Expressions**: the expression of a program for a tensor of shape `s`. -/
+/-- **Expressions**, the expression of a program for a tensor of shape `s`. -/
 inductive Expr : Shape → Type
   /-- A named value: an input, or a variable of `loop` or `share`. -/
   | arg {s : Shape} (n : Ident) : Expr s

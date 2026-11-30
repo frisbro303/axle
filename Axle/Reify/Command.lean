@@ -22,7 +22,7 @@ namespace Axle.Reify
 
 open Lean Elab Command Meta Term
 
-/-- `@[jit]`: compile a function of real numbers, vectors and matrices for XLA. -/
+/-- `@[jit]` compiles a function of real numbers, vectors and matrices for XLA. -/
 syntax (name := jitAttr) "jit" : attr
 
 /-- `@[jit] def f …`: `f`, and `f.program`, `f.run_computes`, `f.run_spec`, `f.compiles`, `f.run`

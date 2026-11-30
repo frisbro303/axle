@@ -67,8 +67,8 @@ end
 
 mutual
 
-/-- A program whose gradient the reifier compiles: made of operations, with no absolute value,
-square root or sign, dividing only by nonzero constants. -/
+/-- A program whose gradient the reifier compiles, made of operations, with no absolute value,
+square root or sign, and dividing only by nonzero constants. -/
 def Gradable : {t : Shape} → Expr t → Bool
   | _, .arg _ => true
   | _, .op o args => GradableOp o args

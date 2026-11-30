@@ -41,8 +41,8 @@ def pullRight {s : Shape} : BinaryFn → Expr s → Expr s → Expr s → Expr s
 
 mutual
 
-/-- **The backward pass**: the cotangent of `x : sx`, given the cotangent `ct` of `e`. Programs
-that are not made of operations alone (`Supported`) get `0`; the compiler rejects their
+/-- **The backward pass**, the cotangent of `x : sx`, given the cotangent `ct` of `e`. Programs
+that are not made of operations alone (`Supported`) get `0`, and the compiler rejects their
 gradient. -/
 def back (x : Ident) (sx : Shape) : {t : Shape} → Expr t → Expr t → Expr sx
   | t, .arg n, ct => if h : t = sx ∧ n = x then h.1 ▸ ct else .cst sx 0

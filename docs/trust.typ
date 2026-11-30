@@ -10,24 +10,24 @@ computes a function on exact real values, and each step keeps that function the 
 
 - *Reifying*, proven per function. `@[jit]` builds the program with one rule per construct, each
   with a lemma proven once, and assembles them into a proof for your function, `f.run_computes`,
-  which Lean's kernel checks when you declare it. The reifier is not trusted: a wrong rule fails the
+  which Lean's kernel checks when you declare it. The reifier is not trusted, since a wrong rule fails the
   check. #link("/architecture/#the-reifier")[The reifier] explains how it works.
 - *Compiling*, proven for all programs. `Expr.compile_spec` says the StableHLO program computes what
   the program does.
 - *Printing and running*, by the axioms below. They say XLA computes what the printed program
   means, assuming every operation is exact. `f.run_spec` combines all three.
 
-`#print axioms f.run_spec` lists everything a function relies on: Lean's `propext`,
+`#print axioms f.run_spec` lists everything a function relies on, which is Lean's `propext`,
 `Classical.choice` and `Quot.sound`, and Axle's axioms.
 
 = Programs
 
-An expression (`Expr s`) is a tree of nine operations: constants, the identity, entrywise
+An expression (`Expr s`) is a tree of nine operations, namely constants, the identity, entrywise
 functions, broadcasting, batched contraction, batched transposition, sums and reshaping. It also has
 shared values, loops, and reads at a loop counter. Each operation has a meaning (`FOp.meaning`), the
 StableHLO it compiles to (`FOp.emit`), and a proof that they agree (`FOp.emit_spec`).
 
-`f.stablehlo` for `M * x + b`:
+Here is `f.stablehlo` for `M * x + b`.
 
 ```
 func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tensor<2xf32>) -> (tensor<2xf32>) {
@@ -45,7 +45,7 @@ decidable sufficient condition, `Gradable`, inside `f.run_computes`.
 
 = Axle's axioms
 
-The axioms are in `Axle/Trusted/Axioms.lean`, in three parts:
+The axioms are in `Axle/Trusted/Axioms.lean`, in three parts.
 
 - *Each operation.* An operation written as StableHLO computes what the model says (`Op.meaning`).
   Each is checked against its section of the
@@ -54,11 +54,11 @@ The axioms are in `Axle/Trusted/Axioms.lean`, in three parts:
   its results. Checked against the printer.
 - *XLA.* XLA computes what the specification says. A claim about XLA, not Axle.
 
-The axioms are about Axle's typed programs, not their text: `spec.op o` is what the specification
+The axioms are about Axle's typed programs, not their text. `spec.op o` is what the specification
 says the operation `o` computes, as Axle prints it. That the printer prints each operation as its
 docstring says is part of the trusted base, below. Stated on programs, the axioms cannot contradict
-each other: taking each opaque constant to be the meaning satisfies all of them, which
-`Tests/Consistency.lean` proves. Each axiom is also tested: `Tests/Run.lean` runs every operation on
+each other. Taking each opaque constant to be the meaning satisfies all of them, which
+`Tests/Consistency.lean` proves. Each axiom is also tested. `Tests/Run.lean` runs every operation on
 XLA and checks the result, and `Tests/Differential.lean` runs every operation on many generated
 shapes and inputs, comparing XLA with a floating-point evaluator of the meaning. The build fails if
 they disagree, or if an axiom is not tested.
@@ -67,10 +67,10 @@ they disagree, or if an axiom is not tested.
 
 = Floats, and other things outside the axioms
 
-The axioms assume every operation is exact. That is an idealization: read literally, they are false
+The axioms assume every operation is exact. That is an idealization. Read literally, they are false
 for floats, since in `f32` `10⁸ + 1` is `10⁸`. What they establish is that XLA runs the right
 computation, your function's operations in your function's arrangement. What XLA computes differs
-from that in these ways, which no theorem covers:
+from that in these ways, which no theorem covers.
 
 - *Rounding.* XLA computes in `f32` or `f64` and rounds every operation. Axle does not bound the
   difference, which can be large for ill-conditioned problems.
@@ -80,11 +80,11 @@ from that in these ways, which no theorem covers:
   `Real.exp` overflows at about 88.
 - *Numerals.* `0.1` is exactly one tenth in the function. XLA uses the nearest float.
 
-One more thing is assumed: the C bridge (`Axle/Trusted/Runtime/`) passes buffers to XLA and back
+One more thing is assumed. The C bridge (`Axle/Trusted/Runtime/`) passes buffers to XLA and back
 unchanged, and the plugin is the pinned one, checked by SHA-256 and a build-provenance attestation.
 
 = The trusted base
 
-`Axle/Trusted/` holds what the axioms are about: the typed model of StableHLO, its meaning, the
+`Axle/Trusted/` holds what the axioms are about, which is the typed model of StableHLO, its meaning, the
 printer, the axioms, and the runtime. Each file says what is trusted about it, and every operation
 the printer prints is shown in a golden test. #link("/invariants/")[Invariants] lists every check.

@@ -97,7 +97,7 @@ def main():
   description: "Axle against NumPy and JAX on five programs, measured on GitHub.")
 
 Axle, NumPy and JAX on the same five programs and inputs, in `f32` on the CPU, measured on GitHub
-whenever Axle changes: on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]}
+whenever Axle changes, on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]}
 and JAX {versions["jax"]}. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
 
 Each call starts and ends with arrays in host memory, so JAX's and Axle's times include moving data
@@ -132,7 +132,7 @@ The first call compiles the program, in JAX and Axle alike. The median over roun
                      for key, what in PROGRAMS)
     section = f'''{BEGIN}
 Median milliseconds per call over {rounds_text}, in `f32` on the CPU, measured on GitHub whenever
-Axle changes: on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]} and JAX {versions["jax"]}.
+Axle changes, on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]} and JAX {versions["jax"]}.
 [The documentation](https://frisbro303.github.io/axle/performance/) also has the first call.
 
 | Program | NumPy | JAX | Axle |

@@ -29,19 +29,19 @@ macro_rules (kind := arrayType)
   | `($R^[$m, $n]) => `(Matrix (Fin $m) (Fin $n) $R)
   | `($R^[$a, $b, $ds,*]) => `(Fin $a → $R^[$b, $ds,*])
 
-/-- `X[i, j]`: entry `i, j` of a matrix. -/
+/-- `X[i, j]` is entry `i, j` of a matrix. -/
 syntax:max (name := matrixEntry) term noWs "[" term ", " term "]" : term
 
 macro_rules (kind := matrixEntry)
   | `($X[$i, $j]) => `(($X : Matrix _ _ _) $i $j)
 
-/-- `T[i, j, k, …]`: an entry of a tensor of rank three or more. -/
+/-- `T[i, j, k, …]` is an entry of a tensor of rank three or more. -/
 syntax:max (name := tensorEntry) term noWs "[" term ", " term ", " term,+ "]" : term
 
 macro_rules (kind := tensorEntry)
   | `($T[$i, $j, $ks,*]) => `($T $i $j $ks*)
 
-/-- `⊞ i => b`: the vector with entry `b` at `i`, and `⊞ i j => b` the matrix. -/
+/-- `⊞ i => b` is the vector with entry `b` at `i`, and `⊞ i j => b` the matrix. -/
 syntax (name := build) "⊞ " ident+ " => " term : term
 
 macro_rules (kind := build)
@@ -69,7 +69,7 @@ instance {m n : ℕ} : HMul (Matrix (Fin m) (Fin n) ℝ) (Fin n → ℝ) (Fin m 
 theorem mul_vec_eq {m n : ℕ} (X : Matrix (Fin m) (Fin n) ℝ) (w : Fin n → ℝ) :
     X * w = X.mulVec w := rfl
 
-/-- `∇ f x`: the gradient of `f` at `x`, the derivative of `f` along each unit vector. Where `f` is
+/-- `∇ f x` is the gradient of `f` at `x`, the derivative of `f` along each unit vector. Where `f` is
 not differentiable, Mathlib's derivative, and so the gradient, is `0`. -/
 noncomputable def nabla {n : ℕ} (f : (Fin n → ℝ) → ℝ) (x : Fin n → ℝ) : Fin n → ℝ :=
   fun i => fderiv ℝ f x (Pi.single i 1)

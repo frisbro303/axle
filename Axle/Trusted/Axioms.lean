@@ -62,7 +62,7 @@ noncomputable opaque exec {ins out : List TensorType} (p : Prog ins out) : Vals 
 /-! ## Each operation -/
 
 /-- `stablehlo.constant`, as Axle prints it, is a tensor with every entry the literal `c`, read as an
-exact value: for a float, the literal itself, though Axle prints the nearest float, and rounding to
+exact value. For a float that is the literal itself. Axle prints the nearest float, and rounding to
 it is outside the axioms like every other rounding ([specification](https://openxla.org/stablehlo/spec#constant)). -/
 axiom spec_constant (t : TensorType) (c : t.elem.Lit) :
     spec.op (Op.constant t c) = (Op.constant t c).meaning
@@ -125,7 +125,7 @@ axiom spec_compare_eq (t : TensorType) :
 it is false ([specification](https://openxla.org/stablehlo/spec#select)). -/
 axiom spec_select (t : TensorType) : spec.op (Op.select t) = (Op.select t).meaning
 
-/-- `stablehlo.broadcast_in_dim` onto new leading dimensions `s` repeats a tensor of shape `t`: entry
+/-- `stablehlo.broadcast_in_dim` onto new leading dimensions `s` repeats a tensor of shape `t`. Entry
 `[i, j]` of the result, for positions `i` of `s` and `j` of `t`, is entry `[j]` of the operand
 ([specification](https://openxla.org/stablehlo/spec#broadcast_in_dim)). -/
 axiom spec_broadcast (e : ElemType) (s t : Shape) :
@@ -149,7 +149,7 @@ the slice `x[c]`, where `c` is `k` clamped to `0, …, n - 1`
 axiom spec_dynamicSlice (e : ElemType) (n : Nat) (s : Shape) :
     spec.op (Op.dynamicSlice e n s) = (Op.dynamicSlice e n s).meaning
 
-/-- `stablehlo.reshape` computes a tensor of shape `s` with the same entries in row-major order: entry
+/-- `stablehlo.reshape` computes a tensor of shape `s` with the same entries in row-major order. Entry
 number `q` of the result, counting in row-major order, is entry number `q` of the operand
 ([specification](https://openxla.org/stablehlo/spec#reshape)). -/
 axiom spec_reshape (t : TensorType) (s : Shape) (h : t.shape.size = s.size) :
@@ -157,18 +157,18 @@ axiom spec_reshape (t : TensorType) (s : Shape) (h : t.shape.size = s.size) :
 
 /-! ## Programs -/
 
-/-- A module Axle prints computes what the specification says its `func.func @main` does: each
-operation in order, each value named once and used later, each `stablehlo.while` running its body
-while its `i32` counter, from `0`, is below its bound, and `return` giving the results. In Lean:
-the program's meaning with each operation meaning what the specification says it computes
-([specification](https://openxla.org/stablehlo/spec#programs)). -/
+/-- A module Axle prints computes what the specification says its `func.func @main` does. It applies
+each operation in order, names each value once and uses it later, runs the body of each
+`stablehlo.while` while its `i32` counter, from `0`, is below its bound, and gives its results with
+`return`. In Lean, that is the program's meaning with each operation meaning what the specification
+says it computes ([specification](https://openxla.org/stablehlo/spec#programs)). -/
 axiom spec_module {ins out : List TensorType} (p : Prog ins out) :
     spec.module p = p.meaningWith fun o => spec.op o
 
 /-! ## XLA -/
 
 /-- XLA, running a module Axle prints, computes what the StableHLO specification says it computes,
-on exact values. This is the one claim about XLA rather than about Axle: that XLA implements the
+on exact values. This is the one claim about XLA rather than about Axle, that XLA implements the
 specification. That it does so in `f32` or `f64`, rounding each operation, is outside the axioms. -/
 axiom xla_implements_spec {ins out : List TensorType} (p : Prog ins out) :
     exec p = spec.module p

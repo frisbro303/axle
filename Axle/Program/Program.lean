@@ -52,7 +52,7 @@ theorem ValueFn.uncurry_curry {R : Type} : (ins : List Shape) → (g : Values in
   | [], _, _ => rfl
   | _ :: ss, g, xs => ValueFn.uncurry_curry ss (fun vs => g (xs.1, vs)) xs.2
 
-/-- **What a program means**: the function of real tensors it computes, taking its inputs one by
+/-- **What a program means**, the function of real tensors it computes, taking its inputs one by
 one. -/
 noncomputable def Program.meaning {ins : List Shape} {out : Shape} (P : Program ins out) :
     ValueFn ins (Value out) :=
@@ -78,7 +78,7 @@ def inputBindings : (ins : List Shape) → ℕ → List Binding
   | [], _ => []
   | s :: ins, i => (.input i, .tensor s) :: inputBindings ins (i + 1)
 
-/-- **`P` compiles**: every name it reads is bound, an input or a variable of `share` or `loop`
+/-- **`P` compiles** when every name it reads is bound, an input or a variable of `share` or `loop`
 in scope, and every loop has fewer than `2³¹` steps. -/
 def Program.Bound {ins : List Shape} {out : Shape} (P : Program ins out) : Bool :=
   P.body.Bound (inputBindings ins 0)
@@ -175,7 +175,7 @@ theorem spec_op_meaning : {ins : List TensorType} → {t : TensorType} → (o : 
   | _, _, .dynamicSlice e n s => spec_dynamicSlice e n s
   | _, _, .reshape t s h => spec_reshape t s h
 
-/-- **XLA computes what a program means**: running the StableHLO Axle prints for a program computes,
+/-- **XLA computes what a program means.** Running the StableHLO Axle prints for a program computes,
 on exact values, the program's meaning. -/
 theorem xla_computes {ins out : List TensorType} (p : Prog ins out) :
     exec p = p.meaning := by
@@ -188,7 +188,7 @@ end StableHLO
 
 /-! ## What XLA computes -/
 
-/-- **What `P.run` returns**, on exact values, when it returns: what XLA computes
+/-- **What `P.run` returns**, on exact values, when it returns. That is what XLA computes
 (`StableHLO.exec`) running the StableHLO `P` compiles to, in `ft`. If `P` does not compile, `P.run`
 fails instead of returning, and this is `P.meaning`. -/
 noncomputable def Program.xla {ins : List Shape} {out : Shape} (ft : FloatType)
@@ -198,9 +198,9 @@ noncomputable def Program.xla {ins : List Shape} {out : Shape} (ft : FloatType)
     | some p => (StableHLO.exec p (toVals ft xs)).1
     | none => ValueFn.uncurry ins P.meaning xs
 
-/-- **What runs computes the program**: what `P.run` returns, when it returns, is `P.meaning`. This
-depends on Axle's assumption, `StableHLO.xla_computes`, that XLA computes the meaning of the
-StableHLO Axle prints. -/
+/-- **What runs computes the program.** What `P.run` returns, when it returns, is `P.meaning`. This
+follows from `StableHLO.xla_computes`, which rests on Axle's axioms, that XLA computes the meaning of
+the StableHLO Axle prints. -/
 theorem Program.xla_eq {ins : List Shape} {out : Shape} (ft : FloatType) (P : Program ins out) :
     P.xla ft = P.meaning := by
   rw [← ValueFn.curry_uncurry ins P.meaning, Program.xla]
@@ -226,15 +226,15 @@ instance {ft : FloatType} {s : Shape} {ss : List Shape} {R G : Type} [Curry ft s
     Curry ft (s :: ss) R (Tensor s ft → G) :=
   ⟨fun f t => Curry.curry (ins := ss) fun ts => f (t, ts)⟩
 
-/-- The float types programs run in. `f32` is the default: it is chosen when nothing else fixes
-the float type. -/
+/-- The float types programs run in. `f32` is the default, chosen when nothing else fixes the float
+type. -/
 class RunsIn (ft : FloatType) : Prop
 
 @[default_instance] instance : RunsIn .f32 := ⟨⟩
 instance : RunsIn .f64 := ⟨⟩
 
-/-- **Run a program on XLA**, in the float type of its tensors (`f32` by default): the StableHLO it
-compiles to (`Program.compile_meaning`), compiled by XLA once and cached. -/
+/-- **Run a program on XLA**, in the float type of its tensors (`f32` by default). It runs the
+StableHLO the program compiles to (`Program.compile_meaning`), compiled by XLA once and cached. -/
 def Program.run {ins : List Shape} {out : Shape} {ft : FloatType} [RunsIn ft] {G : Type}
     [Curry ft ins (IO (Tensor out ft)) G] (P : Program ins out) : G :=
   let text := (P.compile ft).map (·.toModule)

@@ -70,8 +70,8 @@ private opaque Buffer.f32At (b : @& Buffer) (k : USize) : Float32
 @[extern "axle_buffer_f64_get"]
 private opaque Buffer.f64At (b : @& Buffer) (k : USize) : Float
 
-/-- A tensor of floats of type `ft` (by default `f32`), row-major: in host memory, or held by XLA
-after a program computed it. -/
+/-- A tensor of floats of type `ft` (by default `f32`), in row-major order, held in host memory or
+by XLA after a program computed it. -/
 structure Tensor (s : Shape) (ft : FloatType := .f32) where
   private mk ::
   /-- The `s.size` entries. -/

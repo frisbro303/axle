@@ -3,7 +3,7 @@
   description: "Axle against NumPy and JAX on five programs, measured on GitHub.")
 
 Axle, NumPy and JAX on the same five programs and inputs, in `f32` on the CPU, measured on GitHub
-whenever Axle changes: on AMD EPYC 9V74 80-Core Processor, at commit `e60c337ca68f` (2026-11-30), with NumPy 2.5.5
+whenever Axle changes, on AMD EPYC 9V74 80-Core Processor, at commit `e60c337ca68f` (2026-11-30), with NumPy 2.5.5
 and JAX 0.12.1. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
 
 Each call starts and ends with arrays in host memory, so JAX's and Axle's times include moving data

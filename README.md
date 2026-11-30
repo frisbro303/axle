@@ -29,14 +29,14 @@ theorem loss_nonneg (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : 0 ≤ loss X 
 ```
 
 `loss` is a Mathlib function, so theorems about it are Mathlib theorems. `@[jit]` compiles it to
-`loss.run` and proves `loss.run_spec`: what `loss.run` returns is `loss`, from Axle's axioms. `∇` is
+`loss.run` and proves `loss.run_spec`, that what `loss.run` returns is `loss`, from Axle's axioms. `∇` is
 reverse-mode differentiation, proven to compute Mathlib's gradient. Running needs no proofs.
 
 ## Performance
 
 <!-- performance: written by Bench/render.py -->
 Median milliseconds per call over 5 rounds, in `f32` on the CPU, measured on GitHub whenever
-Axle changes: on AMD EPYC 9V74 80-Core Processor, at commit `e60c337ca68f` (2026-11-30), with NumPy 2.5.5 and JAX 0.12.1.
+Axle changes, on AMD EPYC 9V74 80-Core Processor, at commit `e60c337ca68f` (2026-11-30), with NumPy 2.5.5 and JAX 0.12.1.
 [The documentation](https://frisbro303.github.io/axle/performance/) also has the first call.
 
 | Program | NumPy | JAX | Axle |
@@ -50,7 +50,7 @@ Axle changes: on AMD EPYC 9V74 80-Core Processor, at commit `e60c337ca68f` (2026
 
 ## What is trusted
 
-Axle's axioms, in `Axle/Trusted/Axioms.lean`: each StableHLO operation computes what the
+Axle's axioms, in `Axle/Trusted/Axioms.lean`, say that each StableHLO operation computes what the
 specification says, a printed module computes its operations in order, and XLA computes what the
 specification says. `#print axioms f.run_spec` lists them. Everything else, the front end and the
 compiler included, is checked by Lean's kernel. Rounding is not analysed. See

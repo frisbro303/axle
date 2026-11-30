@@ -88,32 +88,30 @@ noncomputable def CompareDir.eval (d : CompareDir) : (e : ElemType) → e.Val �
 /-- A start index clamped to `0, …, n - 1`, as `dynamic_slice` clamps it. -/
 def clampIndex (n : ℕ) (h : 0 < n) (z : ℤ) : Fin n := ⟨min z.toNat (n - 1), by omega⟩
 
-/-- **What an operation means**: its exact result on exact operands. Each clause is the
+/-- **What an operation means**, its exact result on exact operands. Each clause is the
 specification's description of the operation, read over the real numbers, and is reviewed against
-its section:
+its section, linked below.
 
-* `constant` ([spec](https://openxla.org/stablehlo/spec#constant)): every entry is the literal `c`.
-* `iota` ([spec](https://openxla.org/stablehlo/spec#iota)): the entry at a position is its coordinate along `dim`, counting from
-  zero.
+* `constant` ([spec](https://openxla.org/stablehlo/spec#constant)) has every entry the literal `c`.
+* `iota` ([spec](https://openxla.org/stablehlo/spec#iota)) has at each position its coordinate along `dim`, counting from zero.
 * `unary` ([negate](https://openxla.org/stablehlo/spec#negate), [abs](https://openxla.org/stablehlo/spec#abs), [sqrt](https://openxla.org/stablehlo/spec#sqrt),
-  [exponential](https://openxla.org/stablehlo/spec#exponential), [sign](https://openxla.org/stablehlo/spec#sign)): the function at each position.
+  [exponential](https://openxla.org/stablehlo/spec#exponential), [sign](https://openxla.org/stablehlo/spec#sign)) applies the function at each position.
 * `binary` ([add](https://openxla.org/stablehlo/spec#add), [subtract](https://openxla.org/stablehlo/spec#subtract), [multiply](https://openxla.org/stablehlo/spec#multiply),
-  [divide](https://openxla.org/stablehlo/spec#divide)): the function of the two entries at each position.
-* `compare` ([spec](https://openxla.org/stablehlo/spec#compare)): at each position, whether the two entries compare as
+  [divide](https://openxla.org/stablehlo/spec#divide)) applies the function to the two entries at each position.
+* `compare` ([spec](https://openxla.org/stablehlo/spec#compare)) says at each position whether the two entries compare as
   `comparison_direction` says.
-* `select` ([spec](https://openxla.org/stablehlo/spec#select)): at each position, the entry of `on_true` where `pred` is true and
-  of `on_false` where it is false.
-* `broadcast` ([spec](https://openxla.org/stablehlo/spec#broadcast_in_dim)): `broadcast_in_dim` with `broadcast_dimensions` the
+* `select` ([spec](https://openxla.org/stablehlo/spec#select)) takes at each position the entry of `on_true` where `pred` is true
+  and of `on_false` where it is false.
+* `broadcast` ([spec](https://openxla.org/stablehlo/spec#broadcast_in_dim)) is `broadcast_in_dim` with `broadcast_dimensions` the
   trailing dimensions, so entry `[i, j]` of the result, for `i` in the new leading dimensions `s`,
   is entry `[j]` of the operand.
-* `dotGeneral` ([spec](https://openxla.org/stablehlo/spec#dot_general)): with batch dimensions `b` leading in both operands and
-  contracting dimensions `k`, entry `[p, i, j]` is the sum over `l` of `x[p, i, l] · y[p, l, j]`.
-* `transpose` ([spec](https://openxla.org/stablehlo/spec#transpose)): the permutation that keeps `b` and swaps the blocks `s` and
+* `dotGeneral` ([spec](https://openxla.org/stablehlo/spec#dot_general)), with batch dimensions `b` leading in both operands and
+  contracting dimensions `k`, has at `[p, i, j]` the sum over `l` of `x[p, i, l] · y[p, l, j]`.
+* `transpose` ([spec](https://openxla.org/stablehlo/spec#transpose)) is the permutation that keeps `b` and swaps the blocks `s` and
   `t`, so entry `[p, j, i]` of the result is entry `[p, i, j]` of the operand.
-* `dynamicSlice` ([spec](https://openxla.org/stablehlo/spec#dynamic_slice)): one slice along the leading dimension, at the start
+* `dynamicSlice` ([spec](https://openxla.org/stablehlo/spec#dynamic_slice)) is one slice along the leading dimension, at the start
   index clamped to `0, …, n - 1`, as the specification clamps start indices so that the slice fits.
-* `reshape` ([spec](https://openxla.org/stablehlo/spec#reshape)): the same entries in row-major order, which the specification
-  keeps. -/
+* `reshape` ([spec](https://openxla.org/stablehlo/spec#reshape)) keeps the entries in row-major order, as the specification does. -/
 noncomputable def Op.meaning : {ins : List TensorType} → {t : TensorType} → Op ins t → Vals ins →
     t.Val
   | _, _, .constant t c, _ => fun _ => t.elem.litVal c

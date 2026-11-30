@@ -15,7 +15,7 @@ rests on Axle's axioms (`Axle/Trusted/Axioms.lean`). The documentation is at
 - When a check fails, fix the code, not the check. Never weaken a statement pinned in
   `Tests/Statements.lean`, update a golden text in `Tests/Ops.lean` to match new output, or add an
   exception to a check unless asked to, and then declare it.
-- Declare changes in the commit message: `Trusted: <what, and why it still matches StableHLO>` for
+- Declare changes in the commit message, with `Trusted: <what, and why it still matches StableHLO>` for
   `Axle/Trusted/` and golden texts, `Checks: <what, and why>` for checks, workflows, hooks,
   `docs/generate.lean`, the toolchain, `CONTRIBUTING.md` and this file. CI rejects commits without.
 - No `sorry`, `native_decide`, `axiom` outside `Axle/Trusted/Axioms.lean`, and no `unsafe`, `opaque`,
@@ -33,9 +33,9 @@ open scoped Matrix
 @[jit] def loss (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ := ‖X * w - y‖₂²
 ```
 
-- Types: `ℝ`, `ℝ^[n]` (`Fin n → ℝ`), `ℝ^[m, n]` (`Matrix (Fin m) (Fin n) ℝ`), `ℝ^[a, b, c]`
+- The types are `ℝ`, `ℝ^[n]` (`Fin n → ℝ`), `ℝ^[m, n]` (`Matrix (Fin m) (Fin n) ℝ`), `ℝ^[a, b, c]`
   (`Fin a → Matrix …`). Sizes are numbers.
-- Constructs: arithmetic, `A * B`, `A * x`, `Aᵀ`, `1`, `c • x`, `⟪x, y⟫`, `‖x‖₂²`, `Real.exp`,
+- The constructs are arithmetic, `A * B`, `A * x`, `Aᵀ`, `1`, `c • x`, `⟪x, y⟫`, `‖x‖₂²`, `Real.exp`,
   `Real.sqrt`, `|x|`, `x ^ 2`, numerals, `⊞ i j => e`, entries `x i`, `A[i, j]`, `T[i, j, k]` in
   binding order, `∑ i, e`, `let`, `f^[n] x`, `Fin.foldl`, `∇ f x`, and the user's own definitions.
   Unsupported terms fail at the declaration, naming the term. `docs/functions.typ` has the table.
@@ -43,7 +43,7 @@ open scoped Matrix
   `f.program`, `f.run_computes` (the program is `f`, standard axioms only), `f.run_spec` (what
   `f.run` returns is `f`, from Axle's axioms) and `f.compiles` (`f.run` does not fail before
   reaching XLA).
-- `Tensor s ft`: `Tensor.ofList`, `fill`, `ofFn`, `toList`, `get`. `f32` by default.
+- `Tensor s ft` has `Tensor.ofList`, `fill`, `ofFn`, `toList` and `get`, and is `f32` by default.
 - Functions over `ℝ` do not run in Lean. `f.run` only works in the built library or tests, not in
   a scratch file.
 
@@ -72,7 +72,7 @@ open scoped Matrix
   `Axle/Trusted/` rebuilds almost everything, about ten minutes. Run the full suite once before
   committing.
 - `lake env lean file.lean` checks a scratch file but does not rebuild its imports. Build them first.
-- Generate many outputs in one Lean run, not one process each: each run loads Mathlib.
+- Generate many outputs in one Lean run, not one process each, since each run loads Mathlib.
 - `lake env lean docs/generate.lean` writes `docs/reference.typ` and `docs/axioms.typ`.
 - `lake env leanchecker <Module>` replays a module through the kernel, as CI does.
 
@@ -86,9 +86,9 @@ reference, compiling examples). `docs/invariants.typ` lists each with what check
 
 ## Common changes
 
-- A new construct for `@[jit]`: a rule in `Axle/Reify/Reify.lean`, its lemma in `Rules.lean`, a test
+- A new construct for `@[jit]` needs a rule in `Axle/Reify/Reify.lean`, its lemma in `Rules.lean`, a test
   in `Tests/Jit.lean`, a row in `docs/functions.typ`.
-- A new operation: `FOp` and `FOp.meaning`, `FOp.emit` and its proof, the backward pass, and if the
+- A new operation needs `FOp` and `FOp.meaning`, `FOp.emit` and its proof, the backward pass, and if the
   model lacks the StableHLO operation, `StableHLO.Op`, its meaning, its text and its axiom, a golden
   test, its pinned statement, its clause in `Tests/Consistency.lean`, a checked run in
   `Tests/Run.lean`, and its clause and cases in `Tests/Differential.lean`. `CONTRIBUTING.md` has the

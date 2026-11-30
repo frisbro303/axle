@@ -37,7 +37,7 @@ def sections : List (String × String × List Entry) :=
        ⟨``Axle.Tensor.toList, none⟩, ⟨``Axle.Tensor.rows, none⟩,
        ⟨``Axle.StableHLO.FloatType, none⟩, ⟨``Axle.RunsIn, none⟩]),
     ("Programs",
-      "What `@[jit]` builds: `f.program`, which `f.run_computes` says computes `f`.",
+      "What `@[jit]` builds, `f.program`, which `f.run_computes` says computes `f`.",
       [⟨``Axle.Program, none⟩, ⟨``Axle.Program.meaning, none⟩, ⟨``Axle.Program.compile, none⟩,
        ⟨``Axle.Program.compile_meaning, none⟩, ⟨``Axle.Program.Bound, none⟩,
        ⟨``Axle.Program.compile_isSome, none⟩, ⟨``Axle.Program.run, none⟩,
