@@ -16,8 +16,25 @@ The plugin is built from the XLA commit JAX 0.12.1 uses, by Axle's Plugins workf
 Apple silicon and Linux on x86-64 and ARM64. On x86-64 it needs AVX2 and FMA, as JAX does. The build
 needs network access once, `curl`, `tar`, `sha256sum` or `shasum`, and a C compiler.
 
+= NVIDIA GPUs
+
+On Linux with an NVIDIA GPU and CUDA 12, run functions on the GPU with JAX's CUDA plugin. `lake build
+pjrt_cuda` fetches it from the `jax-cuda12-pjrt` wheel of JAX 0.12.1, checks it against a pinned
+SHA-256, and puts it under `.lake/build/pjrt`. Then point `AXLE_PJRT_PLUGIN` at it.
+
+```
+lake build pjrt_cuda
+export AXLE_PJRT_PLUGIN=$(ls .lake/build/pjrt/cuda-*/xla_cuda_plugin.so)
+```
+
+The plugin needs CUDA 12's libraries, cuDNN among them, where the dynamic loader finds them. CI
+checks that the plugin loads and fits Axle's PJRT interface, on a machine without a GPU. Running on
+a GPU is not tested.
+
+= Other hardware
+
 For other hardware, point `AXLE_PJRT_PLUGIN` at its PJRT plugin.
 
 ```
-export AXLE_PJRT_PLUGIN=/path/to/pjrt_c_api_gpu_plugin.so
+export AXLE_PJRT_PLUGIN=/path/to/plugin.so
 ```

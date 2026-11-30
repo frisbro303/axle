@@ -84,6 +84,37 @@ target pjrt_cpu pkg : Unit := Job.async do
     untar tarball dir
     IO.FS.removeFile tarball
 
+/-- The JAX release whose XLA commit is `xlaCommit`. -/
+def jaxRelease : String := "0.12.1"
+
+/-- JAX's CUDA 12 PJRT plugin for each platform JAX publishes it for, from the `jax-cuda12-pjrt`
+wheel of `jaxRelease`: the prefix of Lean's target triple, the wheel, and its SHA-256. -/
+def pjrtCudaWheels : List (String × String × String) := [
+  ("x86_64-unknown-linux",
+    "https://files.pythonhosted.org/packages/98/be/73f5d45091fdd9ac3906411391d9d969e2b9c590128ac15bdc5e7bfa4041/jax_cuda12_pjrt-0.12.1-py3-none-manylinux_2_27_x86_64.whl",
+    "37e8f85c75dff29d5626e4a3a57124e2afdb641f79111fc4e462ecf66bbd1342"),
+  ("aarch64-unknown-linux",
+    "https://files.pythonhosted.org/packages/82/8c/f4d1018969adccd24184daa8e39918a52c695f67620b1f4700941c9d2cdc/jax_cuda12_pjrt-0.12.1-py3-none-manylinux_2_27_aarch64.whl",
+    "f32808c366a2e7bab7c7b0a4b0898dadd5a7affe42431a3726a72be5c00e5462")]
+
+/-- JAX's CUDA plugin, for running on an NVIDIA GPU with CUDA 12, built only on request
+(`lake build pjrt_cuda`): the plugin of the `jax-cuda12-pjrt` wheel, checked by its SHA-256, under
+`.lake/build/pjrt/cuda-<jaxRelease>`. Setting `AXLE_PJRT_PLUGIN` to it runs functions on the GPU. -/
+target pjrt_cuda pkg : System.FilePath := Job.async do
+  let some (_, url, sha) := pjrtCudaWheels.find? fun (p, _) => System.Platform.target.startsWith p
+    | error "JAX publishes its CUDA plugin for Linux on x86-64 and ARM64 only"
+  let dir := pkg.buildDir / "pjrt" / s!"cuda-{jaxRelease}"
+  let file := dir / "xla_cuda_plugin.so"
+  addPureTrace sha "pjrtCudaSha256"
+  buildFileUnlessUpToDate' file do
+    IO.FS.createDirAll dir
+    let wheel := dir / "jax_cuda12_pjrt.whl"
+    downloadChecked url wheel sha
+    proc { cmd := "unzip", args := #["-o", "-j", wheel.toString,
+      "jax_plugins/xla_cuda12/xla_cuda_plugin.so", "-d", dir.toString] }
+    IO.FS.removeFile wheel
+  return file
+
 /-- The C bridge, compiled against the fetched header, with the path of the CPU plugin built in. It
 must compile without warnings. With `AXLE_SANITIZE` set, it is built with AddressSanitizer and
 UndefinedBehaviorSanitizer, which CI uses to check the bridge's memory handling. -/

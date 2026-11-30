@@ -148,6 +148,41 @@ jobs:
           lake build Tests.Run 2>&1 | tee run.log
           grep -q "Built Tests.Run" run.log
 
+  cuda:
+    name: Load the CUDA plugin
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Restore Lake build
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            .lake
+            !.lake/packages/mathlib/.lake/build
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.lean') }}-${{ github.sha }}
+
+      - name: Fetch prebuilt Mathlib
+        run: lake exe cache get
+
+      - name: Load the plugin, which fails only for want of a GPU
+        run: |
+          lake build axle-bench pjrt_cuda
+          plugin=$(ls .lake/build/pjrt/cuda-*/xla_cuda_plugin.so)
+          AXLE_PJRT_PLUGIN="$plugin" .lake/build/bin/axle-bench > load.log 2>&1 || true
+          cat load.log
+          if grep -qE "dlopen|PJRT C API" load.log; then
+            echo "the CUDA plugin does not load, or does not fit Axle's PJRT C API"; exit 1
+          fi
+          grep -qE "plugin initialize|client create|no devices" load.log
+
   kernel:
     name: Replay through the kernel
     needs: test
