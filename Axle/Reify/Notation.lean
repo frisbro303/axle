@@ -1,5 +1,6 @@
 import Mathlib.Data.Matrix.Mul
 import Mathlib.Analysis.Calculus.FDeriv.Basic
+import Axle.Tensor.Shape
 
 /-! # Notation for numerical functions
 
@@ -69,10 +70,31 @@ instance {m n : ℕ} : HMul (Matrix (Fin m) (Fin n) ℝ) (Fin n → ℝ) (Fin m 
 theorem mul_vec_eq {m n : ℕ} (X : Matrix (Fin m) (Fin n) ℝ) (w : Fin n → ℝ) :
     X * w = X.mulVec w := rfl
 
-/-- `∇ f x` is the gradient of `f` at `x`, the derivative of `f` along each unit vector. Where `f` is
-not differentiable, Mathlib's derivative, and so the gradient, is `0`. -/
-noncomputable def nabla {n : ℕ} (f : (Fin n → ℝ) → ℝ) (x : Fin n → ℝ) : Fin n → ℝ :=
-  fun i => fderiv ℝ f x (Pi.single i 1)
+/-- The gradient of a function of a tensor of shape `s`, read as Mathlib's types: at each position,
+the derivative of `f` along the tensor that is `1` there and `0` elsewhere. -/
+noncomputable def gradView {s : Shape} (f : View s → ℝ) (x : View s) : View s :=
+  Value.view fun i => fderiv ℝ (fun w : Value s => f w.view) (Value.ofView x) (Pi.single i 1)
+
+/-- The types of tensors of shape `s`: real numbers, matrices, and functions of `Fin n` to them,
+such as vectors. Each is `View s`, by `toView` and `ofView`, which are the identity. -/
+class HasShape (α : Type) (s : outParam Shape) where
+  /-- A tensor as Mathlib's curried functions. -/
+  toView : α → View s
+  /-- Mathlib's curried functions as a tensor. -/
+  ofView : View s → α
+
+instance : HasShape ℝ [] := ⟨id, id⟩
+
+instance {m n : ℕ} : HasShape (Matrix (Fin m) (Fin n) ℝ) [m, n] := ⟨id, id⟩
+
+instance {n : ℕ} {α : Type} {s : Shape} [HasShape α s] : HasShape (Fin n → α) (n :: s) :=
+  ⟨fun x i => HasShape.toView (x i), fun x i => HasShape.ofView (x i)⟩
+
+/-- `∇ f x` is the gradient of `f` at `x`, for `x` a vector, a matrix or a tensor of any rank: at
+each position, the derivative of `f` along the tensor that is `1` there and `0` elsewhere. Where `f`
+is not differentiable, Mathlib's derivative, and so the gradient, is `0`. -/
+noncomputable def nabla {α : Type} {s : Shape} [HasShape α s] (f : α → ℝ) (x : α) : α :=
+  HasShape.ofView (gradView (fun v => f (HasShape.ofView v)) (HasShape.toView x))
 
 @[inherit_doc nabla]
 notation "∇" => nabla

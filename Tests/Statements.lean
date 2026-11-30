@@ -11,7 +11,9 @@ must be fixed, not the statement made easier.
   runs exactly the StableHLO `Program.compile` produces.
 * `Program.compile_isSome`, and the theorem `@[jit]` declares from it (here `loss.compiles`):
   programs whose names are bound compile, so `Program.run` does not fail before reaching XLA.
-* `back_gradient`, `view_gradientOf` and `grad_view`: the backward pass computes Mathlib's gradient.
+* `back_gradient`, `view_gradientOf`, `grad_view` and `nabla_vector`: the backward pass computes
+  Mathlib's gradient, of a function of a tensor of any shape, and on vectors that is the derivative
+  along each unit vector.
 * `meaning_eq`, and the theorem `@[jit]` declares for a function (here `loss.run_computes`): the
   program is the function, as stated for users.
 * Axle's axioms (`Axle/Trusted/Axioms.lean`), `Program.xla` and `Program.xla_eq`, and the theorem
@@ -72,19 +74,24 @@ info: @Axle.back_gradient : ∀ {x : Axle.Ident} {sx : Axle.Shape} {ρ : Axle.NE
 #guard_msgs in #check @Axle.back_gradient
 
 /--
-info: @Axle.view_gradientOf : ∀ {n : ℕ} (φ : (Fin n → ℝ) → ℝ) (v : Axle.Value [n]),
-  (Axle.gradientOf (fun w => φ w.view) v).view = ∇ φ v.view
+info: @Axle.view_gradientOf : ∀ {s : Axle.Shape} (φ : Axle.View s → ℝ) (v : Axle.Value s),
+  (Axle.gradientOf (fun w => φ w.view) v).view = Axle.gradView φ v.view
 -/
 #guard_msgs in #check @Axle.view_gradientOf
 
 /--
-info: Axle.Reify.grad_view : ∀ (ρ : Axle.NEnv) (n : ℕ) (k : Axle.Ident) (a : Axle.Expr [n]) (b : Axle.Expr []) (X : Fin n → ℝ)
-  (φ : (Fin n → ℝ) → ℝ),
+info: Axle.Reify.grad_view : ∀ (ρ : Axle.NEnv) (s : Axle.Shape) (k : Axle.Ident) (a : Axle.Expr s) (b : Axle.Expr [])
+  (X : Axle.View s) (φ : Axle.View s → ℝ),
   (Axle.Expr.eval ρ a).view = X →
-    (∀ (u : Axle.Value [n]), (Axle.Expr.eval (ρ.set [n] k u) b).view = φ u.view) →
-      Axle.Gradable b = true → (Axle.Expr.eval ρ (Axle.Reify.gradE n k a b)).view = ∇ φ X
+    (∀ (u : Axle.Value s), (Axle.Expr.eval (ρ.set s k u) b).view = φ u.view) →
+      Axle.Gradable b = true → (Axle.Expr.eval ρ (Axle.Reify.gradE s k a b)).view = Axle.gradView φ X
 -/
 #guard_msgs in #check @Axle.Reify.grad_view
+
+/--
+info: @Axle.nabla_vector : ∀ {n : ℕ} (f : (Fin n → ℝ) → ℝ) (x : Fin n → ℝ), ∇ f x = fun j => (fderiv ℝ f x) (Pi.single j 1)
+-/
+#guard_msgs in #check @Axle.nabla_vector
 
 /--
 info: @Axle.Reify.meaning_eq : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program ins out)

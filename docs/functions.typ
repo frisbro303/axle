@@ -46,7 +46,7 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
   [`∑ i, e`], [a sum over `Fin n`],
   [`let y := v; e`], [`v` computed once],
   [`f^[n] x`, `Fin.foldl n (fun x i => e) x₀`], [`n` steps, as one loop],
-  [`∇ f x`], [the gradient of `f : ℝ^[n] → ℝ` at `x`],
+  [`∇ f x`], [the gradient of `f` at `x`, for `x` a vector, a matrix or a tensor of any rank],
   [your own definitions], [compiled where they are used],
 )
 
@@ -59,10 +59,15 @@ product of tensors that depend on the index of `⊞` is one batched operation ov
 
 = Gradients
 
-`∇ f x` is defined from Mathlib's derivative, and `0` where `f` has none. `@[jit]` compiles it by
-reverse-mode differentiation, proven to be Mathlib's gradient where every operation has a
-derivative. So it differentiates only functions without `|·|`, `Real.sqrt`, division by a
-non-constant, or loops, and rejects others.
+`∇ f x` is defined from Mathlib's derivative, and `0` where `f` has none. At each position of `x` it
+is the derivative of `f` along the tensor that is `1` there and `0` elsewhere, and for a vector
+`nabla_vector` says it is `fderiv ℝ f x (Pi.single j 1)` at `j`. `x` can be a vector, a matrix or a
+tensor of any rank, so `∇ (fun W => ‖W * x - y‖₂²) W` is the gradient of a loss with respect to
+weights `W`.
+
+`@[jit]` compiles `∇` by reverse-mode differentiation, proven to be Mathlib's gradient where every
+operation has a derivative. So it differentiates only functions without `|·|`, `Real.sqrt`, division
+by a non-constant, or loops, and rejects others.
 
 = Errors
 

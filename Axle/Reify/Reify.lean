@@ -544,16 +544,16 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
         let e := mkApp5 (mkConst ``Axle.Expr.share) (shapeE rb.dims) (shapeE rv.dims) name rv.e rb.e
         let pf ← mkAppM ``share_view #[ρ, name, rv.e, rb.e, body.instantiate1 v, pfB]
         return ⟨rb.dims, e, ← restate rb.dims e pf t⟩)
-  if t.isAppOfArity ``Axle.nabla 3 then
-    let φ := t.getArg! 1
-    let x := t.getArg! 2
+  if t.isAppOfArity ``Axle.nabla 5 then
+    let φ := t.getArg! 3
+    let x := t.getArg! 4
     let rx ← reifyClosed fuel x
-    let [n] := rx.dims | unsupported m!"Axle supports `∇` of functions of a vector only:{indentExpr t}"
+    let sx := rx.dims
     let k ← freshName
-    let vecTy := mkApp (mkConst ``Value) (shapeE [n])
+    let vecTy := mkApp (mkConst ``Value) (shapeE sx)
     let (b, hb) ← withLocalDeclD `u vecTy fun u => do
-      let w := mkApp2 (mkConst ``Value.view) (shapeE [n]) u
-      let ρu := mkApp4 (mkConst ``NEnv.set) ρ (shapeE [n]) k u
+      let w := mkApp2 (mkConst ``Value.view) (shapeE sx) u
+      let ρu := mkApp4 (mkConst ``NEnv.set) ρ (shapeE sx) k u
       let leaf : Leaf := ⟨w, k, ← mkEqRefl w⟩
       let rb ← withReader (fun c => { c with ρ := ρu, leaves := c.leaves.push leaf, inline := true })
         (reifyClosed fuel (mkApp φ w).headBeta)
@@ -568,9 +568,9 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
       unsupported m!"Axle can differentiate only functions without `|·|`, `Real.sqrt`, division by a non-constant, or loops:{indentExpr t}"
     let hg ← mkExpectedTypeHint (← mkEqRefl (mkConst ``Bool.true))
       (← mkEq gradable (mkConst ``Bool.true))
-    let e := mkApp4 (mkConst ``gradE) (mkNatLit n) k rx.e b
-    let pf := mkAppN (mkConst ``grad_view) #[ρ, mkNatLit n, k, rx.e, b, x, φ, rx.pf, hb, hg]
-    return some ⟨[n], e, ← restate [n] e pf t⟩
+    let e := mkApp4 (mkConst ``gradE) (shapeE sx) k rx.e b
+    let pf := mkAppN (mkConst ``grad_view) #[ρ, shapeE sx, k, rx.e, b, x, φ, rx.pf, hb, hg]
+    return some ⟨sx, e, ← restate sx e pf t⟩
   let some ds ← dimsOf (← inferType t) | return none
   if ds.isEmpty then
     if t.isAppOfArity ``dotProduct 7 then

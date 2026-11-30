@@ -151,13 +151,23 @@ noncomputable def viewCLE (n : ℕ) : Value [n] ≃L[ℝ] (Fin n → ℝ) :=
 
 theorem viewCLE_apply (n : ℕ) (v : Value [n]) : viewCLE n v = v.view := rfl
 
-/-- The gradient on values, read as vectors, is Mathlib's gradient `∇`. -/
-theorem view_gradientOf {n : ℕ} (φ : (Fin n → ℝ) → ℝ) (v : Value [n]) :
-    (gradientOf (fun w : Value [n] => φ w.view) v).view = ∇ φ v.view := by
+/-- The gradient on values, read as Mathlib's types, is `gradView`, which `∇` is. -/
+theorem view_gradientOf {s : Shape} (φ : View s → ℝ) (v : Value s) :
+    (gradientOf (fun w : Value s => φ w.view) v).view = gradView φ v.view := by
+  simp only [gradView, Value.ofView_view]
+  rfl
+
+/-- On vectors, `∇ f x` at `j` is the derivative of `f` along the unit vector `j`, as Mathlib
+writes it. -/
+theorem nabla_vector {n : ℕ} (f : (Fin n → ℝ) → ℝ) (x : Fin n → ℝ) :
+    ∇ f x = fun j => fderiv ℝ f x (Pi.single j 1) := by
   funext j
-  show fderiv ℝ (φ ∘ viewCLE n) v (Pi.single (j, ()) 1) = fderiv ℝ φ v.view (Pi.single j 1)
+  show fderiv ℝ (f ∘ viewCLE n) (Value.ofView (s := [n]) x) (Pi.single (j, ()) 1) =
+    fderiv ℝ f x (Pi.single j 1)
   rw [ContinuousLinearEquiv.comp_right_fderiv]
-  show fderiv ℝ φ v.view (viewCLE n (Pi.single (j, ()) 1)) = _
+  have hx : viewCLE n (Value.ofView (s := [n]) x) = x := rfl
+  rw [hx]
+  show fderiv ℝ f x (viewCLE n (Pi.single (j, ()) 1)) = _
   congr 1
   funext k
   show (Pi.single (j, ()) (1 : ℝ) : Value [n]) (k, ()) = (Pi.single j (1 : ℝ) : Fin n → ℝ) k
@@ -173,18 +183,18 @@ namespace Reify
 
 /-- `∇ f a` compiled: `a` named `k`, and the backward pass of `f`'s expression `b`, in which
 `k` names `f`'s argument. -/
-def gradE (n : ℕ) (k : Ident) (a : Expr [n]) (b : Expr []) : Expr [n] :=
-  Expr.share k a (back k [n] b (Expr.cst [] 1))
+def gradE (s : Shape) (k : Ident) (a : Expr s) (b : Expr []) : Expr s :=
+  Expr.share k a (back k s b (Expr.cst [] 1))
 
-theorem grad_view (ρ : NEnv) (n : ℕ) (k : Ident) (a : Expr [n]) (b : Expr []) (X : Fin n → ℝ)
-    (φ : (Fin n → ℝ) → ℝ) (ha : (a.eval ρ).view = X)
-    (hb : ∀ u : Value [n], (b.eval (ρ.set [n] k u)).view = φ u.view)
+theorem grad_view (ρ : NEnv) (s : Shape) (k : Ident) (a : Expr s) (b : Expr []) (X : View s)
+    (φ : View s → ℝ) (ha : (a.eval ρ).view = X)
+    (hb : ∀ u : Value s, (b.eval (ρ.set s k u)).view = φ u.view)
     (hg : Gradable b = true) :
-    ((gradE n k a b).eval ρ).view = ∇ φ X := by
-  have hsm := Gradable.supported_smooth (ρ.set [n] k (a.eval ρ)) b hg
-  show (Expr.eval (ρ.set [n] k (a.eval ρ)) (back k [n] b (Expr.cst [] 1))).view = _
+    ((gradE s k a b).eval ρ).view = gradView φ X := by
+  have hsm := Gradable.supported_smooth (ρ.set s k (a.eval ρ)) b hg
+  show (Expr.eval (ρ.set s k (a.eval ρ)) (back k s b (Expr.cst [] 1))).view = _
   rw [back_gradient b hsm.1 hsm.2]
-  have : (fun w : Value [n] => Expr.eval (ρ.set [n] k w) b ()) = fun w => φ w.view :=
+  have : (fun w : Value s => Expr.eval (ρ.set s k w) b ()) = fun w => φ w.view :=
     funext hb
   rw [this, view_gradientOf, ha]
 

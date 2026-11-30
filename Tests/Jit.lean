@@ -297,4 +297,24 @@ info: [1.000000, 2.000000, 3.000000, 4.000000, 1.000000, 2.000000, 3.000000, 4.0
 -/
 #guard_msgs in #eval do IO.println (repr (← spread.run (.ofList [1, 2, 3, 4, 5, 6, 7, 8])))
 
+/-! Gradients with respect to a matrix. -/
+
+/-- The gradient of a least-squares loss with respect to the weights, `2 (W x - y) xᵀ`. -/
+@[jit] def dweights (W : ℝ^[2, 3]) (x : ℝ^[3]) (y : ℝ^[2]) : ℝ^[2, 3] :=
+  ∇ (fun W => ‖W * x - y‖₂²) W
+
+/-- info: [[2.000000, 4.000000, 6.000000], [2.000000, 4.000000, 6.000000]] -/
+#guard_msgs in #eval do
+  IO.println (repr (← dweights.run (ft := .f64) (.ofList [1, 0, 0, 0, 1, 0]) (.ofList [1, 2, 3])
+    (.ofList [0, 1])))
+
+/-- A step of gradient descent on the weights. -/
+@[jit] def trainStep (W : ℝ^[2, 3]) (x : ℝ^[3]) (y : ℝ^[2]) : ℝ^[2, 3] :=
+  W - (0.125 : ℝ) • ∇ (fun W => ‖W * x - y‖₂²) W
+
+/-- info: [[0.750000, -0.500000, -0.750000], [-0.250000, 0.500000, -0.750000]] -/
+#guard_msgs in #eval do
+  IO.println (repr (← trainStep.run (ft := .f64) (.ofList [1, 0, 0, 0, 1, 0]) (.ofList [1, 2, 3])
+    (.ofList [0, 1])))
+
 end Axle.Tests.Jit
