@@ -27,7 +27,6 @@ these fails loudly instead:
   [skip or weaken checking: `set_option debug.skipKernelTC`, `maxHeartbeats 0`, a linter turned off, `#exit`], [the source scan finds it],
   [grow the trusted base, or add an operation nothing tests], [the trusted budget, or golden coverage, fails the build],
   [break the layering, or leave a definition undocumented], [the architecture check, or the documentation check, fails],
-  [credit itself in a commit], [the commit-message check rejects it],
 )
 
 Each invariant below is checked by the build, by CI, or both. Each says how to change it on
