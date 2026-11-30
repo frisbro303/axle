@@ -56,7 +56,9 @@ noncomputable opaque exec (text : String) (ins out : List TensorType) : Vals ins
 /-! ## Each operation -/
 
 /-- `stablehlo.constant`, as Axle prints it, is a tensor with every entry the literal `c`, read as an
-exact value: a real number for a float literal ([specification](https://openxla.org/stablehlo/spec#constant)). -/
+exact value. For a float, that is the fraction its location `loc("num/den")` records: the bits
+before it are the nearest float, and rounding to it is outside the axioms, like every other
+rounding ([specification](https://openxla.org/stablehlo/spec#constant)). -/
 axiom spec_constant (t : TensorType) (c : t.elem.Lit) :
     spec.op (Op.constant t c).form [] t = (Op.constant t c).meaning
 

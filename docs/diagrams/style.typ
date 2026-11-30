@@ -27,5 +27,7 @@
     set align(center)
     body
   })
-  context if target() == "html" { html.frame(content) } else { content }
+  context if target() == "html" {
+    html.elem("div", attrs: (style: "display: flex; justify-content: center"), html.frame(content))
+  } else { align(center, content) }
 }

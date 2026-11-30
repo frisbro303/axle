@@ -158,7 +158,7 @@ info: [1.000000, 2.000000, 3.000000, 2.000000, 3.000000, 4.000000, 3.000000, 4.0
 info: func.func @main(%arg0: tensor<3x2xf32>, %arg1: tensor<2xf32>) -> (tensor<f32>) {
   %0 = stablehlo.dot_general %arg0, %arg1, contracting_dims = [1] x [0] : (tensor<3x2xf32>, tensor<2xf32>) -> tensor<3xf32>
   %1 = stablehlo.dot_general %0, %0, contracting_dims = [0] x [0] : (tensor<3xf32>, tensor<3xf32>) -> tensor<f32>
-  %2 = stablehlo.constant dense<0x00000000> : tensor<f32>
+  %2 = stablehlo.constant dense<0x00000000> : tensor<f32> loc("0/1")
   %3 = stablehlo.reduce(%0 init: %2) applies stablehlo.add across dimensions = [0] : (tensor<3xf32>, tensor<f32>) -> tensor<f32>
   %4 = stablehlo.add %1, %3 : tensor<f32>
   return %4 : tensor<f32>

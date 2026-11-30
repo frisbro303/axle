@@ -68,7 +68,7 @@ def shared : Program [[3]] [] :=
 
 /--
 info: func.func @main() -> (tensor<2xf32>) {
-  %0 = stablehlo.constant dense<0x3f000000> : tensor<2xf32>
+  %0 = stablehlo.constant dense<0x3f000000> : tensor<2xf32> loc("1/2")
   return %0 : tensor<2xf32>
 }
 -/
@@ -79,8 +79,8 @@ info: func.func @main() -> (tensor<2x2xf32>) {
   %0 = stablehlo.iota dim = 0 : tensor<2x2xi32>
   %1 = stablehlo.iota dim = 1 : tensor<2x2xi32>
   %2 = stablehlo.compare EQ, %0, %1, SIGNED : (tensor<2x2xi32>, tensor<2x2xi32>) -> tensor<2x2xi1>
-  %3 = stablehlo.constant dense<0x3f800000> : tensor<2x2xf32>
-  %4 = stablehlo.constant dense<0x00000000> : tensor<2x2xf32>
+  %3 = stablehlo.constant dense<0x3f800000> : tensor<2x2xf32> loc("1/1")
+  %4 = stablehlo.constant dense<0x00000000> : tensor<2x2xf32> loc("0/1")
   %5 = stablehlo.select %2, %3, %4 : tensor<2x2xi1>, tensor<2x2xf32>
   return %5 : tensor<2x2xf32>
 }
@@ -202,7 +202,7 @@ info: func.func @main(%arg0: tensor<2x3xf32>) -> (tensor<3x2xf32>) {
 
 /--
 info: func.func @main(%arg0: tensor<2x3xf32>) -> (tensor<f32>) {
-  %0 = stablehlo.constant dense<0x00000000> : tensor<f32>
+  %0 = stablehlo.constant dense<0x00000000> : tensor<f32> loc("0/1")
   %1 = stablehlo.reduce(%arg0 init: %0) applies stablehlo.add across dimensions = [0, 1] : (tensor<2x3xf32>, tensor<f32>) -> tensor<f32>
   return %1 : tensor<f32>
 }
@@ -237,7 +237,7 @@ info: func.func @main(%arg0: tensor<5x2x3xf32>) -> (tensor<5x3x2xf32>) {
 
 /--
 info: func.func @main() -> (tensor<2xf64>) {
-  %0 = stablehlo.constant dense<0x3fe0000000000000> : tensor<2xf64>
+  %0 = stablehlo.constant dense<0x3fe0000000000000> : tensor<2xf64> loc("1/2")
   return %0 : tensor<2xf64>
 }
 -/
@@ -248,8 +248,8 @@ info: func.func @main() -> (tensor<2x2xf64>) {
   %0 = stablehlo.iota dim = 0 : tensor<2x2xi32>
   %1 = stablehlo.iota dim = 1 : tensor<2x2xi32>
   %2 = stablehlo.compare EQ, %0, %1, SIGNED : (tensor<2x2xi32>, tensor<2x2xi32>) -> tensor<2x2xi1>
-  %3 = stablehlo.constant dense<0x3ff0000000000000> : tensor<2x2xf64>
-  %4 = stablehlo.constant dense<0x0000000000000000> : tensor<2x2xf64>
+  %3 = stablehlo.constant dense<0x3ff0000000000000> : tensor<2x2xf64> loc("1/1")
+  %4 = stablehlo.constant dense<0x0000000000000000> : tensor<2x2xf64> loc("0/1")
   %5 = stablehlo.select %2, %3, %4 : tensor<2x2xi1>, tensor<2x2xf64>
   return %5 : tensor<2x2xf64>
 }
@@ -258,7 +258,7 @@ info: func.func @main() -> (tensor<2x2xf64>) {
 
 /--
 info: func.func @main(%arg0: tensor<2x3xf64>) -> (tensor<f64>) {
-  %0 = stablehlo.constant dense<0x0000000000000000> : tensor<f64>
+  %0 = stablehlo.constant dense<0x0000000000000000> : tensor<f64> loc("0/1")
   %1 = stablehlo.reduce(%arg0 init: %0) applies stablehlo.add across dimensions = [0, 1] : (tensor<2x3xf64>, tensor<f64>) -> tensor<f64>
   return %1 : tensor<f64>
 }
@@ -278,7 +278,7 @@ info: func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tenso
 
 /--
 info: func.func @main(%arg0: tensor<3x2xf32>) -> (tensor<2xf32>) {
-  %0 = stablehlo.constant dense<0x00000000> : tensor<2xf32>
+  %0 = stablehlo.constant dense<0x00000000> : tensor<2xf32> loc("0/1")
   %1 = stablehlo.constant dense<0> : tensor<i32>
   %2:2 = stablehlo.while(%3 = %1, %4 = %0) : tensor<i32>, tensor<2xf32>
   cond {
@@ -324,7 +324,7 @@ info: func.func @main(%arg0: tensor<5xf32>, %arg1: tensor<f32>) -> (tensor<f32>)
 /--
 info: func.func @main(%arg0: tensor<3xf32>) -> (tensor<f32>) {
   %0 = stablehlo.multiply %arg0, %arg0 : tensor<3xf32>
-  %1 = stablehlo.constant dense<0x00000000> : tensor<f32>
+  %1 = stablehlo.constant dense<0x00000000> : tensor<f32> loc("0/1")
   %2 = stablehlo.reduce(%0 init: %1) applies stablehlo.add across dimensions = [0] : (tensor<3xf32>, tensor<f32>) -> tensor<f32>
   %3 = stablehlo.dot_general %0, %0, contracting_dims = [0] x [0] : (tensor<3xf32>, tensor<3xf32>) -> tensor<f32>
   %4 = stablehlo.add %2, %3 : tensor<f32>

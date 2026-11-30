@@ -10,7 +10,9 @@ What is trusted: each constructor of `Op` prints as the StableHLO operation its 
 with the operands, attributes and types it describes; a program prints its operations in order,
 each reading the values its variables point to; and `loop n` prints as a `stablehlo.while` whose
 `i32` counter runs `0, …, n - 1` (exact below `2³¹`). A float literal prints as the float of the
-tensor's type nearest to it (for `f32`, up to double rounding). -/
+tensor's type nearest to it (for `f32`, up to double rounding), followed by its exact value as a
+location, `loc("num/den")`, which XLA ignores: the text of a constant determines the literal, so
+that the same text never stands for two values. -/
 
 namespace Axle.StableHLO
 
@@ -44,6 +46,13 @@ def ElemType.litMlir : (e : ElemType) → e.Lit → String
   | .float .f64, x => hexDigits 16 x.toFloat.toBits.toNat
   | .i1, b => toString b
   | .i32, n => toString n
+
+/-- The exact value of a literal, as a location XLA ignores: `loc("num/den")` for a float, since
+its bits are only the nearest float, and nothing for an integer or a boolean, which print exactly. -/
+def ElemType.litLoc : (e : ElemType) → e.Lit → String
+  | .float _, x => s!" loc(\"{x.num}/{x.den}\")"
+  | .i1, _ => ""
+  | .i32, _ => ""
 
 /-- The StableHLO operation of an entrywise function of one tensor. -/
 def UnaryFn.mlir : UnaryFn → String
@@ -87,7 +96,7 @@ def Op.mlir {ins : List TensorType} {out : TensorType} (o : Op ins out) (a : Lis
   let z := a.getD 2 ""
   let sig := s!"({typesMlir ins}) -> {out.mlir}"
   match o with
-  | .constant t c => s!"stablehlo.constant dense<{t.elem.litMlir c}> : {t.mlir}"
+  | .constant t c => s!"stablehlo.constant dense<{t.elem.litMlir c}> : {t.mlir}{t.elem.litLoc c}"
   | .iota _ dim => s!"stablehlo.iota dim = {dim.val} : {out.mlir}"
   | .unary f _ _ => s!"stablehlo.{f.mlir} {x} : {out.mlir}"
   | .binary f _ _ => s!"stablehlo.{f.mlir} {x}, {y} : {out.mlir}"
