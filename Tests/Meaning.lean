@@ -40,3 +40,17 @@ info: 'Axle.Tests.Jit.loss.run_spec' depends on axioms: [propext,
  Axle.StableHLO.xla_implements_spec]
 -/
 #guard_msgs in #print axioms Axle.Tests.Jit.loss.run_spec
+
+/-! A long program's guarantee rests on the axioms of its few kinds of operation. -/
+
+/--
+info: 'Axle.Tests.Jit.long.run_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ Axle.StableHLO.spec_add,
+ Axle.StableHLO.spec_dotGeneral,
+ Axle.StableHLO.spec_module,
+ Axle.StableHLO.spec_multiply,
+ Axle.StableHLO.xla_implements_spec]
+-/
+#guard_msgs in #print axioms Axle.Tests.Jit.long.run_spec

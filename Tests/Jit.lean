@@ -365,4 +365,32 @@ batched (`Expr.vmap`). -/
 #guard ((perExample.stablehlo (ft := .f32)).splitOn "batching_dims = [0] x [0]").length > 1
 #guard ((perExample.stablehlo (ft := .f32)).splitOn "stablehlo.while").length == 1
 
+/-! A long program: its guarantee is proven from its kinds of operation, which grow with it no
+faster than it does. -/
+
+/-- Twenty shared values in a row. -/
+@[jit] def long (x : ℝ^[4]) : ℝ :=
+  let a0 := x + x * x
+  let a1 := a0 + a0 * x
+  let a2 := a1 + a1 * x
+  let a3 := a2 + a2 * x
+  let a4 := a3 + a3 * x
+  let a5 := a4 + a4 * x
+  let a6 := a5 + a5 * x
+  let a7 := a6 + a6 * x
+  let a8 := a7 + a7 * x
+  let a9 := a8 + a8 * x
+  let a10 := a9 + a9 * x
+  let a11 := a10 + a10 * x
+  let a12 := a11 + a11 * x
+  let a13 := a12 + a12 * x
+  let a14 := a13 + a13 * x
+  let a15 := a14 + a14 * x
+  let a16 := a15 + a15 * x
+  let a17 := a16 + a16 * x
+  let a18 := a17 + a17 * x
+  let a19 := a18 + a18 * x
+  ⟪a19, x⟫
+
+
 end Axle.Tests.Jit
