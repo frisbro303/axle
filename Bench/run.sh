@@ -1,12 +1,12 @@
 #!/bin/sh
 # Measure Axle, NumPy and JAX on this machine, and update the README's table and the performance
 # page. Run it on a quiet machine, plugged in, then commit Bench/results, README.md and
-# docs/performance.typ. ROUNDS sets the number of rounds (5 by default). PYTHON names the Python
+# docs/performance.typ. ROUNDS sets the number of rounds (10 by default). PYTHON names the Python
 # to make the environment with (python3.14 by default, which JAX 0.12.1 supports).
 set -eu
 cd "$(dirname "$0")/.."
 
-rounds="${ROUNDS:-5}"
+rounds="${ROUNDS:-10}"
 python="${PYTHON:-python3.14}"
 venv=.lake/bench-venv
 
