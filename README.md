@@ -6,7 +6,6 @@
 </h1>
 
 [![Checks](https://github.com/frisbro303/axle/actions/workflows/ci.yml/badge.svg)](https://github.com/frisbro303/axle/actions/workflows/ci.yml)
-[![Documentation](https://github.com/frisbro303/axle/actions/workflows/docs.yml/badge.svg)](https://frisbro303.github.io/axle/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **Fast Verified Numerics.** Axle compiles ordinary Mathlib functions for OpenXLA, the compiler
