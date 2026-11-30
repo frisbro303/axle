@@ -2,21 +2,42 @@
 
 Axle is developed at [github.com/frisbro303/axle](https://github.com/frisbro303/axle). This file
 describes what a change must satisfy, how changes to the trusted base are reviewed, and how to add
-a construct to `@[jit]`.
+a construct to `@[jit]`. Coding agents should also read [`AGENTS.md`](AGENTS.md), and
+[`llms.txt`](llms.txt) indexes the documentation and this repository for LLMs.
 
 ## Before you open a pull request
 
 `lake build Tests` must pass. It runs the golden tests of the printed StableHLO, runs functions on
 XLA, checks the proofs, the layers and the trust boundary, checks that no Lean or C file has a plain
 comment, and regenerates `docs/reference.typ`, which you commit with your change. If you changed
-the API or the documentation, also run `python3 scripts/check_docs.py`, which compiles the Lean
-examples of the documentation.
+the API or the documentation, note that CI also compiles the Lean examples of the documentation.
+[Invariants](https://frisbro303.github.io/axle/invariants/) lists everything the build and CI
+check, and how to change each on purpose.
 
-Lean files have no plain comments, only docstrings; run `git config core.hooksPath .githooks`
-once to have a hook check this before each commit. Documentation belongs in docstrings, in the
-documentation (`docs/`, [Typst](https://typst.app) pages built with
-[tdg](https://github.com/frisbro303/tdg)). Diagrams are Typst too,
-in `docs/diagrams`, drawn with the fletcher package when the pages are built.
+Lean files have no plain comments, only docstrings, and no way around Lean's checks outside the
+places allowed for it (`Tests/Hygiene.lean`). Run `git config core.hooksPath .githooks` once to
+have hooks check both, and your commit messages, before each commit; CI checks them again.
+Documentation belongs in docstrings and in the documentation (`docs/`, [Typst](https://typst.app)
+pages built with [tdg](https://github.com/frisbro303/tdg)). Diagrams are Typst too, in
+`docs/diagrams`, drawn with the fletcher package when the pages are built.
+
+## Declaring changes
+
+Some changes cannot be checked by Lean, so they must be visible. CI checks every commit's message:
+
+- A commit that changes the trusted base (`Axle/Trusted/`) or a golden text of the StableHLO Axle
+  prints (`Tests/Ops.lean`) has a line `Trusted: <what changed, and why it still matches
+  StableHLO>`.
+- A commit that changes the checks themselves has a line `Checks: <what changed, and why>`: the
+  workflows, the hooks, `scripts/check_*.py`, the tests that enforce the rules (`Tests/Trust.lean`,
+  `Tests/Architecture.lean`, `Tests/Hygiene.lean`, `Tests/Statements.lean` and the others listed in
+  `scripts/check_commits.py`), the toolchain and dependencies, and this file and `AGENTS.md`.
+- No commit credits a coding agent, with a `Co-Authored-By:` trailer or a "Generated with" line.
+
+`git log --grep '^Trusted:'` is then the history of the trusted base, and
+`git log --grep '^Checks:'` of the checks. A check that fails is fixed by fixing the code, not the
+check: a weaker theorem statement, a golden text updated to match new output, or a raised budget
+each needs a declared reason.
 
 ## Changing the trusted base
 
@@ -26,7 +47,10 @@ and why it is right. The same holds for the golden texts in `Tests/Ops.lean`, wh
 StableHLO Axle prints: never update one only to make a test pass.
 
 Keep the trusted base small. Most new functionality is a construct compiled to existing operations,
-and touches neither the trusted base nor the compiler.
+and touches neither the trusted base nor the compiler. The build enforces this: every trusted file
+says what is trusted about it, the trusted base has a budget in lines (`trustedBudget`, in
+`Tests/Trust.lean`), and every operation the model can print must be printed by a golden test, so an
+operation nothing uses is removed rather than kept.
 
 ## Adding a construct to `@[jit]`
 

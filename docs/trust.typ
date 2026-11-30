@@ -48,6 +48,12 @@ these.
 axiom other than Lean's standard ones (`propext`, `Classical.choice` and `Quot.sound`), or is
 itself an `axiom`, `opaque`, `unsafe`, `@[extern]` or `@[implemented_by]`. A `sorry` or a
 `native_decide` anywhere shows up as an axiom. The test also checks that it catches each of them.
-`lake build Tests.Meaning` checks in the same way that the compiler's correctness theorem depends
-only on the standard axioms. Finally, CI replays every module of Axle through Lean's kernel with
-`leanchecker`. The checks run on every push.
+`lake build Tests.Meaning` checks in the same way that the compiler's correctness theorem, the
+backward pass's, and the theorem `@[jit]` declares for a function depend only on the standard
+axioms. Finally, CI replays every module of Axle through Lean's kernel with `leanchecker`.
+
+Other checks keep the guarantee from being weakened by accident, by a person or by a coding agent:
+the statements of these theorems are pinned, the source is scanned for anything that skips Lean's
+checks, the trusted base states what it assumes and has a budget, every operation it can print is
+reviewed in a golden test, and every change to it is declared. #link("/invariants/")[Invariants]
+lists them all, with what checks each.

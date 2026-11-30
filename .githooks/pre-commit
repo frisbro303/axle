@@ -5,4 +5,6 @@ staged=$(mktemp -d)
 trap 'rm -rf "$staged"' EXIT
 git ls-files -z -- '*.lean' '*.c' | xargs -0 git checkout-index --prefix="$staged/" --
 cd "$root"
-lean --run Tests/Comments.lean "$staged"
+lake build -q Tests.Comments Tests.Hygiene > /dev/null
+lake env lean --run Tests/Comments.lean "$staged"
+lake env lean --run Tests/Hygiene.lean "$staged"

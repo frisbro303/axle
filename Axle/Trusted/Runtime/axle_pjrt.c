@@ -48,12 +48,17 @@ static void destroy_buffer(PJRT_Buffer *buf) {
   failed(api->PJRT_Buffer_Destroy(&da));
 }
 
+static int plugin_major, plugin_minor;
+
 static int load_plugin(const char *path) {
   void *lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
   if (!lib) return 1;
   const PJRT_Api *(*get)(void) = (const PJRT_Api *(*)(void))dlsym(lib, "GetPjrtApi");
   if (!get) return 2;
   api = get();
+  plugin_major = api->pjrt_api_version.major_version;
+  plugin_minor = api->pjrt_api_version.minor_version;
+  if (plugin_major != PJRT_API_MAJOR || plugin_minor < PJRT_API_MINOR) return 6;
   PJRT_Plugin_Initialize_Args init = {.struct_size = PJRT_Plugin_Initialize_Args_STRUCT_SIZE};
   if (failed(api->PJRT_Plugin_Initialize(&init))) return 3;
   PJRT_Client_Create_Args cc = {.struct_size = PJRT_Client_Create_Args_STRUCT_SIZE};
@@ -236,10 +241,16 @@ static int ensure_loaded(lean_obj_res *err) {
   int rc = load_plugin(path);
   if (rc) {
     static const char *steps[] = {"", "dlopen", "GetPjrtApi missing", "plugin initialize",
-                                  "client create", "no devices"};
+                                  "client create", "no devices", "PJRT C API version"};
     char what[1024];
-    snprintf(what, sizeof what, "could not load PJRT plugin %s (%s%s%s)", path, steps[rc],
-             rc == 1 ? ": " : "", rc == 1 ? dlerror() : "");
+    if (rc == 6)
+      snprintf(what, sizeof what,
+               "could not load PJRT plugin %s: it implements the PJRT C API %d.%d, and Axle needs "
+               "%d.%d or a later %d.x, the version of the header it was built against",
+               path, plugin_major, plugin_minor, PJRT_API_MAJOR, PJRT_API_MINOR, PJRT_API_MAJOR);
+    else
+      snprintf(what, sizeof what, "could not load PJRT plugin %s (%s%s%s)", path, steps[rc],
+               rc == 1 ? ": " : "", rc == 1 ? dlerror() : "");
     api = NULL;
     *err = io_err(what);
     return 0;

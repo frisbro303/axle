@@ -45,6 +45,7 @@ def ElemType.litMlir : (e : ElemType) → e.Lit → String
   | .i1, b => toString b
   | .i32, n => toString n
 
+/-- The StableHLO operation of an entrywise function of one tensor. -/
 def UnaryFn.mlir : UnaryFn → String
   | .negate => "negate"
   | .abs => "abs"
@@ -52,23 +53,20 @@ def UnaryFn.mlir : UnaryFn → String
   | .exponential => "exponential"
   | .sign => "sign"
 
+/-- The StableHLO operation of an entrywise function of two tensors. -/
 def BinaryFn.mlir : BinaryFn → String
   | .add => "add"
   | .subtract => "subtract"
   | .multiply => "multiply"
   | .divide => "divide"
 
+/-- The StableHLO operation a reduction applies. -/
 def ReduceFn.mlir : ReduceFn → String
   | .add => "add"
-  | .multiply => "multiply"
 
+/-- The `comparison_direction` of a comparison. -/
 def CompareDir.mlir : CompareDir → String
   | .eq => "EQ"
-  | .ne => "NE"
-  | .lt => "LT"
-  | .le => "LE"
-  | .gt => "GT"
-  | .ge => "GE"
 
 /-- How `stablehlo.compare` compares entries of type `e`. -/
 def ElemType.compareType : ElemType → String
@@ -79,6 +77,7 @@ def ElemType.compareType : ElemType → String
 /-- `[a, a+1, …, a+n-1]`. -/
 def dimRange (a n : Nat) : List Nat := (List.range n).map (a + ·)
 
+/-- A list of dimensions as StableHLO writes it, `[0, 1]`. -/
 def dimsMlir (ds : List Nat) : String := "[" ++ ", ".intercalate (ds.map toString) ++ "]"
 
 /-- **The StableHLO of an operation** (trusted), applied to the operands named `a`. -/
@@ -123,6 +122,7 @@ def fresh : StateM Nat String := modifyGet fun n => (s!"%{n}", n + 1)
 def resultNames (v : String) (k : Nat) : String × List String :=
   if k == 1 then (v, [v]) else (s!"{v}:{k}", (List.range k).map fun j => s!"{v}#{j}")
 
+/-- Lines indented by two spaces, inside a region. -/
 def indent (lines : List String) : List String := lines.map ("  " ++ ·)
 
 /-- The lines of a program and the names of its results, given the names of the values in

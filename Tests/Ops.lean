@@ -332,4 +332,101 @@ info: func.func @main(%arg0: tensor<5xf64>, %arg1: tensor<f64>) -> (tensor<f64>)
 -/
 #guard_msgs in #eval IO.println (runningSum.stablehlo (ft := .f64))
 
+/-! ## Every operation is printed
+
+The printer is trusted, so every operation it can print is reviewed here: the build fails if an
+operation of the model of StableHLO (`Op`), with each entrywise function, comparison and reduction,
+or an operation of programs (`FOp`), is in no program above. An operation nothing prints should be
+removed from the trusted base instead. -/
+
+/-- The kind of an operation of the model: its constructor, and which function it applies. -/
+def opKind {ins : List TensorType} {t : TensorType} : Op ins t → String
+  | .constant .. => "constant"
+  | .iota .. => "iota"
+  | .unary f .. => s!"unary {reprStr f}"
+  | .binary f .. => s!"binary {reprStr f}"
+  | .compare d .. => s!"compare {reprStr d}"
+  | .select .. => "select"
+  | .broadcast .. => "broadcast"
+  | .dotGeneral .. => "dotGeneral"
+  | .transpose .. => "transpose"
+  | .reduce f .. => s!"reduce {reprStr f}"
+  | .dynamicSlice .. => "dynamicSlice"
+  | .reshape .. => "reshape"
+
+/-- The kinds of operations a StableHLO program applies. -/
+def progKinds {Γ : Scope} {r : List TensorType} : Prog Γ r → List String
+  | .ret _ => []
+  | .op o _ body => opKind o :: progKinds body
+  | .loop _ _ step body => progKinds step ++ progKinds body
+
+/-- The kind of an operation of programs. -/
+def fopKind {ins : List Shape} {t : Shape} : FOp ins t → String
+  | .const .. => "const"
+  | .eye .. => "eye"
+  | .unary f .. => s!"unary {reprStr f}"
+  | .binary f .. => s!"binary {reprStr f}"
+  | .broadcast .. => "broadcast"
+  | .contract .. => "contract"
+  | .transpose .. => "transpose"
+  | .sum .. => "sum"
+  | .reshape .. => "reshape"
+
+mutual
+
+/-- The kinds of operations, loops, shared values and reads an expression has. -/
+def exprKinds {s : Shape} : Expr s → List String
+  | .arg _ => []
+  | .op o args => fopKind o :: exprsKinds args
+  | .index a _ => "index" :: exprKinds a
+  | .share _ v body => "share" :: exprKinds v ++ exprKinds body
+  | .loop _ _ init step => "loop" :: exprKinds init ++ exprKinds step
+
+/-- The kinds in several expressions. -/
+def exprsKinds {ss : List Shape} : Exprs ss → List String
+  | .nil => []
+  | .cons e es => exprKinds e ++ exprsKinds es
+
+end
+
+/-- The kinds of a program, as an expression and, compiled, in StableHLO. -/
+def kinds {ins : List Shape} {out : Shape} (P : Program ins out) : List String × List String :=
+  (exprKinds P.body, match P.compile .f32 with | some p => progKinds p | none => [])
+
+/-- Every program above. -/
+def golden : List (List String × List String) :=
+  [kinds opConst, kinds opEye, kinds opNeg, kinds opAbs, kinds opSqrt, kinds opExp, kinds opSign,
+   kinds opAdd, kinds opSub, kinds opMul, kinds opDiv, kinds opScale, kinds opMatmul,
+   kinds opMulVec, kinds opDot, kinds opTranspose, kinds opSum, kinds opReshape, kinds affine,
+   kinds rowSum, kinds runningSum, kinds shared]
+
+open Lean in
+/-- The constructors of an inductive type, as `reprStr` writes them. -/
+def ctors (ty : Name) : CoreM (List String) := do
+  let .inductInfo i ← getConstInfo ty | throwError "{ty} is not an inductive type"
+  return i.ctors.map toString
+
+open Lean in
+/-- Every kind of operation, of the model and of programs, that no program above has. -/
+def unprinted : CoreM (List String) := do
+  let fns (c : String) (ty : Name) := return (← ctors ty).map (c ++ " " ++ ·)
+  let named (ty : Name) (expand : String → CoreM (List String)) : CoreM (List String) := do
+    let mut out := []
+    for c in ← ctors ty do
+      out := out ++ (← expand (c.splitOn ".").getLast!)
+    return out
+  let ops ← named ``Op fun c => match c with
+    | "unary" => fns c ``UnaryFn | "binary" => fns c ``BinaryFn
+    | "compare" => fns c ``CompareDir | "reduce" => fns c ``ReduceFn | _ => return [c]
+  let fops ← named ``FOp fun c => match c with
+    | "unary" => fns c ``UnaryFn | "binary" => fns c ``BinaryFn | _ => return [c]
+  let exprs := ["index", "share", "loop"]
+  let seenOps := golden.flatMap (·.2)
+  let seenExprs := golden.flatMap (·.1)
+  return (ops.filter (!seenOps.contains ·)).map ("StableHLO " ++ ·) ++
+    ((fops ++ exprs).filter (!seenExprs.contains ·)).map ("program " ++ ·)
+
+/-- info: [] -/
+#guard_msgs in #eval unprinted
+
 end Axle.Tests

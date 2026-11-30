@@ -1,5 +1,5 @@
 #import "@local/tdg:0.1.0": *
-#show: docs.doc.with("performance", title: "Performance", order: 9,
+#show: docs.doc.with("performance", title: "Performance", order: 10,
   description: "Axle against NumPy and JAX on five programs, measured on GitHub.")
 
 This page compares Axle with NumPy and JAX on the same five programs, with the same inputs, in

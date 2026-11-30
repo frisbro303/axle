@@ -46,7 +46,20 @@ jobs:
       - name: Build the documentation
         run: |
           typst compile --features html,bundle --format bundle docs/site.typ site
-          python3 scripts/llms.py
+
+      - name: Publish llms.txt, and the documentation in one file, llms-full.txt
+        shell: python3 {0}
+        run: |
+          import pathlib, re, shutil
+          shutil.copy("llms.txt", "site/llms.txt")
+          template = re.compile(r'#show: docs\.doc\.with\("[^"]*", title: "([^"]*)",.*?\)\n', re.S)
+          pages = re.findall(r'#include "([^"]+)"', pathlib.Path("docs/site.typ").read_text())
+          parts = [pathlib.Path("llms.txt").read_text().split("\n## ")[0]]
+          for page in pages:
+              text = pathlib.Path("docs", page).read_text()
+              m = template.search(text)
+              parts.append(f"= {m.group(1)}\n\n{text[m.end():].strip()}\n")
+          pathlib.Path("site/llms-full.txt").write_text("\n\n".join(parts))
 
       - uses: actions/configure-pages@v6
 

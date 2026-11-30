@@ -147,10 +147,12 @@ the float type with code `elem`; returns its `nout` results. -/
 opaque runRaw (code : @& String) (ins : @& Array Buffer) (nout : USize) (elem : UInt8) :
     IO (Array Buffer)
 
+/-- The buffers of several tensors, in order. -/
 def tensorsData {ft : FloatType} : {ss : List Shape} → Tensors ft ss → Array Buffer
   | [], _ => #[]
   | _ :: _, (t, ts) => #[t.buf] ++ tensorsData ts
 
+/-- Several tensors from the buffers of a program's results. -/
 def ofResults {ft : FloatType} : (ss : List Shape) → List Buffer → Tensors ft ss
   | [], _ => ()
   | s :: ss, b :: bs => (Tensor.ofBufferUnchecked b, ofResults ss bs)

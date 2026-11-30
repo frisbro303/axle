@@ -88,7 +88,7 @@ def entry (e : Entry) : MetaM String := do
 
 /-- The reference as a page of the documentation. -/
 def render : MetaM String := do
-  let mut out := "#import \"@local/tdg:0.1.0\": *\n#show: docs.doc.with(\"reference\", title: \"Reference\", order: 10,\n  description: \"Everything you use to write and run numerical functions, from Axle's docstrings.\")\n\nEverything you use to write and run numerical functions, generated from Axle's docstrings.\n`@[jit] def f` also declares `f.run`, `f.stablehlo`, `f.run_computes` and `f.program`; see\n#link(\"/functions/\")[writing functions].\n"
+  let mut out := "#import \"@local/tdg:0.1.0\": *\n#show: docs.doc.with(\"reference\", title: \"Reference\", order: 11,\n  description: \"Everything you use to write and run numerical functions, from Axle's docstrings.\")\n\nEverything you use to write and run numerical functions, generated from Axle's docstrings.\n`@[jit] def f` also declares `f.run`, `f.stablehlo`, `f.run_computes` and `f.program`; see\n#link(\"/functions/\")[writing functions].\n"
   for (title, intro, entries) in sections do
     out := out ++ s!"\n= {title}\n\n{typstDoc intro}\n"
     for e in entries do

@@ -11,8 +11,9 @@
   committing.
 - `lake build Tests.Trust`, `Tests.Architecture`, `Tests.Ops` run single checks quickly; they need no
   PJRT plugin. `Tests.Run` runs programs on XLA.
-- `python3 scripts/check_docs.py` compiles the Lean examples in `docs/`; run it after changing the
-  API or the docs. `lake build Tests` regenerates `docs/reference.typ`; commit it.
+- CI compiles the Lean examples in `docs/`. `lake build Tests` regenerates `docs/reference.typ`;
+  commit it. `docs/invariants.typ` lists every invariant the build and CI enforce, and how each may
+  be changed.
 - `lake env leanchecker <Module>` replays a module through Lean's kernel. CI runs it per module.
 - Scratch files: `lake env lean /tmp/foo.lean`. Running functions (`f.run`) only works inside the
   built library or tests, not from a scratch file.
@@ -28,6 +29,11 @@
   Nothing may use `sorry`, `axiom` or `native_decide`. `Tests.Trust` enforces this.
 - Golden texts in `Tests/Ops.lean` are reviewed by hand. Never update one just to make a test pass:
   explain the change in the printed StableHLO.
+- When a check fails, fix the code, not the check. Never weaken a statement pinned in
+  `Tests/Statements.lean`, update a golden text to match new output, raise `trustedBudget`, or add
+  an exception to a check without being asked to, and then declare it.
+- Commits that change the trusted base need a `Trusted:` line in their message, and commits that
+  change the checks a `Checks:` line; see `CONTRIBUTING.md`. CI rejects commits without them.
 - Users write Mathlib functions marked `@[jit]`; the reifier (`Axle/Reify/`) turns them into programs
   (`Axle/Program/`) with a proof. A new construct is a reifier rule and a lemma; see `CONTRIBUTING.md`.
 

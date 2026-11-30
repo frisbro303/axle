@@ -2,7 +2,9 @@
 
 The types of StableHLO values Axle uses: ranked tensors with static shapes, of 32- or 64-bit floats,
 booleans (`i1`) or 32-bit integers. This is the foundation of Axle and imports nothing but Lean's
-core library. -/
+core library.
+
+What is trusted: each type is the StableHLO type it is printed as, `tensor<…xf32>` and so on. -/
 
 namespace Axle
 

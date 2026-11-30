@@ -1,5 +1,5 @@
 #import "@local/tdg:0.1.0": *
-#show: docs.doc.with("reference", title: "Reference", order: 10,
+#show: docs.doc.with("reference", title: "Reference", order: 11,
   description: "Everything you use to write and run numerical functions, from Axle's docstrings.")
 
 Everything you use to write and run numerical functions, generated from Axle's docstrings.

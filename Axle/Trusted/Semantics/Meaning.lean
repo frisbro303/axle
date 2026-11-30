@@ -7,10 +7,12 @@ The exact meaning of Axle's typed model of StableHLO: floats are real numbers, `
 `i32` integers, and each operation computes its result exactly. A loop of `n` steps means
 `Fin.foldl n`.
 
-This is a definition, not an assumption. What is assumed (`Axle/Trusted/`) is that XLA computes it,
-up to the rounding of each floating-point operation. Where floats have no counterpart of the exact
-meaning, the meaning is Lean's: `x / 0 = 0` and `√x = 0` for negative `x`, while XLA returns
-infinity or NaN. -/
+This is an ordinary definition, which Lean checks; that it matches StableHLO is what is trusted.
+
+What is trusted: each operation's meaning (`Op.meaning`) is what the StableHLO specification says
+it computes, over the real numbers, and XLA computes it, up to the rounding of each floating-point
+operation. Where floats have no counterpart of the exact meaning, the meaning is Lean's:
+`x / 0 = 0` and `√x = 0` for negative `x`, while XLA returns infinity or NaN. -/
 
 namespace Axle.StableHLO
 
@@ -75,16 +77,10 @@ noncomputable def BinaryFn.eval : BinaryFn → ℝ → ℝ → ℝ
 /-- What a reduction computes, from the initial value `z`. -/
 noncomputable def ReduceFn.eval {ι : Type} [Fintype ι] : ReduceFn → ℝ → (ι → ℝ) → ℝ
   | .add, z, f => z + ∑ j, f j
-  | .multiply, z, f => z * ∏ j, f j
 
 /-- A comparison in a linear order. -/
 noncomputable def CompareDir.evalIn {α : Type} [LinearOrder α] : CompareDir → α → α → Bool
   | .eq, a, b => decide (a = b)
-  | .ne, a, b => decide (a ≠ b)
-  | .lt, a, b => decide (a < b)
-  | .le, a, b => decide (a ≤ b)
-  | .gt, a, b => decide (b < a)
-  | .ge, a, b => decide (b ≤ a)
 
 /-- A comparison of entries of type `e` (booleans with `false < true`). -/
 noncomputable def CompareDir.eval (d : CompareDir) : (e : ElemType) → e.Val → e.Val → Bool

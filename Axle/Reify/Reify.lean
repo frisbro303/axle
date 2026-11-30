@@ -82,6 +82,7 @@ def dimsOf (ty : Lean.Expr) (fuel : Nat := 8) : MetaM (Option (List Nat)) := do
     return some (d :: ds)
   return none
 where
+  /-- `n`, for the type `Fin n`. -/
   finDim (t : Lean.Expr) : MetaM (Option Nat) := do
     let t ← whnfR t
     unless t.isAppOfArity ``Fin 1 do return none

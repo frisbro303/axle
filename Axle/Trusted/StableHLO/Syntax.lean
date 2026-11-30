@@ -13,6 +13,9 @@ Where StableHLO's operations take attributes that fix how dimensions line up (`d
 the attributes when printing, so that no invalid combination can be written. Loops are counted:
 `loop n` runs its step `n` times, and prints as a `stablehlo.while` with an `i32` counter.
 
+What is trusted: each constructor of `Op` is the StableHLO operation its docstring names, with the
+operands, attributes and types it describes.
+
 The exact meaning of programs is `Prog.meaning` (`Axle/Trusted/Semantics/`). The printer
 (`Axle/Trusted/Print.lean`) gives each constructor its StableHLO text. -/
 
@@ -65,24 +68,12 @@ inductive BinaryFn where
 inductive ReduceFn where
   /-- Sum, with `stablehlo.add`. -/
   | add
-  /-- Product, with `stablehlo.multiply`. -/
-  | multiply
   deriving DecidableEq, Repr
 
 /-- The comparisons of `stablehlo.compare`. -/
 inductive CompareDir where
   /-- `=`. -/
   | eq
-  /-- `≠`. -/
-  | ne
-  /-- `<`. -/
-  | lt
-  /-- `≤`. -/
-  | le
-  /-- `>`. -/
-  | gt
-  /-- `≥`. -/
-  | ge
   deriving DecidableEq, Repr
 
 /-- **StableHLO's operations**, with the types of their operands and of their result. -/

@@ -11,6 +11,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  declared:
+    name: Declared changes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check every new commit's message
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            range="$BASE..$HEAD"
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            range="$SHA~1..$SHA"
+          else
+            range="$BEFORE..$SHA"
+          fi
+          python3 scripts/check_commits.py "$range"
+
   test:
     name: Build and test
     runs-on: ubuntu-latest
@@ -46,7 +71,27 @@ jobs:
         run: git diff --exit-code docs/reference.typ
 
       - name: Compile the documentation's Lean examples
-        run: python3 scripts/check_docs.py
+        shell: python3 {0}
+        run: |
+          import pathlib, re, subprocess, sys
+          out = pathlib.Path(".lake/doc-examples")
+          out.mkdir(parents=True, exist_ok=True)
+          failed = False
+          for page in sorted(pathlib.Path("docs").glob("*.typ")):
+              if page.name in ("reference.typ", "site.typ"):
+                  continue
+              blocks = re.findall(r"^```lean\n(.*?)^```", page.read_text(), re.M | re.S)
+              if not blocks:
+                  continue
+              source = out / (page.stem + ".lean")
+              source.write_text("import Axle\nopen Axle\nopen scoped Matrix\n\n" + "\n".join(blocks))
+              result = subprocess.run(["lake", "env", "lean", str(source)], capture_output=True, text=True)
+              ok = result.returncode == 0 and "error" not in result.stdout
+              print(f"{page}: {len(blocks)} examples {'compile' if ok else 'do not compile'}")
+              if not ok:
+                  failed = True
+                  print(result.stdout + result.stderr)
+          sys.exit(1 if failed else 0)
 
   sanitizers:
     name: Run on XLA with sanitizers

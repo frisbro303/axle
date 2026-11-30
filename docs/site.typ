@@ -16,5 +16,6 @@
 #include "promise.typ"
 #include "trust.typ"
 #include "architecture.typ"
+#include "invariants.typ"
 #include "performance.typ"
 #include "reference.typ"
