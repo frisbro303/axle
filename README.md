@@ -36,18 +36,18 @@ run anything.
 
 <!-- performance: written by Bench/render.py -->
 Median time per call, in milliseconds, in `f32` on the CPU, with arrays starting and ending in host
-memory: on AMD EPYC 9V74 80-Core Processor, at commit `7a935d170680` (2026-11-30), with NumPy 2.5.5 and JAX
+memory: on AMD EPYC 7763 64-Core Processor, at commit `b1cdac356e2c` (2026-11-30), with NumPy 2.5.5 and JAX
 0.12.1. The Benchmarks workflow measures on GitHub whenever Axle changes and updates
 this table; [the documentation](https://frisbro303.github.io/axle/performance/) also has the time
 of the first call, which includes compiling.
 
 | Program | NumPy | JAX | Axle |
 |---|---|---|---|
-| 512 × 512 matrix product | 1.27 | 1.96 | 1.28 |
-| 2048 × 2048 matrix times a vector | 0.112 | 1.32 | 0.19 |
-| `defect` of a 1024 × 256 matrix | 0.563 | 1.03 | 1.53 |
-| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.49 | 0.522 | 0.425 |
-| 1000 steps of explicit Euler, 64 × 64 | 2.55 | 0.123 | 0.15 |
+| 512 × 512 matrix product | 1.52 | 2.33 | 1.53 |
+| 2048 × 2048 matrix times a vector | 0.283 | 1.16 | 0.409 |
+| `defect` of a 1024 × 256 matrix | 0.644 | 1.9 | 1.99 |
+| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 2.33 | 0.678 | 0.649 |
+| 1000 steps of explicit Euler, 64 × 64 | 3.36 | 0.179 | 0.207 |
 <!-- end of performance -->
 
 ## What is trusted
