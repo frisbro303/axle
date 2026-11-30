@@ -8,8 +8,8 @@
 **Fast Verified Numerics.** Numerical functions that are ordinary Mathlib definitions, compiled
 for OpenXLA, the compiler behind JAX, with a proof that what runs is what you wrote.
 
-**[Read the documentation](https://frisbro303.github.io/axle/)** · For LLMs and agents:
-[`llms.md`](llms.md)
+**[Read the documentation](https://frisbro303.github.io/axle/)** ·
+**[Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants/)**
 
 ```lean
 @[jit] def loss (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ :=
