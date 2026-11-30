@@ -283,7 +283,8 @@ Axle.StableHLO.spec_constant (t : Axle.StableHLO.TensorType) (c : t.elem.Lit) :
     (Axle.StableHLO.Op.constant t c).meaning
 ```
 
-`stablehlo.constant`: every entry the literal.
+`stablehlo.constant`, as Axle prints it, is a tensor with every entry the literal `c`, read as an
+exact value: a real number for a float literal ([specification](https://openxla.org/stablehlo/spec\#constant)).
 
 == `Axle.StableHLO.spec_iota`
 
@@ -294,7 +295,8 @@ Axle.StableHLO.spec_iota (s : Axle.Shape) (dim : Fin (List.length s)) :
     (Axle.StableHLO.Op.iota s dim).meaning
 ```
 
-`stablehlo.iota`: each entry its coordinate along `dim`.
+`stablehlo.iota` along dimension `dim` is the `i32` tensor whose entry at each position is that
+position's coordinate along `dim` ([specification](https://openxla.org/stablehlo/spec\#iota)).
 
 == `Axle.StableHLO.spec_negate`
 
@@ -306,7 +308,7 @@ Axle.StableHLO.spec_negate (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
     (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.negate ft s).meaning
 ```
 
-`stablehlo.negate`, entry by entry.
+`stablehlo.negate` computes `-x` at each position ([specification](https://openxla.org/stablehlo/spec\#negate)).
 
 == `Axle.StableHLO.spec_abs`
 
@@ -318,7 +320,7 @@ Axle.StableHLO.spec_abs (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
     (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.abs ft s).meaning
 ```
 
-`stablehlo.abs`, entry by entry.
+`stablehlo.abs` computes `|x|` at each position ([specification](https://openxla.org/stablehlo/spec\#abs)).
 
 == `Axle.StableHLO.spec_sqrt`
 
@@ -330,7 +332,9 @@ Axle.StableHLO.spec_sqrt (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
     (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sqrt ft s).meaning
 ```
 
-`stablehlo.sqrt`, entry by entry.
+`stablehlo.sqrt` computes `√x` at each position, for `x ≥ 0`. Where `x < 0` the specification
+says NaN and the model says `0`, and Axle's theorems say nothing about such inputs
+([specification](https://openxla.org/stablehlo/spec\#sqrt)).
 
 == `Axle.StableHLO.spec_exponential`
 
@@ -342,7 +346,8 @@ Axle.StableHLO.spec_exponential (ft : Axle.StableHLO.FloatType) (s : Axle.Shape)
     (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.exponential ft s).meaning
 ```
 
-`stablehlo.exponential`, entry by entry.
+`stablehlo.exponential` computes `exp x` at each position
+([specification](https://openxla.org/stablehlo/spec\#exponential)).
 
 == `Axle.StableHLO.spec_sign`
 
@@ -354,7 +359,8 @@ Axle.StableHLO.spec_sign (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
     (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sign ft s).meaning
 ```
 
-`stablehlo.sign`, entry by entry.
+`stablehlo.sign` computes `-1`, `0` or `1` at each position, as `x` is negative, zero or positive
+([specification](https://openxla.org/stablehlo/spec\#sign)).
 
 == `Axle.StableHLO.spec_add`
 
@@ -367,7 +373,7 @@ Axle.StableHLO.spec_add (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
     (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.add ft s).meaning
 ```
 
-`stablehlo.add`, entry by entry.
+`stablehlo.add` computes `x + y` at each position ([specification](https://openxla.org/stablehlo/spec\#add)).
 
 == `Axle.StableHLO.spec_subtract`
 
@@ -380,7 +386,8 @@ Axle.StableHLO.spec_subtract (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
     (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.subtract ft s).meaning
 ```
 
-`stablehlo.subtract`, entry by entry.
+`stablehlo.subtract` computes `x - y` at each position
+([specification](https://openxla.org/stablehlo/spec\#subtract)).
 
 == `Axle.StableHLO.spec_multiply`
 
@@ -393,7 +400,8 @@ Axle.StableHLO.spec_multiply (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
     (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.multiply ft s).meaning
 ```
 
-`stablehlo.multiply`, entry by entry.
+`stablehlo.multiply` computes `x · y` at each position
+([specification](https://openxla.org/stablehlo/spec\#multiply)).
 
 == `Axle.StableHLO.spec_divide`
 
@@ -406,7 +414,9 @@ Axle.StableHLO.spec_divide (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
     (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.divide ft s).meaning
 ```
 
-`stablehlo.divide`, entry by entry.
+`stablehlo.divide` computes `x / y` at each position, for `y ≠ 0`. Where `y = 0` the
+specification says infinity or NaN and the model says `0`, and Axle's theorems say nothing about
+such inputs ([specification](https://openxla.org/stablehlo/spec\#divide)).
 
 == `Axle.StableHLO.spec_compare_eq`
 
@@ -417,7 +427,8 @@ Axle.StableHLO.spec_compare_eq (t : Axle.StableHLO.TensorType) :
     (Axle.StableHLO.Op.compare Axle.StableHLO.CompareDir.eq t).meaning
 ```
 
-`stablehlo.compare` with `EQ`, entry by entry.
+`stablehlo.compare` with `EQ` computes, at each position, whether `x = y`
+([specification](https://openxla.org/stablehlo/spec\#compare)).
 
 == `Axle.StableHLO.spec_select`
 
@@ -428,8 +439,8 @@ Axle.StableHLO.spec_select (t : Axle.StableHLO.TensorType) :
     (Axle.StableHLO.Op.select t).meaning
 ```
 
-`stablehlo.select`: each entry from the second operand where the first is true, else from the
-third.
+`stablehlo.select` computes, at each position, `y` where the predicate `p` is true and `z` where
+it is false ([specification](https://openxla.org/stablehlo/spec\#select)).
 
 == `Axle.StableHLO.spec_broadcast`
 
@@ -440,7 +451,9 @@ Axle.StableHLO.spec_broadcast (e : Axle.StableHLO.ElemType) (s t : Axle.Shape) :
     (Axle.StableHLO.Op.broadcast e s t).meaning
 ```
 
-`stablehlo.broadcast_in_dim` onto new leading dimensions.
+`stablehlo.broadcast_in_dim` onto new leading dimensions `s` repeats a tensor of shape `t`: entry
+`[i, j]` of the result, for positions `i` of `s` and `j` of `t`, is entry `[j]` of the operand
+([specification](https://openxla.org/stablehlo/spec\#broadcast\_in\_dim)).
 
 == `Axle.StableHLO.spec_dotGeneral`
 
@@ -453,7 +466,9 @@ Axle.StableHLO.spec_dotGeneral (ft : Axle.StableHLO.FloatType) (b m k n : Axle.S
     (Axle.StableHLO.Op.dotGeneral ft b m k n).meaning
 ```
 
-`stablehlo.dot_general` with batch dimensions, contracting one block of dimensions.
+`stablehlo.dot_general` with batch dimensions `b` and contracting dimensions `k` computes, for each
+batch position `p`, position `i` of `m` and position `j` of `n`, the sum over positions `l` of
+`k` of `x[p, i, l] · y[p, l, j]` ([specification](https://openxla.org/stablehlo/spec\#dot\_general)).
 
 == `Axle.StableHLO.spec_transpose`
 
@@ -464,7 +479,9 @@ Axle.StableHLO.spec_transpose (e : Axle.StableHLO.ElemType) (b s t : Axle.Shape)
     (Axle.StableHLO.Op.transpose e b s t).meaning
 ```
 
-`stablehlo.transpose` swapping two blocks of dimensions after the batch dimensions.
+`stablehlo.transpose` keeping the leading dimensions `b` and swapping blocks `s` and `t` computes
+the tensor whose entry `[p, j, i]`, for positions `p` of `b`, `j` of `t` and `i` of `s`, is entry
+`[p, i, j]` of the operand ([specification](https://openxla.org/stablehlo/spec\#transpose)).
 
 == `Axle.StableHLO.spec_reduce_add`
 
@@ -477,8 +494,9 @@ Axle.StableHLO.spec_reduce_add (ft : Axle.StableHLO.FloatType) (s t : Axle.Shape
     (Axle.StableHLO.Op.reduce Axle.StableHLO.ReduceFn.add ft s t).meaning
 ```
 
-`stablehlo.reduce` with `stablehlo.add`: a sum over the trailing dimensions, from the initial
-value.
+`stablehlo.reduce` with `stablehlo.add` over the trailing dimensions `t` computes, at each position
+`i` of `s`, the initial value plus the sum over positions `j` of `t` of `x[i, j]`
+([specification](https://openxla.org/stablehlo/spec\#reduce)).
 
 == `Axle.StableHLO.spec_dynamicSlice`
 
@@ -492,7 +510,9 @@ Axle.StableHLO.spec_dynamicSlice (e : Axle.StableHLO.ElemType) (n : ℕ) (s : Ax
     (Axle.StableHLO.Op.dynamicSlice e n s).meaning
 ```
 
-`stablehlo.dynamic_slice` of one entry along the leading dimension, its start clamped.
+`stablehlo.dynamic_slice` of one entry along the leading dimension, at an `i32` start `k`, computes
+the slice `x[c]`, where `c` is `k` clamped to `0, …, n - 1`
+([specification](https://openxla.org/stablehlo/spec\#dynamic\_slice)).
 
 == `Axle.StableHLO.spec_reshape`
 
@@ -503,7 +523,9 @@ Axle.StableHLO.spec_reshape (t : Axle.StableHLO.TensorType) (s : Axle.Shape)
     (Axle.StableHLO.Op.reshape t s h).meaning
 ```
 
-`stablehlo.reshape`: the same entries, in row-major order.
+`stablehlo.reshape` computes a tensor of shape `s` with the same entries in row-major order: entry
+number `q` of the result, counting in row-major order, is entry number `q` of the operand
+([specification](https://openxla.org/stablehlo/spec\#reshape)).
 
 == `Axle.StableHLO.spec_module`
 
@@ -514,9 +536,11 @@ Axle.StableHLO.spec_module {ins out : List Axle.StableHLO.TensorType}
     Axle.StableHLO.Prog.meaningWith (fun {ins} {t} o => Axle.StableHLO.spec.op o.form ins t) p
 ```
 
-A module Axle prints computes, as the specification says, its operations in order, each meaning
-what the specification says that operation does, its loops step by step, and returns its
-results.
+A module Axle prints computes what the specification says its `func.func @main` does: each
+operation in order, each value named once and used later, each `stablehlo.while` running its body
+while its `i32` counter, from `0`, is below its bound, and `return` giving the results. In Lean:
+the program's meaning with each operation meaning what the specification says it computes
+([specification](https://openxla.org/stablehlo/spec\#programs)).
 
 == `Axle.StableHLO.xla_implements_spec`
 
@@ -526,7 +550,9 @@ Axle.StableHLO.xla_implements_spec {ins out : List Axle.StableHLO.TensorType}
   Axle.StableHLO.exec p.toModule ins out = Axle.StableHLO.spec.module p.toModule ins out
 ```
 
-XLA computes what the StableHLO specification says a module Axle prints computes.
+XLA, running a module Axle prints, computes what the StableHLO specification says it computes,
+on exact values. This is the one claim about XLA rather than about Axle: that XLA implements the
+specification. That it does so in `f32` or `f64`, rounding each operation, is outside the axioms.
 
 == `Axle.StableHLO.xla_computes`
 

@@ -1,31 +1,10 @@
 #import "@local/tdg:0.1.0": *
 #show: docs.doc.with("invariants", title: "Invariants and AI-assisted work", order: 9,
-  description: "What must always hold in Axle's code, what checks it, and how Axle is worked on with AI.")
+  description: "The invariants the build and CI enforce, and how they guard AI-assisted work.")
 
-Contributions written with LLMs or coding agents are welcome, under the same rules as any other. The
-contributor is responsible for the change and must understand it. Lean checks proofs whoever wrote
-them. Changes to the trusted base and the golden texts need human review against the StableHLO
-specification. No commit or pull request credits an agent.
-
-An agent pressed to make the build pass fails in recognisable ways, each leaving the proofs checking
-while the guarantee weakens. Each is caught:
-
-#table(
-  columns: 2,
-  [*An agent might*], [*and then*],
-  [prove an easier statement], [it no longer matches the one pinned in `Tests/Statements.lean`],
-  [edit a check until it passes], [the commit needs a `Checks:` line saying why],
-  [update a golden text to match new output], [the commit needs a `Trusted:` line saying why],
-  [add an axiom, `sorry`, `native_decide`, `unsafe` or `@[extern]`], [the trust checks and the source scan find it],
-  [skip checking with `debug.skipKernelTC`, `maxHeartbeats 0`, a disabled linter or `#exit`], [the source scan finds it],
-  [add an operation nothing tests], [golden coverage fails],
-  [break the layering, or leave a definition undocumented], [the architecture or documentation check fails],
-  [write a test with side effects], [the source scan, or CI's check of the working tree, fails],
-)
-
-A check is never edited to make it pass. A change to one is declared with `Checks:`
-(#link("/invariants/#declared-changes")[declared changes]). Agents read the same rules in
-#link("https://github.com/frisbro303/axle/blob/main/AGENTS.md")[`AGENTS.md`].
+Axle welcomes code written with AI. The contributor is responsible for it and must understand it.
+The codebase's correctness is helped by the invariants below, which the build and CI enforce. A
+check is never edited to make it pass: a change to one is declared with `Checks:`.
 
 _Build_ marks checks `lake build Tests` runs. _CI_ marks those only the Checks workflow runs.
 
@@ -87,3 +66,24 @@ the history of the trusted base. `CODEOWNERS` asks for review of these paths.
 - *The documentation's generator writes only documentation*: `docs/`, `AGENTS.md`, `CONTRIBUTING.md`
   and `README.md`. It refuses any other path, and _CI_ checks that nothing else changed when it ran.
 - *The documentation's examples compile.* _CI._
+
+= How the invariants guard AI-assisted work
+
+An agent pressed to make the build pass fails in recognisable ways, each leaving the proofs checking
+while the guarantee weakens. Each is caught:
+
+#table(
+  columns: 2,
+  [*An agent might*], [*and then*],
+  [prove an easier statement], [it no longer matches the one pinned in `Tests/Statements.lean`],
+  [edit a check until it passes], [the commit needs a `Checks:` line saying why],
+  [update a golden text to match new output], [the commit needs a `Trusted:` line saying why],
+  [add an axiom, `sorry`, `native_decide`, `unsafe` or `@[extern]`], [the trust checks and the source scan find it],
+  [skip checking with `debug.skipKernelTC`, `maxHeartbeats 0`, a disabled linter or `#exit`], [the source scan finds it],
+  [add an operation nothing tests], [golden coverage fails],
+  [break the layering, or leave a definition undocumented], [the architecture or documentation check fails],
+  [write a test with side effects], [the source scan, or CI's check of the working tree, fails],
+)
+
+Agents read the same rules in
+#link("https://github.com/frisbro303/axle/blob/main/AGENTS.md")[`AGENTS.md`].

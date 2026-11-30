@@ -8,13 +8,14 @@ computes a function on exact real values, and each step keeps that function the 
 
 #figure(lowering, caption: [Each form of the program computes the same function.])
 
-- *Reifying.* `@[jit]` builds the program with one rule per construct, each with a lemma proven
-  once. It assembles them into `f.run_computes`, which Lean's kernel checks. The reifier is not
-  trusted: a wrong rule fails the check.
-- *Compiling.* `Expr.compile_spec`, proven once for all programs, says the StableHLO program computes
-  what the program does.
-- *Printing and running.* Axle's #link("/trust/")[axioms] say XLA computes what the printed program
-  means. `f.run_spec` combines all three.
+- *Reifying*, proven per function. `@[jit]` builds the program with one rule per construct, each
+  with a lemma proven once, and assembles them into a proof for your function, `f.run_computes`,
+  which Lean's kernel checks when you declare it. The reifier is not trusted: a wrong rule fails the
+  check.
+- *Compiling*, proven for all programs. `Expr.compile_spec` says the StableHLO program computes what
+  the program does.
+- *Printing and running*, by the axioms. Axle's #link("/trust/")[axioms] say XLA computes what the
+  printed program means. `f.run_spec` combines all three.
 
 = Programs
 

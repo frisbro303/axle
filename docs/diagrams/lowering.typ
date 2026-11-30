@@ -19,9 +19,9 @@
     edge((0, 2), (0, 3), "-|>", label: lbl[print and run], label-side: right),
 
     edge((0, 0), (1, 1.5), "--|>", label: lbl[is], label-pos: 0.4, label-side: left),
-    edge((0, 1), (1, 1.5), "--|>", label: lbl[same, checked], label-pos: 0.5, label-side: left),
-    edge((0, 2), (1, 1.5), "--|>", label: lbl[same, proven], label-pos: 0.5, label-side: right),
-    edge((0, 3), (1, 1.5), "--|>", label: lbl[same up to rounding, trusted],
+    edge((0, 1), (1, 1.5), "--|>", label: lbl[same, proven per function], label-pos: 0.5, label-side: left),
+    edge((0, 2), (1, 1.5), "--|>", label: lbl[same, proven for all programs], label-pos: 0.5, label-side: right),
+    edge((0, 3), (1, 1.5), "--|>", label: lbl[same up to rounding, by the axioms],
       label-pos: 0.5, label-side: right),
   ),
   [#key(user)[checked by Lean] #h(12pt) #key(trusted)[trusted] #h(12pt)
