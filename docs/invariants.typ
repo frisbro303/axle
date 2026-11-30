@@ -1,5 +1,5 @@
 #import "@local/tdg:0.1.0": *
-#show: docs.doc.with("invariants", title: "Invariants and AI-assisted work", order: 9,
+#show: docs.doc.with("invariants", title: "Invariants and AI-assisted work", order: 7,
   description: "The invariants the build and CI enforce, and how they guard AI-assisted work.")
 
 Axle welcomes code written with AI. The contributor is responsible for it and must understand it.

@@ -22,9 +22,8 @@ what XLA computes, up to rounding. Running needs no proofs.
 
 - #link("/install/")[Installation] and the #link("/quickstart/")[quickstart] get you started.
 - #link("/functions/")[Writing functions] lists everything `@[jit]` compiles.
-- #link("/sharp-bits/")[Floats and other sharp bits] lists where results surprise.
-- #link("/promise/")[How Axle keeps its promise] and #link("/trust/")[Trust] explain why what runs
-  is what you wrote, and exactly what is assumed.
+- #link("/trust/")[Trust] explains why what runs is what you wrote, exactly what is assumed, and
+  where floats differ from real numbers.
 - #link("/invariants/")[Invariants and AI-assisted work] lists what the build checks.
 - The #link("/reference/")[reference] documents every definition you use.
 

@@ -83,7 +83,7 @@ def main():
         first.append(f"  [{what}], [{ms(j['first_ms'])}], [{ms(a['first_ms'])}],")
 
     text = f'''#import "@local/tdg:0.1.0": *
-#show: docs.doc.with("performance", title: "Performance", order: 10,
+#show: docs.doc.with("performance", title: "Performance", order: 8,
   description: "Axle against NumPy and JAX on five programs, measured on GitHub.")
 
 Axle, NumPy and JAX on the same five programs and inputs, in `f32` on the CPU, measured on GitHub

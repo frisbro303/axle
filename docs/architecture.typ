@@ -1,6 +1,6 @@
 #import "@local/tdg:0.1.0": *
 #import "diagrams/layers.typ": layers
-#show: docs.doc.with("architecture", title: "Architecture", order: 8,
+#show: docs.doc.with("architecture", title: "Architecture", order: 6,
   description: "Axle's layers, from the model of StableHLO up to @[jit].")
 
 Each layer imports only the ones below it. `Tests/Architecture.lean` checks this.

@@ -62,6 +62,13 @@ non-constant, or loops, and rejects others.
 
 `@[jit]` fails at the declaration, naming the part it cannot compile. `f` itself is still declared.
 
+= Limits
+
+- Sizes must be numbers. Loops are limited to 2³¹ steps, since their counter is a 32-bit integer.
+- `f X w y` with real arguments cannot be evaluated in Lean. `f.run` is how it runs.
+- Results are exact in the theorems and rounded on XLA. #link("/trust/")[Trust] lists where they
+  differ.
+
 = Tensors
 
 `Tensor s ft` holds `f32` or `f64` numbers in row-major order. `Tensor.ofList`, `fill` and `ofFn`
