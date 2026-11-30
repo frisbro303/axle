@@ -149,6 +149,44 @@ theorem Program.compile_meaning {ins : List Shape} {out : Shape} (ft : FloatType
       subst hp'
       rfl) h
 
+namespace StableHLO
+
+/-! ## What follows from Axle's axioms -/
+
+/-- Every operation, as Axle prints it, computes its meaning. -/
+theorem spec_op_meaning : {ins : List TensorType} → {t : TensorType} → (o : Op ins t) →
+    spec.op o = o.meaning
+  | _, _, .constant t c => spec_constant t c
+  | _, _, .iota s dim => spec_iota s dim
+  | _, _, .unary .negate ft s => spec_negate ft s
+  | _, _, .unary .abs ft s => spec_abs ft s
+  | _, _, .unary .sqrt ft s => spec_sqrt ft s
+  | _, _, .unary .exponential ft s => spec_exponential ft s
+  | _, _, .unary .sign ft s => spec_sign ft s
+  | _, _, .binary .add ft s => spec_add ft s
+  | _, _, .binary .subtract ft s => spec_subtract ft s
+  | _, _, .binary .multiply ft s => spec_multiply ft s
+  | _, _, .binary .divide ft s => spec_divide ft s
+  | _, _, .compare .eq t => spec_compare_eq t
+  | _, _, .select t => spec_select t
+  | _, _, .broadcast e s t => spec_broadcast e s t
+  | _, _, .dotGeneral ft b m k n => spec_dotGeneral ft b m k n
+  | _, _, .transpose e b s t => spec_transpose e b s t
+  | _, _, .reduce .add ft s t => spec_reduce_add ft s t
+  | _, _, .dynamicSlice e n s => spec_dynamicSlice e n s
+  | _, _, .reshape t s h => spec_reshape t s h
+
+/-- **XLA computes what a program means**: running the StableHLO Axle prints for a program computes,
+on exact values, the program's meaning. -/
+theorem xla_computes {ins out : List TensorType} (p : Prog ins out) :
+    exec p = p.meaning := by
+  rw [xla_implements_spec, spec_module, ← Prog.meaningWith_meaning]
+  congr
+  funext _ _ o
+  exact spec_op_meaning o
+
+end StableHLO
+
 /-! ## What XLA computes -/
 
 /-- **What `P.run` returns**, on exact values, when it returns: what XLA computes

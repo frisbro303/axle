@@ -58,9 +58,10 @@ def axleAxioms (env : Environment) : Array Name :=
     if moduleOf? env n == some axiomsModule && c matches .axiomInfo _ then acc.push n else acc
 
 /-- The declarations of Axle, outside the axioms module, that may depend on Axle's axioms: the
-theorem that what runs computes the program. Everything else, including the compiler and its
+theorems that what runs computes the program. Everything else, including the compiler and its
 proof, depends only on Lean's standard axioms. -/
-def assumptionUsers : List Name := [``Axle.Program.xla_eq]
+def assumptionUsers : List Name :=
+  [``Axle.StableHLO.spec_op_meaning, ``Axle.StableHLO.xla_computes, ``Axle.Program.xla_eq]
 
 /-- Whether `n` is the `ctorIdx` function Lean generates for an inductive type, or its runtime
 implementation `ctorIdx._impl` (the only declarations Lean itself marks `@[implemented_by]` and

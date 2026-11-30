@@ -1,4 +1,4 @@
-import Axle.Trusted.Semantics.Meaning
+import Axle.Program.Meaning
 
 /-! # Expressions
 

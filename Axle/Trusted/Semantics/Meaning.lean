@@ -7,7 +7,8 @@ The exact meaning of Axle's typed model of StableHLO: floats are real numbers, `
 `i32` integers, and each operation computes its result exactly. A loop of `n` steps means
 `Fin.foldl n`.
 
-This is an ordinary definition, which Lean checks; that it matches StableHLO is what is trusted.
+This file holds definitions only, which Lean checks. That they match StableHLO is what is trusted.
+Facts about them, which are proven, are in `Axle/Program/Meaning.lean`.
 
 What is trusted: each operation's meaning (`Op.meaning`) is what the StableHLO specification says
 it computes, over the real numbers, and XLA computes it, up to the rounding of each floating-point
@@ -91,7 +92,34 @@ noncomputable def CompareDir.eval (d : CompareDir) : (e : ElemType) → e.Val �
 /-- A start index clamped to `0, …, n - 1`, as `dynamic_slice` clamps it. -/
 def clampIndex (n : ℕ) (h : 0 < n) (z : ℤ) : Fin n := ⟨min z.toNat (n - 1), by omega⟩
 
-/-- **What an operation means**: its exact result on exact operands. -/
+/-- **What an operation means**: its exact result on exact operands. Each clause is the
+specification's description of the operation, read over the real numbers, and is reviewed against
+its section:
+
+* `constant` ([spec](https://openxla.org/stablehlo/spec#constant)): every entry is the literal `c`.
+* `iota` ([spec](https://openxla.org/stablehlo/spec#iota)): the entry at a position is its coordinate along `dim`, counting from
+  zero.
+* `unary` ([negate](https://openxla.org/stablehlo/spec#negate), [abs](https://openxla.org/stablehlo/spec#abs), [sqrt](https://openxla.org/stablehlo/spec#sqrt),
+  [exponential](https://openxla.org/stablehlo/spec#exponential), [sign](https://openxla.org/stablehlo/spec#sign)): the function at each position.
+* `binary` ([add](https://openxla.org/stablehlo/spec#add), [subtract](https://openxla.org/stablehlo/spec#subtract), [multiply](https://openxla.org/stablehlo/spec#multiply),
+  [divide](https://openxla.org/stablehlo/spec#divide)): the function of the two entries at each position.
+* `compare` ([spec](https://openxla.org/stablehlo/spec#compare)): at each position, whether the two entries compare as
+  `comparison_direction` says.
+* `select` ([spec](https://openxla.org/stablehlo/spec#select)): at each position, the entry of `on_true` where `pred` is true and
+  of `on_false` where it is false.
+* `broadcast` ([spec](https://openxla.org/stablehlo/spec#broadcast_in_dim)): `broadcast_in_dim` with `broadcast_dimensions` the
+  trailing dimensions, so entry `[i, j]` of the result, for `i` in the new leading dimensions `s`,
+  is entry `[j]` of the operand.
+* `dotGeneral` ([spec](https://openxla.org/stablehlo/spec#dot_general)): with batch dimensions `b` leading in both operands and
+  contracting dimensions `k`, entry `[p, i, j]` is the sum over `l` of `x[p, i, l] · y[p, l, j]`.
+* `transpose` ([spec](https://openxla.org/stablehlo/spec#transpose)): the permutation that keeps `b` and swaps the blocks `s` and
+  `t`, so entry `[p, j, i]` of the result is entry `[p, i, j]` of the operand.
+* `reduce` ([spec](https://openxla.org/stablehlo/spec#reduce)): with `stablehlo.add` as the body, over the trailing dimensions
+  `t`, entry `[i]` is the initial value plus the sum over `j` of `x[i, j]`.
+* `dynamicSlice` ([spec](https://openxla.org/stablehlo/spec#dynamic_slice)): one slice along the leading dimension, at the start
+  index clamped to `0, …, n - 1`, as the specification clamps start indices so that the slice fits.
+* `reshape` ([spec](https://openxla.org/stablehlo/spec#reshape)): the same entries in row-major order, which the specification
+  keeps. -/
 noncomputable def Op.meaning : {ins : List TensorType} → {t : TensorType} → Op ins t → Vals ins →
     t.Val
   | _, _, .constant t c, _ => fun _ => t.elem.litVal c
@@ -149,52 +177,5 @@ noncomputable def Prog.meaningWith (sem : ∀ {ins : List TensorType} {t : Tenso
   | _, _, .loop n init step body, ρ =>
     body.meaningWith sem (Vals.append (Fin.foldl n (fun S k =>
       step.meaningWith sem (Vals.cons (counter k) (Vals.append S ρ))) (init.get ρ)) ρ)
-
-theorem Prog.meaningWith_meaning : {Γ : Scope} → {r : List TensorType} → (p : Prog Γ r) →
-    p.meaningWith (fun o => o.meaning) = p.meaning
-  | _, _, .ret _ => rfl
-  | _, _, .op _ _ body => by
-    funext ρ
-    simp only [Prog.meaningWith, Prog.meaning, Prog.meaningWith_meaning body]
-  | _, _, .loop _ _ step body => by
-    funext ρ
-    simp only [Prog.meaningWith, Prog.meaning, Prog.meaningWith_meaning step,
-      Prog.meaningWith_meaning body]
-
-/-! ## Renamings -/
-
-/-- `f` sends each variable to one with the same value. -/
-def Ren.Agrees {Γ Δ : Scope} (f : Ren Γ Δ) (ρ : Vals Γ) (ρ' : Vals Δ) : Prop :=
-  ∀ {t : TensorType} (v : Var Γ t), (f v).get ρ' = v.get ρ
-
-theorem Ren.Agrees.id {Γ : Scope} (ρ : Vals Γ) : Ren.Agrees (fun v => v) ρ ρ := fun _ => rfl
-
-theorem Ren.Agrees.comp {Γ Δ Θ : Scope} {f : Ren Γ Δ} {g : Ren Δ Θ} {ρ : Vals Γ} {ρ' : Vals Δ}
-    {ρ'' : Vals Θ} (hf : Ren.Agrees f ρ ρ') (hg : Ren.Agrees g ρ' ρ'') :
-    Ren.Agrees (fun v => g (f v)) ρ ρ'' := fun v => (hg (f v)).trans (hf v)
-
-theorem Ren.Agrees.there {Γ : Scope} {t : TensorType} (ρ : Vals Γ) (x : t.Val) :
-    Ren.Agrees (fun v => Var.there v) ρ ((x, ρ) : Vals (t :: Γ)) := fun _ => rfl
-
-@[simp] theorem Args.get_rename {Γ Δ : Scope} {f : Ren Γ Δ} {ρ : Vals Γ} {ρ' : Vals Δ}
-    (hf : Ren.Agrees f ρ ρ') : {ts : List TensorType} → (xs : Args Γ ts) →
-    (xs.rename f).get ρ' = xs.get ρ
-  | [], .nil => rfl
-  | _ :: _, .cons v rest => by
-    show ((f v).get ρ', (rest.rename f).get ρ') = (v.get ρ, rest.get ρ)
-    rw [hf v, Args.get_rename hf rest]
-
-theorem Var.get_skip {Γ : Scope} (ρ : Vals Γ) : (ts : List TensorType) → (vs : Vals ts) →
-    Ren.Agrees (Var.skip ts) ρ (Vals.append vs ρ)
-  | [], _ => fun _ => rfl
-  | _ :: ts, vs => fun v => Var.get_skip ρ ts vs.2 v
-
-theorem Args.get_front {Γ : Scope} (ρ : Vals Γ) : (ts : List TensorType) → (vs : Vals ts) →
-    (Args.front ts).get (Vals.append vs ρ) = vs
-  | [], () => rfl
-  | t :: ts, (v, vs) => by
-    have h := Args.get_rename (f := fun w => Var.there w) (Ren.Agrees.there (Vals.append vs ρ) v)
-      (Args.front ts (Γ := Γ))
-    exact Prod.ext rfl (h.trans (Args.get_front ρ ts vs))
 
 end Axle.StableHLO
