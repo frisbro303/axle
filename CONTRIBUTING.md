@@ -10,6 +10,7 @@ and how to change each on purpose.
 - Run `git config core.hooksPath .githooks` once. The hooks check for plain comments, ways around
   Lean's checks, and commit messages. CI checks them again, compiles the documentation's examples,
   and checks the reference is complete.
+- `main` is protected. A pull request merges once every check passes and a code owner approves.
 - Documentation is docstrings and the Typst pages in `docs/`, built with
   [tdg](https://github.com/frisbro303/tdg). Diagrams are Typst too, in `docs/diagrams`.
 
