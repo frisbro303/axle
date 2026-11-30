@@ -2,8 +2,7 @@
 #show: docs.doc.with("reference", title: "Reference", order: 11,
   description: "Everything you use to write and run numerical functions, from Axle's docstrings.")
 
-Everything you use to write and run numerical functions, generated from Axle's docstrings.
-`@[jit] def f` also declares `f.run`, `f.stablehlo`, `f.run_computes` and `f.program`; see
+Everything you use, generated from Axle's docstrings. What `@[jit] def f` declares is in
 #link("/functions/")[writing functions].
 
 = Declaring functions
@@ -218,3 +217,323 @@ Axle.Program.stablehlo {ins : List Axle.Shape} {out : Axle.Shape} {ft : Axle.Sta
 ```
 
 The StableHLO module `P.run` runs, in `ft`.
+
+== `Axle.Program.xla`
+
+```lean
+Axle.Program.xla {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.StableHLO.FloatType)
+  (P : Axle.Program ins out) : Axle.ValueFn ins (Axle.Value out)
+```
+
+*What `P.run` returns*, on exact values, when it returns: what XLA computes
+(`StableHLO.exec`) running the StableHLO `P` compiles to, in `ft`. If `P` does not compile, `P.run`
+fails instead of returning, and this is `P.meaning`.
+
+== `Axle.Program.xla_eq`
+
+```lean
+Axle.Program.xla_eq {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.StableHLO.FloatType)
+  (P : Axle.Program ins out) : Axle.Program.xla ft P = P.meaning
+```
+
+*What runs computes the program*: what `P.run` returns, when it returns, is `P.meaning`. This
+depends on Axle's assumption, `StableHLO.xla_computes`, that XLA computes the meaning of the
+StableHLO Axle prints.
+
+= The assumptions
+
+Axle's axioms, in `Axle/Trusted/Axioms.lean`, and what follows from them.
+
+== `Axle.StableHLO.exec`
+
+```lean
+Axle.StableHLO.exec (text : String) (ins out : List Axle.StableHLO.TensorType) :
+  Axle.StableHLO.Vals ins → Axle.StableHLO.Vals out
+```
+
+What XLA computes, running the StableHLO module `text` on inputs of types `ins`, as results of
+types `out`, on exact values.
+
+== `Axle.StableHLO.spec.op`
+
+```lean
+Axle.StableHLO.spec.op (text : String) (ins : List Axle.StableHLO.TensorType)
+  (t : Axle.StableHLO.TensorType) : Axle.StableHLO.Vals ins → t.Val
+```
+
+What the StableHLO specification says the operation written `text`, with its operands named
+`%operand0`, `%operand1`, …, computes from operands of types `ins`, as a value of type `t`, on exact
+values.
+
+== `Axle.StableHLO.spec.module`
+
+```lean
+Axle.StableHLO.spec.module (text : String) (ins out : List Axle.StableHLO.TensorType) :
+  Axle.StableHLO.Vals ins → Axle.StableHLO.Vals out
+```
+
+What the StableHLO specification says the module `text` computes from inputs of types `ins`, as
+results of types `out`, on exact values.
+
+== `Axle.StableHLO.spec_constant`
+
+```lean
+Axle.StableHLO.spec_constant (t : Axle.StableHLO.TensorType) (c : t.elem.Lit) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.constant t c).form [] t =
+    (Axle.StableHLO.Op.constant t c).meaning
+```
+
+`stablehlo.constant`: every entry the literal.
+
+== `Axle.StableHLO.spec_iota`
+
+```lean
+Axle.StableHLO.spec_iota (s : Axle.Shape) (dim : Fin (List.length s)) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.iota s dim).form []
+      { shape := s, elem := Axle.StableHLO.ElemType.i32 } =
+    (Axle.StableHLO.Op.iota s dim).meaning
+```
+
+`stablehlo.iota`: each entry its coordinate along `dim`.
+
+== `Axle.StableHLO.spec_negate`
+
+```lean
+Axle.StableHLO.spec_negate (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.negate ft s).form
+      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft }]
+      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.negate ft s).meaning
+```
+
+`stablehlo.negate`, entry by entry.
+
+== `Axle.StableHLO.spec_abs`
+
+```lean
+Axle.StableHLO.spec_abs (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.abs ft s).form
+      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft }]
+      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.abs ft s).meaning
+```
+
+`stablehlo.abs`, entry by entry.
+
+== `Axle.StableHLO.spec_sqrt`
+
+```lean
+Axle.StableHLO.spec_sqrt (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sqrt ft s).form
+      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft }]
+      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sqrt ft s).meaning
+```
+
+`stablehlo.sqrt`, entry by entry.
+
+== `Axle.StableHLO.spec_exponential`
+
+```lean
+Axle.StableHLO.spec_exponential (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.exponential ft s).form
+      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft }]
+      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.exponential ft s).meaning
+```
+
+`stablehlo.exponential`, entry by entry.
+
+== `Axle.StableHLO.spec_sign`
+
+```lean
+Axle.StableHLO.spec_sign (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sign ft s).form
+      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft }]
+      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sign ft s).meaning
+```
+
+`stablehlo.sign`, entry by entry.
+
+== `Axle.StableHLO.spec_add`
+
+```lean
+Axle.StableHLO.spec_add (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.add ft s).form
+      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft },
+        { shape := s, elem := Axle.StableHLO.ElemType.float ft }]
+      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.add ft s).meaning
+```
+
+`stablehlo.add`, entry by entry.
+
+== `Axle.StableHLO.spec_subtract`
+
+```lean
+Axle.StableHLO.spec_subtract (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.subtract ft s).form
+      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft },
+        { shape := s, elem := Axle.StableHLO.ElemType.float ft }]
+      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.subtract ft s).meaning
+```
+
+`stablehlo.subtract`, entry by entry.
+
+== `Axle.StableHLO.spec_multiply`
+
+```lean
+Axle.StableHLO.spec_multiply (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.multiply ft s).form
+      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft },
+        { shape := s, elem := Axle.StableHLO.ElemType.float ft }]
+      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.multiply ft s).meaning
+```
+
+`stablehlo.multiply`, entry by entry.
+
+== `Axle.StableHLO.spec_divide`
+
+```lean
+Axle.StableHLO.spec_divide (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.divide ft s).form
+      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft },
+        { shape := s, elem := Axle.StableHLO.ElemType.float ft }]
+      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.divide ft s).meaning
+```
+
+`stablehlo.divide`, entry by entry.
+
+== `Axle.StableHLO.spec_compare_eq`
+
+```lean
+Axle.StableHLO.spec_compare_eq (t : Axle.StableHLO.TensorType) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.compare Axle.StableHLO.CompareDir.eq t).form [t, t]
+      { shape := t.shape, elem := Axle.StableHLO.ElemType.i1 } =
+    (Axle.StableHLO.Op.compare Axle.StableHLO.CompareDir.eq t).meaning
+```
+
+`stablehlo.compare` with `EQ`, entry by entry.
+
+== `Axle.StableHLO.spec_select`
+
+```lean
+Axle.StableHLO.spec_select (t : Axle.StableHLO.TensorType) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.select t).form
+      [{ shape := t.shape, elem := Axle.StableHLO.ElemType.i1 }, t, t] t =
+    (Axle.StableHLO.Op.select t).meaning
+```
+
+`stablehlo.select`: each entry from the second operand where the first is true, else from the
+third.
+
+== `Axle.StableHLO.spec_broadcast`
+
+```lean
+Axle.StableHLO.spec_broadcast (e : Axle.StableHLO.ElemType) (s t : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.broadcast e s t).form [{ shape := t, elem := e }]
+      { shape := s ++ t, elem := e } =
+    (Axle.StableHLO.Op.broadcast e s t).meaning
+```
+
+`stablehlo.broadcast_in_dim` onto new leading dimensions.
+
+== `Axle.StableHLO.spec_dotGeneral`
+
+```lean
+Axle.StableHLO.spec_dotGeneral (ft : Axle.StableHLO.FloatType) (b m k n : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.dotGeneral ft b m k n).form
+      [{ shape := b ++ (m ++ k), elem := Axle.StableHLO.ElemType.float ft },
+        { shape := b ++ (k ++ n), elem := Axle.StableHLO.ElemType.float ft }]
+      { shape := b ++ (m ++ n), elem := Axle.StableHLO.ElemType.float ft } =
+    (Axle.StableHLO.Op.dotGeneral ft b m k n).meaning
+```
+
+`stablehlo.dot_general` with batch dimensions, contracting one block of dimensions.
+
+== `Axle.StableHLO.spec_transpose`
+
+```lean
+Axle.StableHLO.spec_transpose (e : Axle.StableHLO.ElemType) (b s t : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.transpose e b s t).form
+      [{ shape := b ++ (s ++ t), elem := e }] { shape := b ++ (t ++ s), elem := e } =
+    (Axle.StableHLO.Op.transpose e b s t).meaning
+```
+
+`stablehlo.transpose` swapping two blocks of dimensions after the batch dimensions.
+
+== `Axle.StableHLO.spec_reduce_add`
+
+```lean
+Axle.StableHLO.spec_reduce_add (ft : Axle.StableHLO.FloatType) (s t : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.reduce Axle.StableHLO.ReduceFn.add ft s t).form
+      [{ shape := s ++ t, elem := Axle.StableHLO.ElemType.float ft },
+        Axle.StableHLO.TensorType.scalar (Axle.StableHLO.ElemType.float ft)]
+      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+    (Axle.StableHLO.Op.reduce Axle.StableHLO.ReduceFn.add ft s t).meaning
+```
+
+`stablehlo.reduce` with `stablehlo.add`: a sum over the trailing dimensions, from the initial
+value.
+
+== `Axle.StableHLO.spec_dynamicSlice`
+
+```lean
+Axle.StableHLO.spec_dynamicSlice (e : Axle.StableHLO.ElemType) (n : ℕ) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.dynamicSlice e n s).form
+      ({ shape := n :: s, elem := e } ::
+        List.replicate (List.length s + 1)
+          (Axle.StableHLO.TensorType.scalar Axle.StableHLO.ElemType.i32))
+      { shape := 1 :: s, elem := e } =
+    (Axle.StableHLO.Op.dynamicSlice e n s).meaning
+```
+
+`stablehlo.dynamic_slice` of one entry along the leading dimension, its start clamped.
+
+== `Axle.StableHLO.spec_reshape`
+
+```lean
+Axle.StableHLO.spec_reshape (t : Axle.StableHLO.TensorType) (s : Axle.Shape)
+  (h : t.shape.size = s.size) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.reshape t s h).form [t] { shape := s, elem := t.elem } =
+    (Axle.StableHLO.Op.reshape t s h).meaning
+```
+
+`stablehlo.reshape`: the same entries, in row-major order.
+
+== `Axle.StableHLO.spec_module`
+
+```lean
+Axle.StableHLO.spec_module {ins out : List Axle.StableHLO.TensorType}
+  (p : Axle.StableHLO.Prog ins out) :
+  Axle.StableHLO.spec.module p.toModule ins out =
+    Axle.StableHLO.Prog.meaningWith (fun {ins} {t} o => Axle.StableHLO.spec.op o.form ins t) p
+```
+
+A module Axle prints computes, as the specification says, its operations in order, each meaning
+what the specification says that operation does, its loops step by step, and returns its
+results.
+
+== `Axle.StableHLO.xla_implements_spec`
+
+```lean
+Axle.StableHLO.xla_implements_spec {ins out : List Axle.StableHLO.TensorType}
+  (p : Axle.StableHLO.Prog ins out) :
+  Axle.StableHLO.exec p.toModule ins out = Axle.StableHLO.spec.module p.toModule ins out
+```
+
+XLA computes what the StableHLO specification says a module Axle prints computes.
+
+== `Axle.StableHLO.xla_computes`
+
+```lean
+Axle.StableHLO.xla_computes {ins out : List Axle.StableHLO.TensorType}
+  (p : Axle.StableHLO.Prog ins out) : Axle.StableHLO.exec p.toModule ins out = p.meaning
+```
+
+*XLA computes what a program means*: running the StableHLO Axle prints for a program computes,
+on exact values, the program's meaning.

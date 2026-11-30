@@ -3,32 +3,22 @@
 #show: docs.doc.with("architecture", title: "Architecture", order: 8,
   description: "Axle's layers, from the model of StableHLO up to @[jit].")
 
-Axle is one Lean library, organised in layers that follow how a function reaches XLA. Each layer
-builds only on the ones below it, and everything that must match the world outside Lean, and so is
-reviewed rather than proven, sits in one directory, `Axle/Trusted/`. The diagram shows each layer
-above the ones it imports; the table lists them from the bottom up.
+Each layer imports only the ones below it. `Tests/Architecture.lean` checks this.
 
 #figure(layers, caption: [Axle's layers, each above the layers it imports.])
 
 #table(
   columns: 2,
   [*Layer*], [*What it holds*],
-  [`Axle/Trusted/StableHLO`], [A typed model of StableHLO: shapes, tensor types, operations and programs. Every program the model can express is well-typed StableHLO. It needs only Lean's core library.],
-  [`Axle/Tensor`], [Positions and exact values of tensors: a real number at each position.],
-  [`Axle/Trusted/Semantics`], [The exact meaning of every StableHLO program, over the real numbers.],
-  [`Axle/Trusted/Print`], [Printing a program as StableHLO text. Core Lean only.],
-  [`Axle/Trusted/Runtime`], [Running StableHLO on XLA through PJRT, with its C bridge.],
-  [`Axle/Program`], [Programs (`Program`) and their expressions (`Expr`), their meaning, the compiler with its correctness proof, reverse-mode differentiation with its proof, and running on XLA.],
-  [`Axle/Reify`], [The front end: notation, the reifier that turns Mathlib functions into programs with proofs, and `@[jit]`.],
+  [`Axle/Trusted/StableHLO`], [A typed model of StableHLO, in which every program is well typed. Core Lean only.],
+  [`Axle/Tensor`], [Exact values of tensors, and their views as Mathlib's types.],
+  [`Axle/Trusted/Semantics`], [What StableHLO programs mean, over the real numbers.],
+  [`Axle/Trusted/Print`], [Programs as StableHLO text. Core Lean only.],
+  [`Axle/Trusted/Axioms`], [Axle's axioms.],
+  [`Axle/Trusted/Runtime`], [Running StableHLO on XLA through PJRT, and its C bridge.],
+  [`Axle/Program`], [Programs, the compiler and its proof, reverse-mode differentiation and its proof, and running.],
+  [`Axle/Reify`], [Notation, the reifier, and `@[jit]`.],
 )
 
-The four trusted layers are trusted in different ways. The model, its meaning and the printer are
-ordinary Lean definitions: Lean checks them, and they may not use `sorry`, axioms or any other
-escape. What cannot be checked in Lean is that they match StableHLO, so they are reviewed against
-its specification. Only the runtime, which calls into C, may step outside Lean's logic. No trusted
-layer depends on `Axle/Program` or `Axle/Reify`, so nothing trusted depends on the compiler, the
-reifier, or user code.
-
-The build checks the layers: `lake build Tests.Architecture` fails if a module imports a layer it
-may not, or if the model or the printer imports anything beyond Lean's core library. The allowed
-imports are the table `layers` in `Tests/Architecture.lean`.
+Only the runtime may step outside Lean's logic, to call into C, and only `Axle/Trusted/Axioms` may
+declare axioms. No trusted layer depends on `Axle/Program` or `Axle/Reify`.

@@ -51,37 +51,19 @@ jobs:
       - name: Measure Axle, NumPy and JAX
         run: |
           lake build axle-bench
-          .lake/build/bin/axle-bench > Bench/axle.json
+          .lake/build/bin/axle-bench > Bench/results/axle.json
           python -m pip install --quiet numpy jax
-          python Bench/bench.py > Bench/python.json
+          python Bench/bench.py > Bench/results/python.json
           python Bench/render.py --meta
 
-      - name: Save the results to the benchmarks branch
+      - name: Commit the results, the README's table and the documentation's page to main
         run: |
           sha=$(git rev-parse --short=12 HEAD)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git fetch --depth 1 origin benchmarks; then
-            git worktree add results FETCH_HEAD
-            git -C results checkout -B benchmarks
-          else
-            git worktree add --orphan -b benchmarks results
-          fi
-          mkdir -p "results/latest" "results/history/$sha"
-          for f in axle.json python.json meta.json; do
-            cp "Bench/$f" "results/latest/$f"
-            cp "Bench/$f" "results/history/$sha/$f"
-          done
-          git -C results add -A
-          git -C results commit -m "Benchmark results for $sha"
-          git -C results push origin benchmarks
-
-      - name: Update the performance table in the README and the documentation on main
-        run: |
-          sha=$(git rev-parse --short=12 HEAD)
-          git add README.md docs/performance.typ
+          git add Bench/results README.md docs/performance.typ
           if git diff --cached --quiet; then exit 0; fi
-          git commit -m "Update the performance table with the measurements of $sha"
+          git commit -m "Benchmark results for $sha"
           for attempt in 1 2 3; do
             if git pull --rebase origin main && git push origin HEAD:main; then exit 0; fi
             sleep 10

@@ -67,8 +67,28 @@ jobs:
       - name: Run the tests
         run: lake build Tests
 
-      - name: Check that the generated reference is current
-        run: git diff --exit-code docs/reference.typ
+      - name: Check that the tests left the repository unchanged
+        run: |
+          changed=$(git status --porcelain)
+          if [ -n "$changed" ]; then
+            echo "The tests changed the repository; tests must have no side effects:"
+            echo "$changed"
+            exit 1
+          fi
+
+      - name: Check that the reference is complete, and the generator wrote only the documentation
+        run: |
+          state() { git status --porcelain --ignored --untracked-files=all | sort; }
+          before=$(state)
+          lake env lean docs/generate.lean
+          after=$(state)
+          outside=$(comm -13 <(echo "$before") <(echo "$after") | cut -c4- |
+            grep -vE '^(docs/|AGENTS\.md$|CONTRIBUTING\.md$|README\.md$)' || true)
+          if [ -n "$outside" ]; then
+            echo "The documentation's generator wrote outside docs/, AGENTS.md, CONTRIBUTING.md and README.md:"
+            echo "$outside"
+            exit 1
+          fi
 
       - name: Compile the documentation's Lean examples
         shell: python3 {0}
@@ -78,7 +98,7 @@ jobs:
           out.mkdir(parents=True, exist_ok=True)
           failed = False
           for page in sorted(pathlib.Path("docs").glob("*.typ")):
-              if page.name in ("reference.typ", "site.typ"):
+              if page.name in ("reference.typ", "axioms.typ", "site.typ"):
                   continue
               blocks = re.findall(r"^```lean\n(.*?)^```", page.read_text(), re.M | re.S)
               if not blocks:

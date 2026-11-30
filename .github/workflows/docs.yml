@@ -23,14 +23,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Load the latest benchmark results
+      - name: Install elan
         run: |
-          if git fetch --depth 1 origin benchmarks; then
-            for f in axle.json python.json meta.json; do
-              git show "FETCH_HEAD:latest/$f" > "Bench/$f"
-            done
-            python3 Bench/render.py
-          fi
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Restore Lake build
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            .lake
+            !.lake/packages/mathlib/.lake/build
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.lean') }}-${{ github.sha }}
+          restore-keys: |
+            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.lean') }}-
+
+      - name: Generate the reference and the list of axioms
+        run: |
+          lake exe cache get
+          lake build Axle
+          lake env lean docs/generate.lean
 
       - uses: typst-community/setup-typst@v5
         with:
@@ -47,20 +60,8 @@ jobs:
         run: |
           typst compile --features html,bundle --format bundle docs/site.typ site
 
-      - name: Publish llms.md as llms.txt, and the documentation in one file, llms-full.txt
-        shell: python3 {0}
-        run: |
-          import pathlib, re, shutil
-          shutil.copy("llms.md", "site/llms.txt")
-          shutil.copy("llms.md", "site/llms.md")
-          template = re.compile(r'#show: docs\.doc\.with\("[^"]*", title: "([^"]*)",.*?\)\n', re.S)
-          pages = re.findall(r'#include "([^"]+)"', pathlib.Path("docs/site.typ").read_text())
-          parts = [pathlib.Path("llms.md").read_text().split("\n## ")[0]]
-          for page in pages:
-              text = pathlib.Path("docs", page).read_text()
-              m = template.search(text)
-              parts.append(f"= {m.group(1)}\n\n{text[m.end():].strip()}\n")
-          pathlib.Path("site/llms-full.txt").write_text("\n\n".join(parts))
+      - name: Publish AGENTS.md as llms.txt
+        run: cp AGENTS.md site/llms.txt
 
       - uses: actions/configure-pages@v6
 

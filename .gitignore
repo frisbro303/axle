@@ -1,5 +1,6 @@
 .lake/
 .DS_Store
 site/
-Bench/*.json
-results/
+/results/
+docs/reference.typ
+docs/axioms.typ

@@ -2,20 +2,17 @@
 #show: docs.doc.with("performance", title: "Performance", order: 10,
   description: "Axle against NumPy and JAX on five programs, measured on GitHub.")
 
-This page compares Axle with NumPy and JAX on the same five programs, with the same inputs, in
-`f32` on the CPU. The numbers are measured on GitHub's machines whenever Axle changes, and loaded
-when this documentation is built: these are from Intel(R) Xeon(R) 6975P-C, measured on 2026-11-30 at commit
-`10e20fc71696`, with NumPy 2.5.5 and JAX 0.12.1. The programs are in
-`Bench/Main.lean` and `Bench/bench.py`.
+Axle, NumPy and JAX on the same five programs and inputs, in `f32` on the CPU, measured on GitHub
+whenever Axle changes: on Intel(R) Xeon(R) 6975P-C, at commit `10e20fc71696` (2026-11-30), with NumPy 2.5.5
+and JAX 0.12.1. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
 
-Every call starts and ends with arrays in host memory, as calls to Axle do, so the times for JAX
-and Axle include moving data to XLA and back. NumPy runs each operation in turn, with no compiler;
-its matrix products use the system's linear algebra library.
+Each call starts and ends with arrays in host memory, so JAX's and Axle's times include moving data
+to XLA and back. NumPy runs each operation in turn, without a compiler.
 
 = Time per call
 
-The median of 20 calls after the first. The last column says whether the three results agree, to
-one part in 10⁴.
+The median of 20 calls after the first. The last column says whether the results agree to one part
+in 10⁴.
 
 #table(
   columns: 5,
@@ -29,8 +26,7 @@ one part in 10⁴.
 
 = The first call
 
-The first call to a program compiles it for the machine, in JAX and in Axle alike, and later calls
-reuse the compiled program.
+The first call compiles the program, in JAX and Axle alike.
 
 #table(
   columns: 3,

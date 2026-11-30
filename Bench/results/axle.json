@@ -1,0 +1,5 @@
+{"bench": "matmul512", "impl": "axle", "first_ms": 129.905169, "median_ms": 0.816696, "checksum": -32.171875}
+{"bench": "mulVec2048", "impl": "axle", "first_ms": 51.120785, "median_ms": 0.376553, "checksum": 191.671875}
+{"bench": "defect", "impl": "axle", "first_ms": 38.186353, "median_ms": 1.212527, "checksum": 23051420.000000}
+{"bench": "chain", "impl": "axle", "first_ms": 7.930542, "median_ms": 0.376104, "checksum": 595524.312500}
+{"bench": "euler", "impl": "axle", "first_ms": 32.494024, "median_ms": 0.164726, "checksum": 1.126943}

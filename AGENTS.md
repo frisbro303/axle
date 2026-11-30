@@ -1,42 +1,92 @@
-# Notes for coding agents
+# Axle for coding agents
 
-- Documentation belongs in docstrings and in the documentation (`docs/*.typ`, Typst pages built
-  with tdg). Do not create or edit Markdown (`.md`) files unless explicitly asked to.
-- Lean files have no plain comments (`--`, `/- -/`); see `CONTRIBUTING.md`.
+Axle compiles ordinary Mathlib functions for OpenXLA and proves that what runs computes them. A
+user marks a function `@[jit]`. Axle builds a program from it, with a proof that Lean's kernel
+checks, compiles the program to StableHLO by a proven compiler, and runs it on XLA. What XLA computes
+rests on Axle's axioms (`Axle/Trusted/Axioms.lean`). The documentation is at
+<https://frisbro303.github.io/axle/>.
+
+## Rules
+
 - Do not add any agent attribution to commits. This is not a place for advertisement.
+- Documentation belongs in docstrings and in `docs/*.typ`. Do not create or edit Markdown files
+  unless asked to.
+- Lean and C files have no plain comments (`--`, `/- -/`, `//`, `/* */`), only docstrings.
+- When a check fails, fix the code, not the check. Never weaken a statement pinned in
+  `Tests/Statements.lean`, update a golden text in `Tests/Ops.lean` to match new output, or add an
+  exception to a check unless asked to, and then declare it.
+- Declare changes in the commit message: `Trusted: <what, and why it still matches StableHLO>` for
+  `Axle/Trusted/` and golden texts, `Checks: <what, and why>` for checks, workflows, hooks,
+  `docs/generate.lean`, the toolchain, `CONTRIBUTING.md` and this file. CI rejects commits without.
+- No `sorry`, `native_decide`, `axiom` outside `Axle/Trusted/Axioms.lean`, and no `unsafe`, `opaque`,
+  `@[extern]` or `@[implemented_by]` outside `Axle/Trusted/Runtime/`.
+- Tests have no side effects. Only `lakefile.lean` and `docs/generate.lean` write files, and the
+  generator writes only `docs/`, `AGENTS.md`, `CONTRIBUTING.md` and `README.md`.
+
+## Using Axle
+
+```lean
+import Axle
+open Axle
+open scoped Matrix
+
+@[jit] def loss (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ := ‖X * w - y‖₂²
+```
+
+- Types: `ℝ`, `ℝ^[n]` (`Fin n → ℝ`), `ℝ^[m, n]` (`Matrix (Fin m) (Fin n) ℝ`), `ℝ^[a, b, c]`
+  (`Fin a → Matrix …`). Sizes are numbers.
+- Constructs: arithmetic, `A * B`, `A * x`, `Aᵀ`, `1`, `c • x`, `⟪x, y⟫`, `‖x‖₂²`, `Real.exp`,
+  `Real.sqrt`, `|x|`, `x ^ 2`, numerals, `⊞ i j => e`, entries `x i`, `A[i, j]`, `T[i, j, k]` in
+  binding order, `∑ i, e`, `let`, `f^[n] x`, `Fin.foldl`, `∇ f x`, and the user's own definitions.
+  Unsupported terms fail at the declaration, naming the term. `docs/functions.typ` has the table.
+- `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out), `f.stablehlo`,
+  `f.program`, `f.run_computes` (the program is `f`, standard axioms only) and `f.run_spec` (what
+  `f.run` returns is `f`, from Axle's axioms).
+- `Tensor s ft`: `Tensor.ofList`, `fill`, `ofFn`, `toList`, `get`. `f32` by default.
+- Functions over `ℝ` do not run in Lean. `f.run` only works in the built library or tests, not in
+  a scratch file.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `Axle/Trusted/StableHLO` | typed model of StableHLO (trusted, core Lean only) |
+| `Axle/Tensor` | exact values of tensors, and their views as Mathlib's types |
+| `Axle/Trusted/Semantics` | what StableHLO programs mean (trusted) |
+| `Axle/Trusted/Print` | programs as StableHLO text (trusted, core Lean only) |
+| `Axle/Trusted/Axioms.lean` | Axle's axioms: each operation, programs, XLA |
+| `Axle/Trusted/Runtime` | running on XLA through PJRT, and the C bridge (trusted) |
+| `Axle/Program` | programs (`Expr`, `FOp`, `Program`), the compiler and `Expr.compile_spec`, the backward pass and `back_gradient`, `Program.run` and `Program.xla_eq` |
+| `Axle/Reify` | notation, the reifier (one rule per construct, `Reify.lean`, with lemmas in `Rules.lean`), gradients, `@[jit]` (`Command.lean`) |
+| `Tests` | golden texts (`Ops`), runs on XLA (`Run`, `Jit`), and the checks |
+| `docs` | the Typst pages, diagrams, and `generate.lean`, which writes the reference and the axioms page |
+| `Bench` | benchmarks, and `render.py` for the README's table and the performance page |
+
+`Tests/Architecture.lean` holds the layers and what each may import. A new directory goes there.
 
 ## Building and testing
 
-- `lake build` builds the library; `lake build Tests` also runs every check. Run it before
+- `lake build` builds the library. `lake build Tests` runs every test and check.
+- Build only what a change affects, such as `lake build Tests.Trust Tests.Ops`. A change to
+  `Axle/Trusted/` rebuilds almost everything, about ten minutes. Run the full suite once before
   committing.
-- `lake build Tests.Trust`, `Tests.Architecture`, `Tests.Ops` run single checks quickly; they need no
-  PJRT plugin. `Tests.Run` runs programs on XLA.
-- CI compiles the Lean examples in `docs/`. `lake build Tests` regenerates `docs/reference.typ`;
-  commit it. `docs/invariants.typ` lists every invariant the build and CI enforce, and how each may
-  be changed.
-- `lake env leanchecker <Module>` replays a module through Lean's kernel. CI runs it per module.
-- Scratch files: `lake env lean /tmp/foo.lean`. Running functions (`f.run`) only works inside the
-  built library or tests, not from a scratch file.
+- `lake env lean file.lean` checks a scratch file but does not rebuild its imports. Build them first.
+- Generate many outputs in one Lean run, not one process each: each run loads Mathlib.
+- `lake env lean docs/generate.lean` writes `docs/reference.typ` and `docs/axioms.typ`.
+- `lake env leanchecker <Module>` replays a module through the kernel, as CI does.
 
-## Layout and rules
+## Invariants
 
-- Layers and their allowed imports are the table `layers` in `Tests/Architecture.lean`. A new
-  directory must be added there.
-- `Axle/Trusted/` is everything that must match the world outside Lean: the StableHLO model, its
-  meaning, the printer, and the runtime. Changes there need human review against the StableHLO
-  specification; say so explicitly when you change it, and keep it small.
-- Only `Axle/Trusted/Runtime/` may use `@[extern]`, `opaque`, `unsafe` or `@[implemented_by]`.
-  Nothing may use `sorry`, `axiom` or `native_decide`. `Tests.Trust` enforces this.
-- Golden texts in `Tests/Ops.lean` are reviewed by hand. Never update one just to make a test pass:
-  explain the change in the printed StableHLO.
-- When a check fails, fix the code, not the check. Never weaken a statement pinned in
-  `Tests/Statements.lean`, update a golden text to match new output, or add an exception to a check
-  without being asked to, and then declare it.
-- Commits that change the trusted base need a `Trusted:` line in their message, and commits that
-  change the checks a `Checks:` line; see `CONTRIBUTING.md`. CI rejects commits without them.
-- Users write Mathlib functions marked `@[jit]`; the reifier (`Axle/Reify/`) turns them into programs
-  (`Axle/Program/`) with a proof. A new construct is a reifier rule and a lemma; see `CONTRIBUTING.md`.
+The build and CI check soundness (only the standard axioms and Axle's, no escape hatches, nothing
+that skips checking, kernel replay), the guarantee (pinned statements), the trusted base (each file
+states what is trusted, every operation is printed by a golden test), declared changes, layering,
+docstrings on every definition, no side effects in tests, and the documentation (complete
+reference, compiling examples). `docs/invariants.typ` lists each with what checks it.
 
-See `CONTRIBUTING.md`, and the documentation's page
-[Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants/), for the project's
-stance on AI-assisted contributions and how its invariants guard against agents' typical mistakes.
+## Common changes
+
+- A new construct for `@[jit]`: a rule in `Axle/Reify/Reify.lean`, its lemma in `Rules.lean`, a test
+  in `Tests/Jit.lean`, a row in `docs/functions.typ`.
+- A new operation: `FOp` and `FOp.meaning`, `FOp.emit` and its proof, the backward pass, and if the
+  model lacks the StableHLO operation, `StableHLO.Op`, its meaning, its text and its axiom, a golden
+  test and its pinned statement. `CONTRIBUTING.md` has the steps.

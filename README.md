@@ -5,11 +5,12 @@
   </picture>
 </h1>
 
-**Fast Verified Numerics.** Numerical functions that are ordinary Mathlib definitions, compiled
-for OpenXLA, the compiler behind JAX, with a proof that what runs is what you wrote.
+**Fast Verified Numerics.** Axle compiles ordinary Mathlib functions for OpenXLA, the compiler
+behind JAX, and proves that what runs computes them.
 
-**[Read the documentation](https://frisbro303.github.io/axle/)** ·
-**[Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants/)**
+**[Documentation](https://frisbro303.github.io/axle/)** ·
+**[Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants/)** ·
+**[Agents](AGENTS.md)**
 
 ```lean
 @[jit] def loss (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ :=
@@ -25,21 +26,16 @@ theorem loss_nonneg (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : 0 ≤ loss X 
   exact Finset.sum_nonneg fun _ _ => mul_self_nonneg _
 ```
 
-`ℝ^[3, 2]` is Mathlib's `Matrix (Fin 3) (Fin 2) ℝ`, and `loss` is a Mathlib function, so theorems
-about it are Mathlib theorems. `@[jit]` also compiles it for XLA, as `loss.run`, and declares
-`loss.run_computes`, the statement that the compiled program computes `loss`, which Lean's kernel
-checks. The compiler from programs to StableHLO is proven correct once, for all programs.
-`∇` is reverse-mode differentiation, proven to compute Mathlib's gradient. You need no theorem to
-run anything.
+`loss` is a Mathlib function, so theorems about it are Mathlib theorems. `@[jit]` compiles it to
+`loss.run` and proves `loss.run_spec`: what `loss.run` returns is `loss`, from Axle's axioms. `∇` is
+reverse-mode differentiation, proven to compute Mathlib's gradient. Running needs no proofs.
 
 ## Performance
 
 <!-- performance: written by Bench/render.py -->
-Median time per call, in milliseconds, in `f32` on the CPU, with arrays starting and ending in host
-memory: on Intel(R) Xeon(R) 6975P-C, at commit `10e20fc71696` (2026-11-30), with NumPy 2.5.5 and JAX
-0.12.1. The Benchmarks workflow measures on GitHub whenever Axle changes and updates
-this table; [the documentation](https://frisbro303.github.io/axle/performance/) also has the time
-of the first call, which includes compiling.
+Median milliseconds per call, in `f32` on the CPU, measured on GitHub whenever Axle changes: on
+Intel(R) Xeon(R) 6975P-C, at commit `10e20fc71696` (2026-11-30), with NumPy 2.5.5 and JAX 0.12.1.
+[The documentation](https://frisbro303.github.io/axle/performance/) also has the first call.
 
 | Program | NumPy | JAX | Axle |
 |---|---|---|---|
@@ -52,51 +48,29 @@ of the first call, which includes compiling.
 
 ## What is trusted
 
-Exactly `Axle/Trusted/` and XLA: that Axle's typed model of StableHLO and its meaning match
-StableHLO, that the printed text is the program, that buffers cross to the device unchanged, and
-that XLA computes each StableHLO operation as specified. The front end, the compiler and the typing
-of the StableHLO are not trusted: Lean checks them. Floating point is not analysed: theorems are
-about the exact mathematics over `ℝ`, which XLA computes in floating point. See
-[Trust](https://frisbro303.github.io/axle/concepts/trust/).
+Axle's axioms, in `Axle/Trusted/Axioms.lean`: each StableHLO operation computes what the
+specification says, a printed module computes its operations in order, and XLA computes what the
+specification says. `#print axioms f.run_spec` lists them. Everything else, the front end and the
+compiler included, is checked by Lean's kernel. Rounding is not analysed. See
+[Trust](https://frisbro303.github.io/axle/trust/).
 
-## Building and testing
+## Building
 
 ```sh
-lake build
-lake build Tests
+lake build          # the library
+lake build Tests    # the tests and checks
 ```
 
-The first builds the library. The second runs the tests: golden tests of the printed StableHLO,
-functions on XLA in `f32` and `f64`, proofs of what they compute, and the trust, architecture and
-no-comments checks. It also regenerates `docs/reference.typ`.
-
-Running functions needs no setup. Like JAX, Axle does not copy XLA into its source: the first build
-fetches, from one XLA commit pinned in `lakefile.lean` (`xlaCommit`, the one JAX 0.12.1 is built
-from), the PJRT C API header the C bridge is compiled against and XLA's CPU plugin for your
-platform, and checks both against pinned SHA-256s. The plugin is built from that commit by this
-repository's Plugins workflow and published as a release with a build-provenance attestation, for
-macOS on Apple silicon and Linux on x86-64 and ARM64. To run on other hardware, set
-`AXLE_PJRT_PLUGIN` to another PJRT plugin.
-
-## Documentation
-
-The documentation, at <https://frisbro303.github.io/axle/>, is written in
-[Typst](https://typst.app), in `docs/`, built with [tdg](https://github.com/frisbro303/tdg), and
-rebuilt on every push to `main`. For LLMs and agents, [`llms.md`](llms.md) is an index of it and
-of this repository.
+The first build fetches XLA's CPU plugin, built by this repository's Plugins workflow from the XLA
+commit JAX 0.12.1 uses, and checks it by SHA-256. For other hardware, set `AXLE_PJRT_PLUGIN`.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and, for coding agents, [AGENTS.md](AGENTS.md).
 
 ## Acknowledgements
 
-Axle stands on the shoulders of [SciLean](https://github.com/lecopivo/SciLean), Tomáš Skřivan's
-library for scientific computing in Lean 4. SciLean showed that Lean can be a language for
-numerical computing, not only for proofs: that numerical code can be written as ordinary Lean
-definitions, and that Lean's own machinery, `simp` above all, can turn mathematical
-specifications into programs that run. Axle's approach owes a great deal to that work and to the
-community around it.
-
-Axle runs on [OpenXLA](https://openxla.org) and, like [JAX](https://github.com/jax-ml/jax),
-reaches hardware through PJRT.
+Axle builds on [SciLean](https://github.com/lecopivo/SciLean), Tomáš Skřivan's library for
+scientific computing in Lean, which showed that numerical code can be ordinary Lean definitions.
+Axle runs on [OpenXLA](https://openxla.org) and, like [JAX](https://github.com/jax-ml/jax), reaches
+hardware through PJRT.

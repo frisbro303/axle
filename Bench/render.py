@@ -1,12 +1,10 @@
-"""Render benchmark results as the documentation's page on performance.
+"""Render benchmark results as the README's performance table and the documentation's page.
 
-Reads Bench/axle.json (from `lake exe axle-bench`) and Bench/python.json (from Bench/bench.py),
-one JSON object per line, and Bench/meta.json (the machine, date and commit of the measurement),
-and writes docs/performance.typ and the table in README.md's section on performance. With --meta, first writes Bench/meta.json for a
-measurement just made on this machine.
-
-The Benchmarks workflow measures on GitHub and saves the three files to the benchmarks branch; the
-docs workflow loads the latest of them and renders the page before building the documentation.
+Reads Bench/results/axle.json (from `lake exe axle-bench`), Bench/results/python.json (from
+Bench/bench.py), one JSON object per line, and Bench/results/meta.json (the machine, date and
+commit of the measurement). Writes the table in README.md and docs/performance.typ. With --meta,
+first writes meta.json for a measurement just made on this machine. The Benchmarks workflow
+measures on GitHub and commits the results with what it renders.
 """
 
 import datetime
@@ -31,7 +29,7 @@ PROGRAMS = [
 
 def read(name):
     rows = []
-    for line in (ROOT / "Bench" / name).read_text().splitlines():
+    for line in (ROOT / "Bench" / "results" / name).read_text().splitlines():
         if line.strip():
             rows.append(json.loads(line))
     return rows
@@ -63,7 +61,7 @@ def write_meta():
     commit = subprocess.run(["git", "rev-parse", "--short=12", "HEAD"], cwd=ROOT,
                             capture_output=True, text=True).stdout.strip()
     date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
-    (ROOT / "Bench" / "meta.json").write_text(json.dumps(
+    (ROOT / "Bench" / "results" / "meta.json").write_text(json.dumps(
         {"cpu": cpu(), "date": date, "commit": commit}) + "\n")
 
 
@@ -73,7 +71,7 @@ def main():
     results = read("axle.json") + read("python.json")
     versions = next(r for r in results if r.get("impl") == "versions")
     by = {(r["bench"], r["impl"]): r for r in results if "bench" in r}
-    meta = json.loads((ROOT / "Bench" / "meta.json").read_text())
+    meta = json.loads((ROOT / "Bench" / "results" / "meta.json").read_text())
     commit, date, machine = meta["commit"], meta["date"], meta["cpu"]
 
     steady, first = [], []
@@ -88,20 +86,17 @@ def main():
 #show: docs.doc.with("performance", title: "Performance", order: 10,
   description: "Axle against NumPy and JAX on five programs, measured on GitHub.")
 
-This page compares Axle with NumPy and JAX on the same five programs, with the same inputs, in
-`f32` on the CPU. The numbers are measured on GitHub's machines whenever Axle changes, and loaded
-when this documentation is built: these are from {machine}, measured on {date} at commit
-`{commit}`, with NumPy {versions["numpy"]} and JAX {versions["jax"]}. The programs are in
-`Bench/Main.lean` and `Bench/bench.py`.
+Axle, NumPy and JAX on the same five programs and inputs, in `f32` on the CPU, measured on GitHub
+whenever Axle changes: on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]}
+and JAX {versions["jax"]}. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
 
-Every call starts and ends with arrays in host memory, as calls to Axle do, so the times for JAX
-and Axle include moving data to XLA and back. NumPy runs each operation in turn, with no compiler;
-its matrix products use the system's linear algebra library.
+Each call starts and ends with arrays in host memory, so JAX's and Axle's times include moving data
+to XLA and back. NumPy runs each operation in turn, without a compiler.
 
 = Time per call
 
-The median of 20 calls after the first. The last column says whether the three results agree, to
-one part in 10⁴.
+The median of 20 calls after the first. The last column says whether the results agree to one part
+in 10⁴.
 
 #table(
   columns: 5,
@@ -111,8 +106,7 @@ one part in 10⁴.
 
 = The first call
 
-The first call to a program compiles it for the machine, in JAX and in Axle alike, and later calls
-reuse the compiled program.
+The first call compiles the program, in JAX and Axle alike.
 
 #table(
   columns: 3,
@@ -126,11 +120,9 @@ reuse the compiled program.
                      f"{ms(by[(key, 'jax')]['median_ms'])} | {ms(by[(key, 'axle')]['median_ms'])} |"
                      for key, what in PROGRAMS)
     section = f'''{BEGIN}
-Median time per call, in milliseconds, in `f32` on the CPU, with arrays starting and ending in host
-memory: on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]} and JAX
-{versions["jax"]}. The Benchmarks workflow measures on GitHub whenever Axle changes and updates
-this table; [the documentation](https://frisbro303.github.io/axle/performance/) also has the time
-of the first call, which includes compiling.
+Median milliseconds per call, in `f32` on the CPU, measured on GitHub whenever Axle changes: on
+{machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]} and JAX {versions["jax"]}.
+[The documentation](https://frisbro303.github.io/axle/performance/) also has the first call.
 
 | Program | NumPy | JAX | Axle |
 |---|---|---|---|
