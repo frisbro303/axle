@@ -6,8 +6,10 @@ import Mathlib.Analysis.Calculus.FDeriv.Basic
 Numerical functions are ordinary Mathlib functions of real numbers, vectors and matrices. This file
 gives them a compact notation, in the style of SciLean:
 
-* `ℝ^[n]` is `Fin n → ℝ` and `ℝ^[m, n]` is `Matrix (Fin m) (Fin n) ℝ`;
-* `X[i, j]` is `X i j`, entry `i, j` of a matrix (entry `i` of a vector is `x i`);
+* `ℝ^[n]` is `Fin n → ℝ`, `ℝ^[m, n]` is `Matrix (Fin m) (Fin n) ℝ`, and `ℝ^[a, b, …]` is
+  `Fin a → ℝ^[b, …]`;
+* `X[i, j]` is `X i j`, entry `i, j` of a matrix, and `T[i, j, k]` an entry of a tensor of higher
+  rank (entry `i` of a vector is `x i`);
 * `⊞ i => b` and `⊞ i j => b` build a vector and a matrix from their entries;
 * `X * w` is a matrix times a vector, Mathlib's `X *ᵥ w`;
 * `‖x‖₂²` is the squared Euclidean norm and `⟪x, y⟫` the dot product;
@@ -18,18 +20,26 @@ are plain Mathlib. -/
 
 namespace Axle
 
-/-- `ℝ^[n]` is `Fin n → ℝ`, and `ℝ^[m, n]` is `Matrix (Fin m) (Fin n) ℝ`. -/
+/-- `ℝ^[n]` is `Fin n → ℝ`, `ℝ^[m, n]` is `Matrix (Fin m) (Fin n) ℝ`, and `ℝ^[a, b, …]` is
+`Fin a → ℝ^[b, …]`, so that the last two dimensions of a tensor form matrices. -/
 syntax:max (name := arrayType) term noWs "^[" term,+ "]" : term
 
 macro_rules (kind := arrayType)
   | `($R^[$n]) => `(Fin $n → $R)
   | `($R^[$m, $n]) => `(Matrix (Fin $m) (Fin $n) $R)
+  | `($R^[$a, $b, $ds,*]) => `(Fin $a → $R^[$b, $ds,*])
 
 /-- `X[i, j]`: entry `i, j` of a matrix. -/
 syntax:max (name := matrixEntry) term noWs "[" term ", " term "]" : term
 
 macro_rules (kind := matrixEntry)
   | `($X[$i, $j]) => `(($X : Matrix _ _ _) $i $j)
+
+/-- `T[i, j, k, …]`: an entry of a tensor of rank three or more. -/
+syntax:max (name := tensorEntry) term noWs "[" term ", " term ", " term,+ "]" : term
+
+macro_rules (kind := tensorEntry)
+  | `($T[$i, $j, $ks,*]) => `($T $i $j $ks*)
 
 /-- `⊞ i => b`: the vector with entry `b` at `i`, and `⊞ i j => b` the matrix. -/
 syntax (name := build) "⊞ " ident+ " => " term : term

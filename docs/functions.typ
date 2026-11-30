@@ -26,6 +26,7 @@ compiles a function for fixed sizes. Along with `f`, `@[jit]` declares:
   [`ℝ`], [a number], [`ℝ`],
   [`ℝ^[n]`], [a vector], [`Fin n → ℝ`],
   [`ℝ^[m, n]`], [a matrix], [`Matrix (Fin m) (Fin n) ℝ`],
+  [`ℝ^[a, b, c]`], [a tensor of rank three, and so on], [`Fin a → Matrix (Fin b) (Fin c) ℝ`],
 )
 
 = What `@[jit]` compiles
@@ -42,7 +43,7 @@ compiles a function for fixed sizes. Along with `f`, `@[jit]` declares:
   [`Real.exp x`, `Real.sqrt x`, `|x|`, `x ^ 2`], [of numbers, and entrywise],
   [`2`, `0.5`, `0`], [numerals, exact rationals (`0` also as a vector or matrix)],
   [`⊞ i => e`, `⊞ i j => e`, `fun i j => e`], [the vector or matrix with entries `e`],
-  [`x i`, `A[i, j]`, `A i j`, `A[j, i]`], [entries, at the indices of an enclosing `⊞` or `∑`],
+  [`x i`, `A[i, j]`, `T[i, j, k]`, `A[j, i]`], [entries, at the indices of an enclosing `⊞` or `∑`],
   [`∑ i, e`], [a sum over `Fin n`],
   [`let y := v; e`], [`v` computed once],
   [`f^[n] x`], [`n` steps of `f`, as one loop],
@@ -51,8 +52,9 @@ compiles a function for fixed sizes. Along with `f`, `@[jit]` declares:
   [a call to your own definition], [that definition, compiled where it is used],
 )
 
-Indices appear only as themselves: `A[i, j]`, `A[j, i]`, `v i` and `v j` are fine inside
-`⊞ i j => …`, but `v (i + 1)` is not. A function may use at most two indices at once.
+Indices appear only as themselves, in the order they are bound: inside `⊞ i j k => …`, the entries
+`T[i, j, k]`, `M[j, k]` and `v k` are fine, as are, for matrices and vectors, `M[j, i]` and `v i`;
+`v (i + 1)` is not. Tensors and index contexts may have any rank.
 
 = Gradients
 

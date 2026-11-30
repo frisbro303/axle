@@ -118,6 +118,41 @@ error: Axle can differentiate only functions without `|·|`, `Real.sqrt`, divisi
 theorem rowSum_eq (X : ℝ^[3, 2]) : rowSum X = X 0 + X 1 + X 2 := by
   simp [rowSum, Fin.foldl_succ_last]
 
+/-! Tensors of any rank. -/
+
+/-- Entrywise, at rank three. -/
+@[jit] def cube (T : ℝ^[2, 2, 2]) : ℝ^[2, 2, 2] := ⊞ i j k => T[i, j, k] ^ 2 + 1
+
+/-- A sum over the last two indices, for each first one. -/
+@[jit] def frob (T : ℝ^[2, 3, 4]) : ℝ^[2] := ⊞ b => ∑ i, ∑ j, T[b, i, j] ^ 2
+
+/-- A vector added along the last index. -/
+@[jit] def addBias (T : ℝ^[2, 2, 3]) (v : ℝ^[3]) : ℝ^[2, 2, 3] := ⊞ b i j => T[b, i, j] + v j
+
+@[jit] def scale3 (c : ℝ) (T : ℝ^[2, 1, 2]) : ℝ^[2, 1, 2] := c • T + T
+
+@[jit] def rank4 (T : ℝ^[2, 2, 2, 2]) : ℝ := ∑ a, ∑ b, ∑ c, ∑ d, T[a, b, c, d]
+
+/-- info: [2.000000, 5.000000, 10.000000, 17.000000, 26.000000, 37.000000, 50.000000, 65.000000] -/
+#guard_msgs in #eval do IO.println (repr (← cube.run (.ofList [1, 2, 3, 4, 5, 6, 7, 8])))
+
+/-- info: [12.000000, 48.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← frob.run (.ofFn fun i => if i.1.val = 0 then 1 else 2)))
+
+/--
+info: [1.000000, 2.000000, 3.000000, 2.000000, 3.000000, 4.000000, 3.000000, 4.000000, 5.000000, 4.000000, 5.000000, 6.000000]
+-/
+#guard_msgs in #eval do
+  IO.println (repr (← addBias.run (.ofList [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3]) (.ofList [1, 2, 3])))
+
+/-- info: [3.000000, 6.000000, 9.000000, 12.000000] -/
+#guard_msgs in #eval do IO.println (repr (← scale3.run (.ofList [2]) (.ofList [1, 2, 3, 4])))
+
+/-- info: [136.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← rank4.run (.ofList (List.range 16 |>.map fun k => (k + 1).toFloat))))
+
 /-! The value of `let` is computed once. -/
 /--
 info: func.func @main(%arg0: tensor<3x2xf32>, %arg1: tensor<2xf32>) -> (tensor<f32>) {

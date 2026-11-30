@@ -26,7 +26,7 @@ def sections : List (String × String × List Entry) :=
       [⟨``Axle.Reify.jitAttr, "@[jit] def f (x : ℝ^[n]) … : … := …"⟩]),
     ("Notation",
       "Notation for Mathlib's own types and operations. `⟪x, y⟫` is `dotProduct x y`, with `open Axle`.",
-      [⟨``Axle.arrayType, "ℝ^[n]    ℝ^[m, n]"⟩, ⟨``Axle.matrixEntry, "A[i, j]"⟩,
+      [⟨``Axle.arrayType, "ℝ^[n]    ℝ^[m, n]    ℝ^[a, b, c, …]"⟩, ⟨``Axle.matrixEntry, "A[i, j]"⟩, ⟨``Axle.tensorEntry, "T[i, j, k, …]"⟩,
        ⟨``Axle.build, "⊞ i => e    ⊞ i j => e"⟩, ⟨``Axle.normSqStx, "‖x‖₂²"⟩, ⟨``Axle.normSq, none⟩, ⟨``Axle.normSq_eq, none⟩,
        ⟨``Axle.mul_vec_eq, none⟩, ⟨``Axle.nabla, none⟩]),
     ("Tensors",

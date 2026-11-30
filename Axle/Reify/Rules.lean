@@ -146,6 +146,53 @@ theorem cols_view {m n : ℕ} (a : Expr [m]) (V : Fin m → ℝ) (ha : (a.eval �
       fun (i : Fin m) (_ : Fin n) => V i := by
   rw [← ha]; rfl
 
+/-! ## Any rank -/
+
+/-- A tensor of shape `t` repeated over new leading dimensions `p`. -/
+def View.lift {t : Shape} : (p : Shape) → View t → View (p ++ t)
+  | [], x => x
+  | _ :: p, x => fun _ => View.lift p x
+
+/-- The sum over the last index. -/
+def View.sumLast (k : ℕ) : {ds : Shape} → View (ds ++ [k]) → View ds
+  | [], f => ∑ j, f j
+  | _ :: _, F => fun i => View.sumLast k (F i)
+
+/-- A number at every position of a tensor of shape `ds`. -/
+def bcAll (ds : Shape) (a : Expr []) : Expr (ds ++ []) := .op (.broadcast ds []) (.cons a .nil)
+
+/-- A tensor repeated over new leading dimensions `p`. -/
+def liftAll (p : Shape) {t : Shape} (a : Expr t) : Expr (p ++ t) := .op (.broadcast p t) (.cons a .nil)
+
+/-- The sum over the last index of a tensor of shape `ds ++ [k]`. -/
+def sumAll (ds : Shape) (k : ℕ) (a : Expr (ds ++ [k])) : Expr ds := .op (.sum ds [k]) (.cons a .nil)
+
+theorem view_lift {t : Shape} : (p : Shape) → (v : Value t) →
+    Value.view (fun i : Index (p ++ t) => v (Index.snd t i)) = View.lift p (Value.view v)
+  | [], _ => rfl
+  | _ :: p, v => funext fun _ => view_lift p v
+
+theorem view_sumLast (k : ℕ) : {ds : Shape} → (v : Value (ds ++ [k])) →
+    Value.view (fun i : Index ds => sumIdx fun j : Index [k] => v (Index.append [k] i j)) =
+      View.sumLast k (Value.view v)
+  | [], v => (sumIdx_eq _).trans (Index.sum_vector _)
+  | _ :: ds, v => funext fun i => view_sumLast k (ds := ds) fun is => v (i, is)
+
+theorem bcAll_view (ds : Shape) (a : Expr []) (x : ℝ) (ha : (a.eval ρ).view = x) :
+    ((bcAll ds a).eval ρ).view = View.const x (ds ++ []) := by
+  rw [← ha]
+  exact view_const ((a.eval ρ) ()) (ds ++ [])
+
+theorem liftAll_view (p : Shape) {t : Shape} (a : Expr t) (A : View t) (ha : (a.eval ρ).view = A) :
+    ((liftAll p a).eval ρ).view = View.lift p A := by
+  rw [← ha]
+  exact view_lift p (a.eval ρ)
+
+theorem sumAll_view (ds : Shape) (k : ℕ) (a : Expr (ds ++ [k])) (A : View (ds ++ [k]))
+    (ha : (a.eval ρ).view = A) : ((sumAll ds k a).eval ρ).view = View.sumLast k A := by
+  rw [← ha]
+  exact view_sumLast k (a.eval ρ)
+
 /-! ## Matrices and vectors -/
 
 theorem transpose_view {m n : ℕ} (a : Expr [m, n]) (A : Matrix (Fin m) (Fin n) ℝ)

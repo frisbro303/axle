@@ -18,13 +18,18 @@ A numerical function is a Mathlib definition marked `@[jit]`.
 
 Notation for Mathlib's own types and operations. `⟪x, y⟫` is `dotProduct x y`, with `open Axle`.
 
-== `ℝ^[n]    ℝ^[m, n]`
+== `ℝ^[n]    ℝ^[m, n]    ℝ^[a, b, c, …]`
 
-`ℝ^[n]` is `Fin n → ℝ`, and `ℝ^[m, n]` is `Matrix (Fin m) (Fin n) ℝ`.
+`ℝ^[n]` is `Fin n → ℝ`, `ℝ^[m, n]` is `Matrix (Fin m) (Fin n) ℝ`, and `ℝ^[a, b, …]` is
+`Fin a → ℝ^[b, …]`, so that the last two dimensions of a tensor form matrices.
 
 == `A[i, j]`
 
 `X[i, j]`: entry `i, j` of a matrix.
+
+== `T[i, j, k, …]`
+
+`T[i, j, k, …]`: an entry of a tensor of rank three or more.
 
 == `⊞ i => e    ⊞ i j => e`
 

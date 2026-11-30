@@ -152,6 +152,14 @@ def unfoldable (c : Name) : MetaM Bool := do
     let root := mod.getRoot
     return !([`Init, `Std, `Lean, `Mathlib, `Batteries, `Aesop, `Qq, `Axle].contains root)
 
+/-- Run `k` with index variables of dimensions `ds` added to `Γ`, named `i`, `j`, `k`, …. -/
+def withIndices {α : Type} : List Nat → Array (Lean.Expr × Nat) → (Array (Lean.Expr × Nat) → M α) →
+    M α
+  | [], Γ, k => k Γ
+  | d :: ds, Γ, k => do
+    let name := Name.mkSimple (String.singleton (Char.ofNat ('i'.toNat + Γ.size)))
+    withLocalDeclD name (mkApp (mkConst ``Fin) (mkNatLit d)) fun i => withIndices ds (Γ.push (i, d)) k
+
 /-- `fun Γ => b`. -/
 def lam (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : MetaM Lean.Expr :=
   mkLambdaFVars (Γ.map (·.1)) b
@@ -180,16 +188,9 @@ def reify (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := 
   let target ← lam Γ b
   if !Γ.isEmpty && !Γ.any (fun (i, _) => b.containsFVar i.fvarId!) then
     let r ← reifyClosed fuel b
-    match ds with
-    | [n] =>
-      let e := mkApp2 (mkConst ``bc1) (mkNatLit n) r.e
-      let pf ← mkAppOptM ``bc1_view #[(← read).ρ, mkNatLit n, r.e, b, r.pf]
-      return ⟨ds, e, ← restate ds e pf target⟩
-    | [m, n] =>
-      let e := mkApp3 (mkConst ``bc2) (mkNatLit m) (mkNatLit n) r.e
-      let pf ← mkAppOptM ``bc2_view #[(← read).ρ, mkNatLit m, mkNatLit n, r.e, b, r.pf]
-      return ⟨ds, e, ← restate ds e pf target⟩
-    | _ => throwError "Axle supports at most two index variables"
+    let e := mkApp2 (mkConst ``bcAll) (shapeE ds) r.e
+    let pf := mkAppN (mkConst ``bcAll_view) #[(← read).ρ, shapeE ds, r.e, b, r.pf]
+    return ⟨ds, e, ← restate ds e pf target⟩
   if Γ.isEmpty then
     if let some r ← reifyStructural fuel b then return r
   if let some r ← reifyNumeral b then return r
@@ -227,17 +228,10 @@ def reify (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := 
       throwError "Axle supports sums over all of `Fin n` only:{indentExpr b}"
     return ← withLocalDeclD `j idxTy fun j => do
       let r ← reify fuel (Γ.push (j, k)) (body.beta #[j]).headBeta
-      match ds with
-      | [] =>
-        let e := mkApp2 (mkConst ``sum0) (mkNatLit k) r.e
-        let pf ← mkAppM ``sum0_view #[(← read).ρ, r.e, ← lam #[(j, k)] (body.beta #[j]), r.pf]
-        return ⟨ds, e, ← restate ds e pf target⟩
-      | [m] =>
-        let e := mkApp3 (mkConst ``sum1) (mkNatLit m) (mkNatLit k) r.e
-        let pf ← mkAppM ``sum1_view
-          #[(← read).ρ, r.e, ← lam (Γ.push (j, k)) (body.beta #[j]), r.pf]
-        return ⟨ds, e, ← restate ds e pf target⟩
-      | _ => throwError "Axle supports at most two index variables"
+      let e := mkApp3 (mkConst ``sumAll) (shapeE ds) (mkNatLit k) r.e
+      let pf := mkAppN (mkConst ``sumAll_view)
+        #[(← read).ρ, shapeE ds, mkNatLit k, r.e, ← lam (Γ.push (j, k)) (body.beta #[j]), r.pf]
+      return ⟨ds, e, ← restate ds e pf target⟩
   if let some r ← reifyIndexed fuel Γ b then return r
   if let some b' ← unfold? b then return ← reify fuel Γ b'
   throwError "Axle cannot compile{indentExpr b}"
@@ -258,23 +252,25 @@ def reifyIndexed (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : 
   let target ← lam Γ b
   let r ← reifyClosed fuel T
   let ρ := (← read).ρ
-  match ds.length, idx with
-  | 1, [0] | 2, [0, 1] => return some ⟨ds, r.e, ← restate ds r.e r.pf target⟩
+  let n := ds.length
+  if idx == List.range n then return some ⟨ds, r.e, ← restate ds r.e r.pf target⟩
+  if idx.length < n && idx == (List.range idx.length).map (· + (n - idx.length)) then
+    let pre := shapeE (ds.take (n - idx.length))
+    let e := mkApp3 (mkConst ``liftAll) pre (shapeE r.dims) r.e
+    let pf := mkAppN (mkConst ``liftAll_view) #[ρ, pre, shapeE r.dims, r.e, T, r.pf]
+    return some ⟨ds, e, ← restate ds e pf target⟩
+  match n, idx with
   | 2, [1, 0] =>
     let e := mkApp3 (mkConst ``tr) (mkNatLit r.dims[0]!) (mkNatLit r.dims[1]!) r.e
     let pf ← mkAppM ``transpose_view #[ρ, r.e, T, r.pf]
-    return some ⟨ds, e, ← restate ds e pf target⟩
-  | 2, [1] =>
-    let e := mkApp3 (mkConst ``rows) (mkNatLit ds[0]!) (mkNatLit ds[1]!) r.e
-    let pf ← mkAppOptM ``rows_view #[ρ, mkNatLit ds[0]!, none, r.e, T, r.pf]
     return some ⟨ds, e, ← restate ds e pf target⟩
   | 2, [0] =>
     let e := mkApp3 (mkConst ``cols) (mkNatLit ds[0]!) (mkNatLit ds[1]!) r.e
     let pf ← mkAppOptM ``cols_view #[ρ, none, mkNatLit ds[1]!, r.e, T, r.pf]
     return some ⟨ds, e, ← restate ds e pf target⟩
-  | _, _ => throwError "Axle supports `M i j`, `M j i`, `v i` and `v j` for index variables `i`, `j` only:{indentExpr b}"
+  | _, _ => throwError "Axle reads an entry `T i j …` only with the index variables in the order they are bound, or the last of them, or as `M j i` or `v i` for a matrix `M` and a vector `v`:{indentExpr b}"
 
-/-- Reify a term without index variables: a real number, vector or matrix. -/
+/-- Reify a term without index variables: a real number, or a tensor of any rank. -/
 def reifyClosed (fuel : Nat) (t : Lean.Expr) : M R := do
   match fuel with
   | 0 => throwError "Axle cannot compile a term this deep"
@@ -284,18 +280,11 @@ def reifyClosed (fuel : Nat) (t : Lean.Expr) : M R := do
   if ds.isEmpty then return ← reify fuel #[] t
   let t' ← if t.isAppOfArity ``DFunLike.coe 6 && (t.getArg! 4).isConstOf ``Matrix.of
     then pure (t.getArg! 5) else pure t
-  let finTy (d : Nat) := mkApp (mkConst ``Fin) (mkNatLit d)
-  let opened : M R := match ds with
-    | [n] => withLocalDeclD `i (finTy n) fun i => do
-      let r ← reify fuel #[(i, n)] (mkApp t' i).headBeta
-      return ⟨r.dims, r.e, ← restate r.dims r.e r.pf t⟩
-    | [m, n] => withLocalDeclD `i (finTy m) fun i => withLocalDeclD `j (finTy n) fun j => do
-      let r ← reify fuel #[(i, m), (j, n)] (mkApp2 t' i j).headBeta
-      return ⟨r.dims, r.e, ← restate r.dims r.e r.pf t⟩
-    | _ => throwError "Axle supports vectors and matrices only:{indentExpr t}"
-  if t'.isLambda || t'.isFVar || t'.isApp then
-    if let some t'' ← unfold? t' then return ← reifyClosed fuel t''
-    if t'.isLambda then return ← opened
+  let opened : M R := withIndices ds #[] fun Γ => do
+    let r ← reify fuel Γ (mkAppN t' (Γ.map (·.1))).headBeta
+    return ⟨r.dims, r.e, ← restate r.dims r.e r.pf t⟩
+  if let some t'' ← unfold? t' then return ← reifyClosed fuel t''
+  if t'.isLambda then return ← opened
   throwError "Axle cannot compile{indentExpr t}"
 
 /-- The constructs on whole tensors: names, `let`, and Mathlib's operations on vectors and
@@ -420,16 +409,9 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
     let zero := mkApp (mkConst ``cst) (← mkAppOptM ``OfNat.ofNat #[mkConst ``Rat, mkRawNatLit 0, none])
     let pz := mkApp (mkConst ``cst_zero) ρ
     let zR ← mkAppOptM ``OfNat.ofNat #[mkConst ``Real, mkRawNatLit 0, none]
-    match ds with
-    | [n] =>
-      let e := mkApp2 (mkConst ``bc1) (mkNatLit n) zero
-      let pf ← mkAppOptM ``bc1_view #[ρ, mkNatLit n, zero, zR, pz]
-      return some ⟨ds, e, ← restate ds e pf t⟩
-    | [m, n] =>
-      let e := mkApp3 (mkConst ``bc2) (mkNatLit m) (mkNatLit n) zero
-      let pf ← mkAppOptM ``bc2_view #[ρ, mkNatLit m, mkNatLit n, zero, zR, pz]
-      return some ⟨ds, e, ← restate ds e pf t⟩
-    | _ => pure ()
+    let e := mkApp2 (mkConst ``bcAll) (shapeE ds) zero
+    let pf := mkAppN (mkConst ``bcAll_view) #[ρ, shapeE ds, zero, zR, pz]
+    return some ⟨ds, e, ← restate ds e pf t⟩
   let matVec ← if t.isAppOfArity ``HMul.hMul 6 && !isMatrix then
       pure ((← whnfR (t.getArg! 0)).getAppFn.isConstOf ``Matrix)
     else pure false
@@ -449,12 +431,8 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
   if t.isAppOfArity ``HSMul.hSMul 6 then
     let rc ← reifyClosed fuel (t.getArg! 4)
     let rv ← reifyClosed fuel (t.getArg! 5)
-    let bc ← match ds with
-      | [n] => pure (mkApp2 (mkConst ``bc1) (mkNatLit n) rc.e,
-          ← mkAppOptM ``bc1_view #[ρ, mkNatLit n, rc.e, t.getArg! 4, rc.pf])
-      | [m, n] => pure (mkApp3 (mkConst ``bc2) (mkNatLit m) (mkNatLit n) rc.e,
-          ← mkAppOptM ``bc2_view #[ρ, mkNatLit m, mkNatLit n, rc.e, t.getArg! 4, rc.pf])
-      | _ => throwError "Axle cannot compile{indentExpr t}"
+    let bc := (mkApp2 (mkConst ``bcAll) (shapeE ds) rc.e,
+      mkAppN (mkConst ``bcAll_view) #[ρ, shapeE ds, rc.e, t.getArg! 4, rc.pf])
     let e := mkApp4 (mkConst ``bin) (shapeE ds) (mkConst ``StableHLO.BinaryFn.multiply) bc.1 rv.e
     let pf ← mkAppM ``binary_view
       #[ρ, mkConst ``StableHLO.BinaryFn.multiply, bc.1, rv.e, ← inferType bc.2 >>= fun ty => pure (ty.getArg! 2), t.getArg! 5, bc.2, rv.pf]
