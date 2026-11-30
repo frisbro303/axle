@@ -33,16 +33,16 @@ reverse-mode differentiation, proven to compute Mathlib's gradient. Running need
 
 <!-- performance: written by Bench/render.py -->
 Median milliseconds per call, in `f32` on the CPU, measured on GitHub whenever Axle changes: on
-AMD EPYC 9V74 80-Core Processor, at commit `2b5948ce1020` (2026-11-30), with NumPy 2.5.5 and JAX 0.12.1.
+AMD EPYC 7763 64-Core Processor, at commit `463934d0789b` (2026-11-30), with NumPy 2.5.5 and JAX 0.12.1.
 [The documentation](https://frisbro303.github.io/axle/performance/) also has the first call.
 
 | Program | NumPy | JAX | Axle |
 |---|---|---|---|
-| 512 × 512 matrix product | 1.28 | 2.8 | 1.29 |
-| 2048 × 2048 matrix times a vector | 0.129 | 1.2 | 0.178 |
-| `defect` of a 1024 × 256 matrix | 0.624 | 1.39 | 0.884 |
-| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.24 | 0.794 | 0.423 |
-| 1000 steps of explicit Euler, 64 × 64 | 2.59 | 0.12 | 0.144 |
+| 512 × 512 matrix product | 1.51 | 2.32 | 1.53 |
+| 2048 × 2048 matrix times a vector | 0.312 | 1.25 | 0.378 |
+| `defect` of a 1024 × 256 matrix | 0.645 | 2.66 | 1.94 |
+| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 2.38 | 0.664 | 0.651 |
+| 1000 steps of explicit Euler, 64 × 64 | 3.4 | 0.184 | 0.184 |
 <!-- end of performance -->
 
 ## What is trusted
