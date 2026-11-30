@@ -12,15 +12,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: benchmarks
   cancel-in-progress: false
 
 jobs:
-  measure:
-    name: Measure
+  check:
+    name: Run the benchmarks once and check the results agree
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -48,28 +48,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Measure Axle, NumPy and JAX
+      - name: Run Axle, NumPy and JAX once, and check that they agree
         run: |
           lake build axle-bench
-          python -m pip install --quiet numpy jax
-          : > Bench/results/axle.json
-          : > Bench/results/python.json
-          for round in 1 2 3 4 5; do
-            .lake/build/bin/axle-bench >> Bench/results/axle.json
-            python Bench/bench.py >> Bench/results/python.json
-          done
-          python Bench/render.py --meta
-
-      - name: Commit the results, the README's table and the documentation's page to main
-        run: |
-          sha=$(git rev-parse --short=12 HEAD)
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Bench/results README.md docs/performance.typ
-          if git diff --cached --quiet; then exit 0; fi
-          git commit -m "Benchmark results for $sha"
-          for attempt in 1 2 3; do
-            if git pull --rebase origin main && git push origin HEAD:main; then exit 0; fi
-            sleep 10
-          done
-          exit 1
+          python -m pip install --quiet numpy jax==0.12.1
+          .lake/build/bin/axle-bench > Bench/results/axle.json
+          python Bench/bench.py > Bench/results/python.json
+          python Bench/render.py --check

@@ -3,8 +3,9 @@
 Reads Bench/results/axle.json (from `lake exe axle-bench`), Bench/results/python.json (from
 Bench/bench.py), one JSON object per line and one line per program, implementation and round, and Bench/results/meta.json (the machine, date and
 commit of the measurement). Writes the table in README.md and docs/performance.typ. With --meta,
-first writes meta.json for a measurement just made on this machine. The Benchmarks workflow
-measures on GitHub and commits the results with what it renders.
+first writes meta.json for a measurement just made on this machine. Bench/run.sh measures on the
+machine it runs on and calls this. With --check, it only checks that Axle, NumPy and JAX agree on
+every program, as the Benchmarks workflow does on GitHub, and writes nothing.
 """
 
 import datetime
@@ -50,7 +51,7 @@ def cpu():
 
 
 def ms(x):
-    return f"{x:.3g}" if x < 100 else f"{x:.0f}"
+    return f"{x:.3f}"
 
 
 def agree(values):
@@ -66,10 +67,25 @@ def write_meta():
         {"cpu": cpu(), "date": date, "commit": commit}) + "\n")
 
 
+def check(results):
+    """Fail unless Axle, NumPy and JAX agree on every program, in every round."""
+    sums = {}
+    for r in results:
+        if "bench" in r:
+            sums.setdefault(r["bench"], []).append(r["checksum"])
+    bad = [key for key, _ in PROGRAMS if key not in sums or not agree(sums[key])]
+    if bad:
+        sys.exit("Axle, NumPy and JAX disagree on: " + ", ".join(bad))
+    print("Axle, NumPy and JAX agree on every program.")
+
+
 def main():
     if "--meta" in sys.argv:
         write_meta()
     results = read("axle.json") + read("python.json")
+    if "--check" in sys.argv:
+        check(results)
+        return
     versions = next(r for r in results if r.get("impl") == "versions")
     rounds = {}
     for r in results:
@@ -94,10 +110,10 @@ def main():
 
     text = f'''#import "@local/tdg:0.1.0": *
 #show: docs.doc.with("performance", title: "Performance", order: 8,
-  description: "Axle against NumPy and JAX on five programs, measured on GitHub.")
+  description: "Axle against NumPy and JAX on five programs, measured on one machine.")
 
-Axle, NumPy and JAX on the same five programs and inputs, in `f32` on the CPU, measured on GitHub
-whenever Axle changes, on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]}
+Axle, NumPy and JAX on the same five programs and inputs, in `f32` on the CPU, measured on one
+machine with `Bench/run.sh`, on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]}
 and JAX {versions["jax"]}. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
 
 Each call starts and ends with arrays in host memory, so JAX's and Axle's times include moving data
@@ -131,8 +147,8 @@ The first call compiles the program, in JAX and Axle alike. The median over roun
                      f"{ms(by[(key, 'jax')]['median_ms'])} | {ms(by[(key, 'axle')]['median_ms'])} |"
                      for key, what in PROGRAMS)
     section = f'''{BEGIN}
-Median milliseconds per call over {rounds_text}, in `f32` on the CPU, measured on GitHub whenever
-Axle changes, on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]} and JAX {versions["jax"]}.
+Median milliseconds per call over {rounds_text}, in `f32` on the CPU, measured with
+`Bench/run.sh` on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]} and JAX {versions["jax"]}.
 [The documentation](https://frisbro303.github.io/axle/performance/) also has the first call.
 
 | Program | NumPy | JAX | Axle |

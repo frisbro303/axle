@@ -35,17 +35,17 @@ reverse-mode differentiation, proven to compute Mathlib's gradient. Running need
 ## Performance
 
 <!-- performance: written by Bench/render.py -->
-Median milliseconds per call over 5 rounds, in `f32` on the CPU, measured on GitHub whenever
-Axle changes, on AMD EPYC 9V45 96-Core Processor, at commit `3b12dcf7671f` (2026-11-30), with NumPy 2.5.5 and JAX 0.12.1.
+Median milliseconds per call over 5 rounds, in `f32` on the CPU, measured with
+`Bench/run.sh` on Apple M5, at commit `3b12dcf7671f` (2026-11-30), with NumPy 2.5.5 and JAX 0.12.1.
 [The documentation](https://frisbro303.github.io/axle/performance/) also has the first call.
 
 | Program | NumPy | JAX | Axle |
 |---|---|---|---|
-| 512 × 512 matrix product | 0.606 | 1.16 | 0.944 |
-| 2048 × 2048 matrix times a vector | 0.0926 | 1.6 | 0.299 |
-| `defect` of a 1024 × 256 matrix | 0.389 | 0.85 | 0.833 |
-| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 0.958 | 0.542 | 0.392 |
-| 1000 steps of explicit Euler, 64 × 64 | 1.99 | 0.0999 | 0.167 |
+| 512 × 512 matrix product | 0.170 | 0.200 | 0.198 |
+| 2048 × 2048 matrix times a vector | 0.090 | 0.102 | 0.097 |
+| `defect` of a 1024 × 256 matrix | 0.110 | 0.181 | 0.184 |
+| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.514 | 0.215 | 0.220 |
+| 1000 steps of explicit Euler, 64 × 64 | 1.215 | 0.131 | 0.147 |
 <!-- end of performance -->
 
 ## What is trusted
