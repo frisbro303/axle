@@ -64,7 +64,8 @@ def sections : List (String × String × List Entry) :=
         ``Axle.StableHLO.xla_computes].map fun n => ⟨n, none⟩)) ]
 
 /-- Declarations of those modules that only Axle itself uses. -/
-def notForUsers : List Name := [``Axle.Buffer, ``Axle.Tensors]
+def notForUsers : List Name :=
+  [``Axle.Buffer, ``Axle.Tensors, ``Axle.Reify.opAxiom, ``Axle.Reify.specOKProof]
 
 /-- The modules whose declarations users work with. -/
 def userModules : List Name :=
