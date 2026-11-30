@@ -4,8 +4,8 @@
 
 This page compares Axle with NumPy and JAX on the same five programs, with the same inputs, in
 `f32` on the CPU. The numbers are measured on GitHub's machines whenever Axle changes, and loaded
-when this documentation is built: these are from AMD EPYC 9V74 80-Core Processor, measured on 2026-11-29 at commit
-`a824024726ef`, with NumPy 2.5.5 and JAX 0.12.1. The programs are in
+when this documentation is built: these are from AMD EPYC 9V74 80-Core Processor, measured on 2026-11-30 at commit
+`7a935d170680`, with NumPy 2.5.5 and JAX 0.12.1. The programs are in
 `Bench/Main.lean` and `Bench/bench.py`.
 
 Every call starts and ends with arrays in host memory, as calls to Axle do, so the times for JAX
@@ -20,11 +20,11 @@ one part in 10⁴.
 #table(
   columns: 5,
   [*Program*], [*NumPy (ms)*], [*JAX (ms)*], [*Axle (ms)*], [*Same result*],
-  [512 × 512 matrix product], [1.28], [3.03], [1.28], [yes],
-  [2048 × 2048 matrix times a vector], [0.114], [1.31], [0.173], [yes],
-  [`defect` of a 1024 × 256 matrix], [0.64], [0.968], [1.59], [yes],
-  [entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed], [1.4], [0.354], [0.404], [yes],
-  [1000 steps of explicit Euler, 64 × 64], [2.53], [0.118], [0.207], [yes],
+  [512 × 512 matrix product], [1.27], [1.96], [1.28], [yes],
+  [2048 × 2048 matrix times a vector], [0.112], [1.32], [0.19], [yes],
+  [`defect` of a 1024 × 256 matrix], [0.563], [1.03], [1.53], [yes],
+  [entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed], [1.49], [0.522], [0.425], [yes],
+  [1000 steps of explicit Euler, 64 × 64], [2.55], [0.123], [0.15], [yes],
 )
 
 = The first call
@@ -35,9 +35,9 @@ reuse the compiled program.
 #table(
   columns: 3,
   [*Program*], [*JAX (ms)*], [*Axle (ms)*],
-  [512 × 512 matrix product], [41.1], [165],
-  [2048 × 2048 matrix times a vector], [33.8], [98.8],
-  [`defect` of a 1024 × 256 matrix], [33.6], [27.8],
-  [entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed], [13.2], [32.8],
-  [1000 steps of explicit Euler, 64 × 64], [35.8], [39],
+  [512 × 512 matrix product], [39.3], [23.5],
+  [2048 × 2048 matrix times a vector], [32.7], [18.9],
+  [`defect` of a 1024 × 256 matrix], [33], [21.9],
+  [entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed], [13.5], [7.05],
+  [1000 steps of explicit Euler, 64 × 64], [36.3], [34.2],
 )
