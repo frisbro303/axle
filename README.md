@@ -8,7 +8,7 @@
 **Fast Verified Numerics.** Axle compiles ordinary Mathlib functions for OpenXLA, the compiler
 behind JAX, and proves that what runs computes them.
 
-**[Documentation](https://frisbro303.github.io/axle/)** ·
+**[Documentation](https://frisbro303.github.io/axle/)** -
 **[Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants/)**
 
 ```lean
