@@ -7,6 +7,7 @@
   nav: (("llms.txt", "llms.txt"), ("GitHub", "https://github.com/frisbro303/axle")),
   search: true,
 )
+#show: code-links.with(namespaces: ("Axle.", "Axle.StableHLO."))
 
 #include "index.typ"
 #include "install.typ"

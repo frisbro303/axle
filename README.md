@@ -32,8 +32,8 @@ reverse-mode differentiation, proven to compute Mathlib's gradient. Running need
 ## Performance
 
 <!-- performance: written by Bench/render.py -->
-Median milliseconds per call, in `f32` on the CPU, measured on GitHub whenever Axle changes: on
-AMD EPYC 7763 64-Core Processor, at commit `463934d0789b` (2026-11-30), with NumPy 2.5.5 and JAX 0.12.1.
+Median milliseconds per call over one round, in `f32` on the CPU, measured on GitHub whenever
+Axle changes: on AMD EPYC 7763 64-Core Processor, at commit `463934d0789b` (2026-11-30), with NumPy 2.5.5 and JAX 0.12.1.
 [The documentation](https://frisbro303.github.io/axle/performance/) also has the first call.
 
 | Program | NumPy | JAX | Axle |

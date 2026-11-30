@@ -11,8 +11,9 @@ to XLA and back. NumPy runs each operation in turn, without a compiler.
 
 = Time per call
 
-The median of 20 calls after the first. The last column says whether the results agree to one part
-in 10⁴.
+Each program runs for at least a second after its first call, in one round, alternating
+between Axle and Python. The time is the median over rounds of each round's median call. The last
+column says whether the results agree to one part in 10⁴.
 
 #table(
   columns: 5,
@@ -26,7 +27,7 @@ in 10⁴.
 
 = The first call
 
-The first call compiles the program, in JAX and Axle alike.
+The first call compiles the program, in JAX and Axle alike. The median over rounds.
 
 #table(
   columns: 3,

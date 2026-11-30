@@ -39,17 +39,23 @@ def median (xs : Array Float) : Float :=
   let s := xs.qsort (· < ·)
   s[s.size / 2]!
 
-/-- Time `run`: the first call, and the median of `reps` later ones, in milliseconds. -/
-def time {s : Shape} (reps : ℕ) (run : IO (Tensor s)) : IO (Float × Float × Float) := do
+/-- Time `run`: the first call, and the median of the later ones, in milliseconds. Later calls run
+for at least `budget` milliseconds and at least `minCalls` times, at most `maxCalls`. -/
+def time {s : Shape} (run : IO (Tensor s)) (budget : Float := 1000) (minCalls : ℕ := 10)
+    (maxCalls : ℕ := 2000) : IO (Float × Float × Float) := do
   let t0 ← IO.monoNanosNow
   let r ← run
   let t1 ← IO.monoNanosNow
   let mut ts := #[]
-  for _ in [0:reps] do
+  let mut total := 0.0
+  for _ in [0:maxCalls] do
+    if ts.size ≥ minCalls && total ≥ budget then break
     let a ← IO.monoNanosNow
     let _ ← run
     let b ← IO.monoNanosNow
-    ts := ts.push ((b - a).toFloat / 1e6)
+    let t := (b - a).toFloat / 1e6
+    ts := ts.push t
+    total := total + t
   return ((t1 - t0).toFloat / 1e6, median ts, r.toList.foldl (· + ·) 0)
 
 /-- One result as a JSON object. -/
@@ -60,22 +66,21 @@ end Axle.Bench
 
 open Axle.Bench in
 def main : IO Unit := do
-  let reps := 20
   let a := input [512, 512] 1 8
   let b := input [512, 512] 2 8
   let f := matmul512.run
-  IO.println (json "matmul512" (← time reps (f a b)))
+  IO.println (json "matmul512" (← time (f a b)))
   let m := input [2048, 2048] 3 8
   let v := input [2048] 4 8
   let f := mulVec2048.run
-  IO.println (json "mulVec2048" (← time reps (f m v)))
+  IO.println (json "mulVec2048" (← time (f m v)))
   let x := input [1024, 256] 5 16
   let f := defect.run
-  IO.println (json "defect" (← time reps (f x)))
+  IO.println (json "defect" (← time (f x)))
   let y := input [1000000] 6 8
   let f := chain.run
-  IO.println (json "chain" (← time reps (f y)))
+  IO.println (json "chain" (← time (f y)))
   let mm := input [64, 64] 7 512
   let x0 := input [64] 8 8
   let f := euler.run
-  IO.println (json "euler" (← time reps (f mm x0)))
+  IO.println (json "euler" (← time (f mm x0)))

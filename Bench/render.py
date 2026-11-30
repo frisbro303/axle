@@ -1,7 +1,7 @@
 """Render benchmark results as the README's performance table and the documentation's page.
 
 Reads Bench/results/axle.json (from `lake exe axle-bench`), Bench/results/python.json (from
-Bench/bench.py), one JSON object per line, and Bench/results/meta.json (the machine, date and
+Bench/bench.py), one JSON object per line and one line per program, implementation and round, and Bench/results/meta.json (the machine, date and
 commit of the measurement). Writes the table in README.md and docs/performance.typ. With --meta,
 first writes meta.json for a measurement just made on this machine. The Benchmarks workflow
 measures on GitHub and commits the results with what it renders.
@@ -11,6 +11,7 @@ import datetime
 import json
 import pathlib
 import platform
+import statistics
 import subprocess
 import sys
 
@@ -70,7 +71,16 @@ def main():
         write_meta()
     results = read("axle.json") + read("python.json")
     versions = next(r for r in results if r.get("impl") == "versions")
-    by = {(r["bench"], r["impl"]): r for r in results if "bench" in r}
+    rounds = {}
+    for r in results:
+        if "bench" in r:
+            rounds.setdefault((r["bench"], r["impl"]), []).append(r)
+    by = {k: {"median_ms": statistics.median(x["median_ms"] for x in rs),
+              "first_ms": statistics.median(x["first_ms"] for x in rs),
+              "checksum": rs[0]["checksum"],
+              "rounds": len(rs)} for k, rs in rounds.items()}
+    count = min(r["rounds"] for r in by.values())
+    rounds_text = "one round" if count == 1 else f"{count} rounds"
     meta = json.loads((ROOT / "Bench" / "results" / "meta.json").read_text())
     commit, date, machine = meta["commit"], meta["date"], meta["cpu"]
 
@@ -95,8 +105,9 @@ to XLA and back. NumPy runs each operation in turn, without a compiler.
 
 = Time per call
 
-The median of 20 calls after the first. The last column says whether the results agree to one part
-in 10⁴.
+Each program runs for at least a second after its first call, in {rounds_text}, alternating
+between Axle and Python. The time is the median over rounds of each round's median call. The last
+column says whether the results agree to one part in 10⁴.
 
 #table(
   columns: 5,
@@ -106,7 +117,7 @@ in 10⁴.
 
 = The first call
 
-The first call compiles the program, in JAX and Axle alike.
+The first call compiles the program, in JAX and Axle alike. The median over rounds.
 
 #table(
   columns: 3,
@@ -120,8 +131,8 @@ The first call compiles the program, in JAX and Axle alike.
                      f"{ms(by[(key, 'jax')]['median_ms'])} | {ms(by[(key, 'axle')]['median_ms'])} |"
                      for key, what in PROGRAMS)
     section = f'''{BEGIN}
-Median milliseconds per call, in `f32` on the CPU, measured on GitHub whenever Axle changes: on
-{machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]} and JAX {versions["jax"]}.
+Median milliseconds per call over {rounds_text}, in `f32` on the CPU, measured on GitHub whenever
+Axle changes: on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]} and JAX {versions["jax"]}.
 [The documentation](https://frisbro303.github.io/axle/performance/) also has the first call.
 
 | Program | NumPy | JAX | Axle |

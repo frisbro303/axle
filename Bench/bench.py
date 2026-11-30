@@ -16,7 +16,9 @@ import jax.numpy as jnp
 
 jax.config.update("jax_platforms", "cpu")
 
-REPS = 20
+BUDGET_S = 1.0
+MIN_CALLS = 10
+MAX_CALLS = 2000
 
 
 def data(shape, seed, divisor):
@@ -77,7 +79,7 @@ def measure(run):
     result = run()
     first = (time.perf_counter() - t0) * 1e3
     times = []
-    for _ in range(REPS):
+    while len(times) < MAX_CALLS and (len(times) < MIN_CALLS or sum(times) < BUDGET_S * 1e3):
         t0 = time.perf_counter()
         run()
         times.append((time.perf_counter() - t0) * 1e3)

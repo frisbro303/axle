@@ -51,9 +51,13 @@ jobs:
       - name: Measure Axle, NumPy and JAX
         run: |
           lake build axle-bench
-          .lake/build/bin/axle-bench > Bench/results/axle.json
           python -m pip install --quiet numpy jax
-          python Bench/bench.py > Bench/results/python.json
+          : > Bench/results/axle.json
+          : > Bench/results/python.json
+          for round in 1 2 3 4 5; do
+            .lake/build/bin/axle-bench >> Bench/results/axle.json
+            python Bench/bench.py >> Bench/results/python.json
+          done
           python Bench/render.py --meta
 
       - name: Commit the results, the README's table and the documentation's page to main

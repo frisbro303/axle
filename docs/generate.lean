@@ -38,9 +38,15 @@ def sections : List (String × String × List Entry) :=
        ⟨``Axle.StableHLO.FloatType, none⟩, ⟨``Axle.RunsIn, none⟩]),
     ("Programs",
       "What `@[jit]` builds: `f.program`, which `f.run_computes` says computes `f`.",
-      [⟨``Axle.Program, none⟩, ⟨``Axle.Program.meaning, none⟩, ⟨``Axle.Program.compile_meaning, none⟩,
-       ⟨``Axle.Program.run, none⟩, ⟨``Axle.Program.stablehlo, none⟩, ⟨``Axle.Program.xla, none⟩,
-       ⟨``Axle.Program.xla_eq, none⟩]),
+      [⟨``Axle.Program, none⟩, ⟨``Axle.Program.meaning, none⟩, ⟨``Axle.Program.compile, none⟩,
+       ⟨``Axle.Program.compile_meaning, none⟩, ⟨``Axle.Program.Bound, none⟩,
+       ⟨``Axle.Program.compile_isSome, none⟩, ⟨``Axle.Program.run, none⟩,
+       ⟨``Axle.Program.stablehlo, none⟩, ⟨``Axle.Program.xla, none⟩, ⟨``Axle.Program.xla_eq, none⟩]),
+    ("Inside programs",
+      "Expressions, their operations, and the proofs that compiling and differentiating them are correct.",
+      [⟨``Axle.Expr, none⟩, ⟨``Axle.FOp, none⟩, ⟨``Axle.FOp.meaning, none⟩, ⟨``Axle.FOp.emit, none⟩,
+       ⟨``Axle.FOp.emit_spec, none⟩, ⟨``Axle.Expr.compile_spec, none⟩, ⟨``Axle.back, none⟩,
+       ⟨``Axle.back_gradient, none⟩, ⟨``Axle.Gradable, none⟩, ⟨``Axle.StableHLO.Op.meaning, none⟩]),
     ("The assumptions",
       "Axle's axioms, in `Axle/Trusted/Axioms.lean`, and what follows from them.",
       [⟨``Axle.StableHLO.exec, none⟩, ⟨``Axle.StableHLO.spec.op, none⟩,
@@ -120,10 +126,10 @@ def typstDoc (doc : String) : String :=
 def entry (e : Entry) : MetaM String := do
   let doc := (typstDoc ((← findDocString? (← getEnv) e.name).getD "")).trimAscii.toString
   match e.form with
-  | some f => return s!"== `{f}`\n\n{doc}\n"
+  | some f => return s!"== `{f}` <code:{e.name}>\n\n{doc}\n"
   | none =>
     let sig := (← PrettyPrinter.ppSignature e.name).fmt.pretty 100
-    return s!"== `{e.name}`\n\n```lean\n{sig}\n```\n\n{doc}\n"
+    return s!"== `{e.name}` <code:{e.name}>\n\n```lean\n{sig}\n```\n\n{doc}\n"
 
 /-- The reference as a page of the documentation. -/
 def render : MetaM String := do
