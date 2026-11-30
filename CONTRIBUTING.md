@@ -54,7 +54,8 @@ When StableHLO has something existing operations cannot express, or express fast
 3. If the model lacks the StableHLO operation, add it to `StableHLO.Op` with its meaning and its
    text, and its axiom to `Axle/Trusted/Axioms.lean`. This is a `Trusted:` change.
 4. Give its backward pass in `back` and prove its case, or leave it out of `Supported`.
-5. Add a golden test to `Tests/Ops.lean`, and pin the new axiom in `Tests/Statements.lean`.
+5. Add a golden test to `Tests/Ops.lean`, pin the new axiom in `Tests/Statements.lean`, and add it
+   to `Model.Axioms` in `Tests/Consistency.lean`, which proves the axioms have a model.
 
 Each `match` is total, so the build fails until every part is given.
 

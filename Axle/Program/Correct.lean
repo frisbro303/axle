@@ -218,6 +218,7 @@ theorem Expr.compile_spec {r : List TensorType} : {s : Shape} → (e : Expr s) �
       exact hK Δ' _ y ρ'' p'' (Ren.Agrees.comp hf hg) hp''
   | s, .loop n x init step, Γ, σ, K, ρN, ρ, Φ, p, hσ, hK, hp => by
     simp only [Expr.compile] at hp
+    split_ifs at hp
     refine Expr.compile_spec init Γ σ _ ρN ρ
       (fun V => Φ (foldLoop n (fun M k => step.eval ((ρN.setCtr x k).set s x M)) V)) hσ ?_ hp
     intro Δ f v ρ' p' hf hp'
@@ -286,16 +287,16 @@ abbrev Binding := Ident × Kind
 
 mutual
 
-/-- **Every name `e` reads is bound**, given the names `N` in scope: reading a tensor or a counter
-needs that name, with that kind, in scope. -/
+/-- **`e` compiles**, given the names `N` in scope: every name it reads is bound, with its kind,
+and every loop has fewer than `2³¹` steps, so that its `i32` counter does not overflow. -/
 def Expr.Bound : {s : Shape} → List Binding → Expr s → Bool
   | s, N, .arg n => decide ((n, Kind.tensor s) ∈ N)
   | _, N, .op _ args => Exprs.Bound N args
   | _, N, .index a i => a.Bound N && decide ((i, Kind.counter) ∈ N)
   | _, N, .share (t := t) b v body =>
     v.Bound N && body.Bound ((b, .tensor t) :: N.filter (·.1 ≠ b))
-  | s, N, .loop _ x init step =>
-    init.Bound N && step.Bound ((x, .counter) :: (x, .tensor s) :: N.filter (·.1 ≠ x))
+  | s, N, .loop n x init step =>
+    decide (n < 2 ^ 31) && init.Bound N && step.Bound ((x, .counter) :: (x, .tensor s) :: N.filter (·.1 ≠ x))
 
 /-- Every name the expressions `es` read is bound. -/
 def Exprs.Bound : {ss : List Shape} → List Binding → Exprs ss → Bool
@@ -424,8 +425,10 @@ theorem Expr.compile_isSome {r : List TensorType} : {s : Shape} → (e : Expr s)
           rw [NameMap.keys_cons, NameMap.keys_erase, NameMap.keys_rename]; rfl)) hb.2
         fun _ _ _ => hK _ _ _
   | s, .loop n x init step, Γ, σ, N, hσ, hb, K, hK => by
-    simp only [Expr.Bound, Bool.and_eq_true] at hb
-    refine Expr.compile_isSome init Γ σ N hσ hb.1 fun Δ f v => ?_
+    simp only [Expr.Bound, Bool.and_eq_true, decide_eq_true_eq] at hb
+    obtain ⟨⟨hn, hinit⟩, hstepb⟩ := hb
+    simp only [Expr.compile, if_pos hn]
+    refine Expr.compile_isSome init Γ σ N hσ hinit fun Δ f v => ?_
     have hstep := Expr.compile_isSome step _
       ((x, ⟨.counter, .here⟩) :: (x, ⟨.tensor s, .there .here⟩) ::
         ((σ.rename f).erase x).rename (fun w => .there (.there w)))
@@ -433,7 +436,7 @@ theorem Expr.compile_isSome {r : List TensorType} : {s : Shape} → (e : Expr s)
       (hσ.extend _ x [(x, .counter), (x, .tensor s)] (by
         rw [NameMap.keys_cons, NameMap.keys_cons, NameMap.keys_rename, NameMap.keys_erase,
           NameMap.keys_rename]; rfl))
-      hb.2 (K := fun _ _ y => some (.ret (.cons y .nil))) fun _ _ _ => rfl
+      hstepb (K := fun _ _ y => some (.ret (.cons y .nil))) fun _ _ _ => rfl
     exact Option.isSome_bind_of hstep fun _ => Option.isSome_bind_of (hK _ _ _) fun _ => rfl
 
 /-- Bound expressions compile, several at once. -/

@@ -67,8 +67,8 @@ def inputNames (ft : FloatType) : (ins : List Shape) → ℕ → NameMap ft (ins
     (.input i, ⟨.tensor s, .here⟩) :: (inputNames ft ins (i + 1)).rename (fun v => .there v)
 
 /-- **The StableHLO program** `P` compiles to, computing in `ft`, or `none` if `P` reads a name it
-never bound. `Program.compile_isSome` proves it compiles when every name is bound
-(`Program.Bound`), and `@[jit]` proves that for every program it builds (`f.compiles`). -/
+never bound or has a loop of `2³¹` steps or more. `Program.compile_isSome` proves it compiles
+otherwise (`Program.Bound`), and `@[jit]` proves that for every program it builds (`f.compiles`). -/
 def Program.compile {ins : List Shape} {out : Shape} (ft : FloatType) (P : Program ins out) :
     Option (Prog (ins.map (ty ft)) [ty ft out]) :=
   P.body.compile ft _ (inputNames ft ins 0) fun _ _ v => some (.ret (.cons v .nil))
@@ -78,7 +78,8 @@ def inputBindings : (ins : List Shape) → ℕ → List Binding
   | [], _ => []
   | s :: ins, i => (.input i, .tensor s) :: inputBindings ins (i + 1)
 
-/-- **Every name `P` reads is bound**: an input, or a variable of `share` or `loop` in scope. -/
+/-- **`P` compiles**: every name it reads is bound, an input or a variable of `share` or `loop`
+in scope, and every loop has fewer than `2³¹` steps. -/
 def Program.Bound {ins : List Shape} {out : Shape} (P : Program ins out) : Bool :=
   P.body.Bound (inputBindings ins 0)
 
@@ -157,7 +158,7 @@ noncomputable def Program.xla {ins : List Shape} {out : Shape} (ft : FloatType)
     (P : Program ins out) : ValueFn ins (Value out) :=
   ValueFn.curry ins fun xs =>
     match P.compile ft with
-    | some p => (StableHLO.exec p.toModule (ins.map (ty ft)) [ty ft out] (toVals ft xs)).1
+    | some p => (StableHLO.exec p (toVals ft xs)).1
     | none => ValueFn.uncurry ins P.meaning xs
 
 /-- **What runs computes the program**: what `P.run` returns, when it returns, is `P.meaning`. This
@@ -203,13 +204,13 @@ def Program.run {ins : List Shape} {out : Shape} {ft : FloatType} [RunsIn ft] {G
   Curry.curry (ft := ft) (ins := ins) fun xs => do
     match text with
     | some text => return (← StableHLO.Prog.run.runModule (r := [out]) ft text xs).1
-    | none => throw (IO.userError "axle: the program reads a name it never bound")
+    | none => throw (IO.userError "axle: the program does not compile: it reads a name it never bound, or has a loop of 2^31 steps or more")
 
 /-- The StableHLO module `P.run` runs, in `ft`. -/
 def Program.stablehlo {ins : List Shape} {out : Shape} {ft : FloatType} [RunsIn ft]
     (P : Program ins out) : String :=
   match P.compile ft with
   | some p => p.toModule
-  | none => "axle: the program reads a name it never bound"
+  | none => "axle: the program does not compile: it reads a name it never bound, or has a loop of 2^31 steps or more"
 
 end Axle

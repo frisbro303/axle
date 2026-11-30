@@ -54,7 +54,11 @@ The axioms are in `Axle/Trusted/Axioms.lean`, in three parts:
   its results. Checked against the printer.
 - *XLA.* XLA computes what the specification says. A claim about XLA, not Axle.
 
-They are consistent as long as text that is the same means the same.
+The axioms are about Axle's typed programs, not their text: `spec.op o` is what the specification
+says the operation `o` computes, as Axle prints it. That the printer prints each operation as its
+docstring says is part of the trusted base, below. Stated on programs, the axioms cannot contradict
+each other: taking each opaque constant to be the meaning satisfies all of them, which
+`Tests/Consistency.lean` proves.
 
 #include "axioms.typ"
 

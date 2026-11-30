@@ -74,7 +74,7 @@ def elabJitDecl : CommandElab := fun stx => do
     let bound := mkApp3 (Lean.mkConst ``Program.Bound) (pTy.getArg! 0) (pTy.getArg! 1)
       (Lean.mkConst (name `program))
     unless ← withTransparency .all (isDefEq bound (Lean.mkConst ``Bool.true)) do
-      throwError "`@[jit]` built a program for `{declName}` that reads a name it never binds"
+      throwError "`@[jit]` built a program for `{declName}` that does not compile: it reads a name it never binds, or has a loop of 2³¹ steps or more"
     let compilesPf := mkApp4 (Lean.mkConst ``Program.compile_isSome) (pTy.getArg! 0) (pTy.getArg! 1)
       (Lean.mkConst (name `program)) (← mkEqRefl (Lean.mkConst ``Bool.true))
     let compilesPf ← withLocalDeclD `ft ftTy fun ft => do mkLambdaFVars #[ft] (mkApp compilesPf ft)

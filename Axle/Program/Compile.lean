@@ -5,7 +5,7 @@ import Axle.Program.Expr
 `Expr.compile ft` turns an expression into a typed StableHLO program computing in the float type
 `ft`: every operation becomes one StableHLO operation or a few, names become variables in scope,
 and a loop becomes a StableHLO loop. It fails (`none`) only if the expression reads a name it never
-bound, which the expressions `@[jit]` builds never do.
+bound, or has a loop of `2³¹` steps or more, whose `i32` counter would overflow.
 
 `Expr.compile_spec`: the StableHLO program means what the expression does. This is proven, once,
 for all expressions, so the compiler is not trusted. -/
@@ -137,6 +137,7 @@ def Expr.compile (ft : FloatType) {r : List TensorType} : {s : Shape} → Expr s
       body.compile ft Δ ((b, ⟨.tensor t, x⟩) :: (σ.rename f).erase b) fun Δ' g y =>
         K Δ' (fun w => g (f w)) y
   | s, .loop n x init step, Γ, σ, K =>
+    if n < 2 ^ 31 then
     init.compile ft Γ σ fun Δ f v => do
       let σs : NameMap ft (.scalar .i32 :: ([ty ft s] ++ Δ)) :=
         (x, ⟨.counter, .here⟩) :: (x, ⟨.tensor s, .there .here⟩) ::
@@ -144,6 +145,7 @@ def Expr.compile (ft : FloatType) {r : List TensorType} : {s : Shape} → Expr s
       let stepP ← step.compile ft _ σs fun _ _ y => some (.ret (.cons y .nil))
       let bodyP ← K ([ty ft s] ++ Δ) (fun w => .there (f w)) .here
       some (.loop n (.cons v .nil) stepP bodyP)
+    else none
 
 /-- Compile several expressions, continuing with their variables. -/
 def Exprs.compile (ft : FloatType) {r : List TensorType} : {ss : List Shape} → Exprs ss →

@@ -78,8 +78,8 @@ open scoped Matrix
 
 ## Invariants
 
-The build and CI check soundness (only the standard axioms and Axle's, no escape hatches, nothing
-that skips checking, kernel replay), the guarantee (pinned statements), the trusted base (each file
+The build and CI check soundness (only the standard axioms and Axle's, Axle's axioms consistent, no
+escape hatches, nothing that skips checking, kernel replay), the guarantee (pinned statements), the trusted base (each file
 states what is trusted, every operation is printed by a golden test), declared changes, layering,
 docstrings on every definition, no side effects in tests, and the documentation (complete
 reference, compiling examples). `docs/invariants.typ` lists each with what checks it.
@@ -90,4 +90,5 @@ reference, compiling examples). `docs/invariants.typ` lists each with what check
   in `Tests/Jit.lean`, a row in `docs/functions.typ`.
 - A new operation: `FOp` and `FOp.meaning`, `FOp.emit` and its proof, the backward pass, and if the
   model lacks the StableHLO operation, `StableHLO.Op`, its meaning, its text and its axiom, a golden
-  test and its pinned statement. `CONTRIBUTING.md` has the steps.
+  test, its pinned statement and its clause in `Tests/Consistency.lean`. `CONTRIBUTING.md` has the
+  steps.

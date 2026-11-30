@@ -55,7 +55,10 @@ fun {ins} {out} {ft} [Axle.RunsIn ft] {G} [Axle.Curry ft ins (IO (Axle.Tensor ou
     | some text => do
       let __do_lift ← Axle.StableHLO.Prog.run.runModule ft text xs
       pure __do_lift.1
-    | none => throw (IO.userError "axle: the program reads a name it never bound")
+    | none =>
+      throw
+        (IO.userError
+          "axle: the program does not compile: it reads a name it never bound, or has a loop of 2^31 steps or more")
 -/
 #guard_msgs in #print Axle.Program.run
 
@@ -105,181 +108,138 @@ info: Axle.Tests.Jit.loss.run_computes :
 
 /--
 info: Axle.StableHLO.spec_constant : ∀ (t : Axle.StableHLO.TensorType) (c : t.elem.Lit),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.constant t c).form [] t = (Axle.StableHLO.Op.constant t c).meaning
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.constant t c) = (Axle.StableHLO.Op.constant t c).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_constant
 
 /--
 info: Axle.StableHLO.spec_iota : ∀ (s : Axle.Shape) (dim : Fin (List.length s)),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.iota s dim).form [] { shape := s, elem := Axle.StableHLO.ElemType.i32 } =
-    (Axle.StableHLO.Op.iota s dim).meaning
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.iota s dim) = (Axle.StableHLO.Op.iota s dim).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_iota
 
 /--
 info: Axle.StableHLO.spec_negate : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.negate ft s).form
-      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft }]
-      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.negate ft s) =
     (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.negate ft s).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_negate
 
 /--
 info: Axle.StableHLO.spec_abs : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.abs ft s).form
-      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft }]
-      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.abs ft s) =
     (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.abs ft s).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_abs
 
 /--
 info: Axle.StableHLO.spec_sqrt : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sqrt ft s).form
-      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft }]
-      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sqrt ft s) =
     (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sqrt ft s).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_sqrt
 
 /--
 info: Axle.StableHLO.spec_exponential : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.exponential ft s).form
-      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft }]
-      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.exponential ft s) =
     (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.exponential ft s).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_exponential
 
 /--
 info: Axle.StableHLO.spec_sign : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sign ft s).form
-      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft }]
-      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sign ft s) =
     (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sign ft s).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_sign
 
 /--
 info: Axle.StableHLO.spec_add : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.add ft s).form
-      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft },
-        { shape := s, elem := Axle.StableHLO.ElemType.float ft }]
-      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.add ft s) =
     (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.add ft s).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_add
 
 /--
 info: Axle.StableHLO.spec_subtract : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.subtract ft s).form
-      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft },
-        { shape := s, elem := Axle.StableHLO.ElemType.float ft }]
-      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.subtract ft s) =
     (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.subtract ft s).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_subtract
 
 /--
 info: Axle.StableHLO.spec_multiply : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.multiply ft s).form
-      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft },
-        { shape := s, elem := Axle.StableHLO.ElemType.float ft }]
-      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.multiply ft s) =
     (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.multiply ft s).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_multiply
 
 /--
 info: Axle.StableHLO.spec_divide : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.divide ft s).form
-      [{ shape := s, elem := Axle.StableHLO.ElemType.float ft },
-        { shape := s, elem := Axle.StableHLO.ElemType.float ft }]
-      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.divide ft s) =
     (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.divide ft s).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_divide
 
 /--
 info: Axle.StableHLO.spec_compare_eq : ∀ (t : Axle.StableHLO.TensorType),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.compare Axle.StableHLO.CompareDir.eq t).form [t, t]
-      { shape := t.shape, elem := Axle.StableHLO.ElemType.i1 } =
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.compare Axle.StableHLO.CompareDir.eq t) =
     (Axle.StableHLO.Op.compare Axle.StableHLO.CompareDir.eq t).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_compare_eq
 
 /--
 info: Axle.StableHLO.spec_select : ∀ (t : Axle.StableHLO.TensorType),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.select t).form
-      [{ shape := t.shape, elem := Axle.StableHLO.ElemType.i1 }, t, t] t =
-    (Axle.StableHLO.Op.select t).meaning
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.select t) = (Axle.StableHLO.Op.select t).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_select
 
 /--
 info: Axle.StableHLO.spec_broadcast : ∀ (e : Axle.StableHLO.ElemType) (s t : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.broadcast e s t).form [{ shape := t, elem := e }]
-      { shape := s ++ t, elem := e } =
-    (Axle.StableHLO.Op.broadcast e s t).meaning
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.broadcast e s t) = (Axle.StableHLO.Op.broadcast e s t).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_broadcast
 
 /--
 info: Axle.StableHLO.spec_dotGeneral : ∀ (ft : Axle.StableHLO.FloatType) (b m k n : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.dotGeneral ft b m k n).form
-      [{ shape := b ++ (m ++ k), elem := Axle.StableHLO.ElemType.float ft },
-        { shape := b ++ (k ++ n), elem := Axle.StableHLO.ElemType.float ft }]
-      { shape := b ++ (m ++ n), elem := Axle.StableHLO.ElemType.float ft } =
-    (Axle.StableHLO.Op.dotGeneral ft b m k n).meaning
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.dotGeneral ft b m k n) = (Axle.StableHLO.Op.dotGeneral ft b m k n).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_dotGeneral
 
 /--
 info: Axle.StableHLO.spec_transpose : ∀ (e : Axle.StableHLO.ElemType) (b s t : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.transpose e b s t).form [{ shape := b ++ (s ++ t), elem := e }]
-      { shape := b ++ (t ++ s), elem := e } =
-    (Axle.StableHLO.Op.transpose e b s t).meaning
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.transpose e b s t) = (Axle.StableHLO.Op.transpose e b s t).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_transpose
 
 /--
 info: Axle.StableHLO.spec_reduce_add : ∀ (ft : Axle.StableHLO.FloatType) (s t : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.reduce Axle.StableHLO.ReduceFn.add ft s t).form
-      [{ shape := s ++ t, elem := Axle.StableHLO.ElemType.float ft },
-        Axle.StableHLO.TensorType.scalar (Axle.StableHLO.ElemType.float ft)]
-      { shape := s, elem := Axle.StableHLO.ElemType.float ft } =
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.reduce Axle.StableHLO.ReduceFn.add ft s t) =
     (Axle.StableHLO.Op.reduce Axle.StableHLO.ReduceFn.add ft s t).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_reduce_add
 
 /--
 info: Axle.StableHLO.spec_dynamicSlice : ∀ (e : Axle.StableHLO.ElemType) (n : ℕ) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.dynamicSlice e n s).form
-      ({ shape := n :: s, elem := e } ::
-        List.replicate (List.length s + 1) (Axle.StableHLO.TensorType.scalar Axle.StableHLO.ElemType.i32))
-      { shape := 1 :: s, elem := e } =
-    (Axle.StableHLO.Op.dynamicSlice e n s).meaning
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.dynamicSlice e n s) = (Axle.StableHLO.Op.dynamicSlice e n s).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_dynamicSlice
 
 /--
 info: Axle.StableHLO.spec_reshape : ∀ (t : Axle.StableHLO.TensorType) (s : Axle.Shape) (h : t.shape.size = s.size),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.reshape t s h).form [t] { shape := s, elem := t.elem } =
-    (Axle.StableHLO.Op.reshape t s h).meaning
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.reshape t s h) = (Axle.StableHLO.Op.reshape t s h).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_reshape
 
 /--
 info: @Axle.StableHLO.spec_module : ∀ {ins out : List Axle.StableHLO.TensorType} (p : Axle.StableHLO.Prog ins out),
-  Axle.StableHLO.spec.module p.toModule ins out =
-    Axle.StableHLO.Prog.meaningWith (fun {ins} {t} o => Axle.StableHLO.spec.op o.form ins t) p
+  Axle.StableHLO.spec.module p = Axle.StableHLO.Prog.meaningWith (fun {ins} {t} o => Axle.StableHLO.spec.op o) p
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_module
 
 /--
 info: @Axle.StableHLO.xla_implements_spec : ∀ {ins out : List Axle.StableHLO.TensorType} (p : Axle.StableHLO.Prog ins out),
-  Axle.StableHLO.exec p.toModule ins out = Axle.StableHLO.spec.module p.toModule ins out
+  Axle.StableHLO.exec p = Axle.StableHLO.spec.module p
 -/
 #guard_msgs in #check @Axle.StableHLO.xla_implements_spec
 
@@ -289,9 +249,7 @@ info: def Axle.Program.xla : {ins : List Axle.Shape} →
 fun {ins} {out} ft P =>
   Axle.ValueFn.curry ins fun xs =>
     match Axle.Program.compile ft P with
-    | some p =>
-      (Axle.StableHLO.exec p.toModule (List.map (Axle.StableHLO.ty ft) ins) [Axle.StableHLO.ty ft out]
-          (Axle.toVals ft xs)).1
+    | some p => (Axle.StableHLO.exec p (Axle.toVals ft xs)).1
     | none => Axle.ValueFn.uncurry ins P.meaning xs
 -/
 #guard_msgs in #print Axle.Program.xla
