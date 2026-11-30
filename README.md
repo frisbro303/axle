@@ -70,6 +70,11 @@ commit JAX 0.12.1 uses, and checks it by SHA-256. For other hardware, set `AXLE_
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and, for coding agents, [AGENTS.md](AGENTS.md).
 
+## History
+
+Axle is a redesign of a prototype developed privately from October 2026. This repository begins
+with the redesign, in November 2026.
+
 ## Acknowledgements
 
 Axle builds on [SciLean](https://github.com/lecopivo/SciLean), Tomáš Skřivan's library for
