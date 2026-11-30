@@ -141,6 +141,14 @@ theorem foldLoop_eq {α : Type} (n : ℕ) (f : α → Fin n → α) (x : α) :
   unfold foldLoop foldLoopFn
   rw [Classical.choose_spec exists_foldLoop]
 
+/-- A map that commutes with each step commutes with the fold. -/
+theorem foldl_hom {α β : Type} (v : α → β) : {n : ℕ} → (G : α → Fin n → α) → (F : β → Fin n → β) →
+    (∀ a i, v (G a i) = F (v a) i) → ∀ a, v (Fin.foldl n G a) = Fin.foldl n F (v a)
+  | 0, _, _, _, _ => by simp [Fin.foldl_zero]
+  | _ + 1, G, F, h, a => by
+    rw [Fin.foldl_succ, Fin.foldl_succ, ← h]
+    exact foldl_hom v (fun x i => G x i.succ) (fun x i => F x i.succ) (fun a i => h a i.succ) _
+
 /-- A loop counter that is a position of the array is not clamped. -/
 @[simp] theorem clampIndex_fin {n : ℕ} (h : 0 < n) (i : Fin n) : clampIndex n h (i : ℕ) = i := by
   ext

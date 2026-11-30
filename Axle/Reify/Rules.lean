@@ -350,13 +350,6 @@ theorem mvl_view (b : Shape) (x : ℕ) (t : Shape) (a : Expr (b ++ (x :: t)))
 
 /-! ## Loops -/
 
-theorem foldl_hom {α β : Type} (v : α → β) : {n : ℕ} → (G : α → Fin n → α) → (F : β → Fin n → β) →
-    (∀ a i, v (G a i) = F (v a) i) → ∀ a, v (Fin.foldl n G a) = Fin.foldl n F (v a)
-  | 0, _, _, _, _ => by simp [Fin.foldl_zero]
-  | _ + 1, G, F, h, a => by
-    rw [Fin.foldl_succ, Fin.foldl_succ, ← h]
-    exact foldl_hom v (fun x i => G x i.succ) (fun x i => F x i.succ) (fun a i => h a i.succ) _
-
 theorem foldl_iterate {β : Type} : (n : ℕ) → (f : β → β) → (x : β) →
     Fin.foldl n (fun x _ => f x) x = f^[n] x
   | 0, _, _ => rfl

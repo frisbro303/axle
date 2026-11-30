@@ -129,4 +129,21 @@ theorem Exprs.eval_set (t : Shape) (b : Ident) (u : Value t) : (ρ : NEnv) → {
 
 end
 
+mutual
+
+/-- The variables `e` binds, with `share` or `loop`. -/
+def Expr.binders : {s : Shape} → Expr s → List (Shape × Ident)
+  | _, .arg _ => []
+  | _, .op _ args => Exprs.binders args
+  | _, .index a _ => a.binders
+  | _, .share (t := t) b v body => (t, b) :: (v.binders ++ body.binders)
+  | s, .loop _ x init step => (s, x) :: (init.binders ++ step.binders)
+
+/-- The variables several expressions bind. -/
+def Exprs.binders : {ss : List Shape} → Exprs ss → List (Shape × Ident)
+  | _, .nil => []
+  | _, .cons e es => e.binders ++ Exprs.binders es
+
+end
+
 end Axle

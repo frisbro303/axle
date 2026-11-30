@@ -120,23 +120,6 @@ def SmoothOp (ρ : NEnv) : {ins : List Shape} → {t : Shape} → FOp ins t → 
 
 end
 
-mutual
-
-/-- The variables `e` binds, with `share` or `loop`. -/
-def Expr.binders : {s : Shape} → Expr s → List (Shape × Ident)
-  | _, .arg _ => []
-  | _, .op _ args => Exprs.binders args
-  | _, .index a _ => a.binders
-  | _, .share (t := t) b v body => (t, b) :: (v.binders ++ body.binders)
-  | s, .loop _ x init step => (s, x) :: (init.binders ++ step.binders)
-
-/-- The variables several expressions bind. -/
-def Exprs.binders : {ss : List Shape} → Exprs ss → List (Shape × Ident)
-  | _, .nil => []
-  | _, .cons e es => e.binders ++ Exprs.binders es
-
-end
-
 /-- `e` binds each variable once, and reads none of them outside the `share` that binds it, as the
 programs the reifier builds do with their fresh names. The backward pass of `share` relies on it. -/
 def WellBound {s : Shape} (e : Expr s) : Bool :=
