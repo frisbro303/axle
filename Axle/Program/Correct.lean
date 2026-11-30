@@ -278,4 +278,178 @@ theorem Exprs.compile_spec {r : List TensorType} : {ss : List Shape} → (es : E
 
 end
 
+
+/-! ## Compiling never fails on bound names -/
+
+/-- A name, and whether it stands for a tensor or a loop counter. -/
+abbrev Binding := Ident × Kind
+
+mutual
+
+/-- **Every name `e` reads is bound**, given the names `N` in scope: reading a tensor or a counter
+needs that name, with that kind, in scope. -/
+def Expr.Bound : {s : Shape} → List Binding → Expr s → Bool
+  | s, N, .arg n => decide ((n, Kind.tensor s) ∈ N)
+  | _, N, .op _ args => Exprs.Bound N args
+  | _, N, .index a i => a.Bound N && decide ((i, Kind.counter) ∈ N)
+  | _, N, .share (t := t) b v body =>
+    v.Bound N && body.Bound ((b, .tensor t) :: N.filter (·.1 ≠ b))
+  | s, N, .loop _ x init step =>
+    init.Bound N && step.Bound ((x, .counter) :: (x, .tensor s) :: N.filter (·.1 ≠ x))
+
+/-- Every name the expressions `es` read is bound. -/
+def Exprs.Bound : {ss : List Shape} → List Binding → Exprs ss → Bool
+  | _, _, .nil => true
+  | _, N, .cons e es => e.Bound N && Exprs.Bound N es
+
+end
+
+/-- The names `σ` binds, with their kinds. -/
+def NameMap.keys {Γ : Scope} (σ : NameMap ft Γ) : List Binding := σ.map fun e => (e.1, e.2.1)
+
+/-- `σ` binds every name in `N`. -/
+def NameMap.Covers {Γ : Scope} (σ : NameMap ft Γ) (N : List Binding) : Prop :=
+  ∀ b ∈ N, (σ.lookup b.1 b.2).isSome
+
+theorem NameMap.lookup_isSome_of_mem {Γ : Scope} (σ : NameMap ft Γ) (n : Ident) (k : Kind)
+    (h : (n, k) ∈ σ.keys) : (σ.lookup n k).isSome := by
+  induction σ with
+  | nil => simp [NameMap.keys] at h
+  | cons e σ ih =>
+    obtain ⟨n', k', v'⟩ := e
+    simp only [NameMap.keys, List.map_cons, List.mem_cons, Prod.mk.injEq] at h
+    simp only [NameMap.lookup]
+    split_ifs with hk
+    · rfl
+    · rcases h with ⟨rfl, rfl⟩ | h
+      · exact absurd ⟨rfl, rfl⟩ hk
+      · exact ih h
+
+theorem NameMap.mem_keys_of_lookup_isSome {Γ : Scope} (σ : NameMap ft Γ) (n : Ident) (k : Kind)
+    (h : (σ.lookup n k).isSome) : (n, k) ∈ σ.keys := by
+  induction σ with
+  | nil => simp [NameMap.lookup] at h
+  | cons e σ ih =>
+    obtain ⟨n', k', v'⟩ := e
+    simp only [NameMap.lookup] at h
+    simp only [NameMap.keys, List.map_cons, List.mem_cons, Prod.mk.injEq]
+    split_ifs at h with hk
+    · exact .inl ⟨hk.1.symm, hk.2.symm⟩
+    · exact .inr (ih h)
+
+theorem NameMap.covers_iff {Γ : Scope} (σ : NameMap ft Γ) (N : List Binding) :
+    σ.Covers N ↔ ∀ b ∈ N, b ∈ σ.keys :=
+  ⟨fun h b hb => σ.mem_keys_of_lookup_isSome _ _ (h b hb),
+   fun h b hb => σ.lookup_isSome_of_mem _ _ (h b hb)⟩
+
+theorem NameMap.keys_rename {Γ Δ : Scope} (σ : NameMap ft Γ) (f : Ren Γ Δ) :
+    (σ.rename f).keys = σ.keys := by
+  simp [NameMap.keys, NameMap.rename, Function.comp_def]
+
+theorem NameMap.keys_erase {Γ : Scope} (σ : NameMap ft Γ) (b : Ident) :
+    (σ.erase b).keys = σ.keys.filter (·.1 ≠ b) := by
+  simp [NameMap.keys, NameMap.erase, List.filter_map, Function.comp_def]
+
+theorem NameMap.keys_cons {Γ : Scope} (e : Ident × (k : Kind) × Var Γ (k.ty ft))
+    (σ : NameMap ft Γ) : NameMap.keys (e :: σ) = (e.1, e.2.1) :: σ.keys := rfl
+
+theorem NameMap.Covers.extend {Γ Δ : Scope} {σ : NameMap ft Γ} {N : List Binding} (h : σ.Covers N)
+    (σ' : NameMap ft Δ) (b : Ident) (new : List Binding)
+    (hkeys : σ'.keys = new ++ σ.keys.filter (·.1 ≠ b)) :
+    σ'.Covers (new ++ N.filter (·.1 ≠ b)) := by
+  rw [covers_iff] at h ⊢
+  intro e he
+  rw [hkeys]
+  simp only [List.mem_append, List.mem_filter] at he ⊢
+  rcases he with he | he
+  · exact .inl he
+  · exact .inr ⟨h e he.1, he.2⟩
+
+/-- A continuation that never fails. -/
+def Cont.Total {Δ : Scope} {t : TensorType} {r : List TensorType} (K : Cont Δ t r) : Prop :=
+  ∀ Δ' f v, (K Δ' f v).isSome
+
+theorem op1_isSome {Δ : Scope} {ins : List TensorType} {t : TensorType} {r : List TensorType}
+    (o : Op ins t) (xs : Args Δ ins) {K : Cont Δ t r} (hK : K.Total) : (op1 o xs K).isSome := by
+  simp only [op1, Option.isSome_map]
+  exact hK _ _ _
+
+theorem FOp.emit_isSome {Δ : Scope} {r : List TensorType} : {ins : List Shape} → {s : Shape} →
+    (o : FOp ins s) → (xs : Args Δ (ins.map (ty ft))) → {K : Cont Δ (ty ft s) r} → K.Total →
+    (o.emit ft xs K).isSome
+  | _, _, .const _ _, _, _, hK => op1_isSome _ _ hK
+  | _, _, .eye _, _, _, hK => by simp only [FOp.emit, Option.isSome_map]; exact hK _ _ _
+  | _, _, .unary _ _, _, _, hK => op1_isSome _ _ hK
+  | _, _, .binary _ _, _, _, hK => op1_isSome _ _ hK
+  | _, _, .broadcast _ _, _, _, hK => op1_isSome _ _ hK
+  | _, _, .contract _ _ _ _, _, _, hK => op1_isSome _ _ hK
+  | _, _, .transpose _ _ _, _, _, hK => op1_isSome _ _ hK
+  | _, _, .sum _ _, .cons _ .nil, _, hK => by simp only [FOp.emit, Option.isSome_map]; exact hK _ _ _
+  | _, _, .reshape _ _ _, _, _, hK => op1_isSome _ _ hK
+
+theorem emitIndex_isSome {Δ : Scope} {r : List TensorType} (n : ℕ) (s : Shape)
+    (x : Var Δ (ty ft (n :: s))) (k : Var Δ (.scalar .i32)) {K : Cont Δ (ty ft s) r}
+    (hK : K.Total) : (emitIndex ft n s x k K).isSome := by
+  simp only [emitIndex, Option.isSome_map]
+  exact hK _ _ _
+
+theorem Option.isSome_bind_of {α β : Type} {o : Option α} {g : α → Option β} (ho : o.isSome)
+    (hg : ∀ a, (g a).isSome) : (o.bind g).isSome := by
+  cases o with
+  | none => simp at ho
+  | some a => exact hg a
+
+mutual
+
+/-- **Bound expressions compile**: if every name `e` reads is bound in `σ`, and the rest of the
+program compiles, so does `e`. -/
+theorem Expr.compile_isSome {r : List TensorType} : {s : Shape} → (e : Expr s) → (Γ : Scope) →
+    (σ : NameMap ft Γ) → (N : List Binding) → σ.Covers N → e.Bound N →
+    {K : Cont Γ (ty ft s) r} → K.Total → (e.compile ft Γ σ K).isSome
+  | s, .arg n, Γ, σ, N, hσ, hb, K, hK => by
+    simp only [Expr.Bound, decide_eq_true_eq] at hb
+    exact Option.isSome_bind_of (hσ _ hb) fun _ => hK _ _ _
+  | _, .op o args, Γ, σ, N, hσ, hb, K, hK => by
+    simp only [Expr.Bound] at hb
+    exact Exprs.compile_isSome args Γ σ N hσ hb fun _ _ xs => o.emit_isSome xs fun _ _ _ => hK _ _ _
+  | _, .index a i, Γ, σ, N, hσ, hb, K, hK => by
+    simp only [Expr.Bound, Bool.and_eq_true, decide_eq_true_eq] at hb
+    exact Expr.compile_isSome a Γ σ N hσ hb.1 fun Δ f x =>
+      Option.isSome_bind_of (hσ _ hb.2) fun _ => emitIndex_isSome _ _ _ _ fun _ _ _ => hK _ _ _
+  | _, .share (t := t) b v body, Γ, σ, N, hσ, hb, K, hK => by
+    simp only [Expr.Bound, Bool.and_eq_true] at hb
+    exact Expr.compile_isSome v Γ σ N hσ hb.1 fun Δ f x =>
+      Expr.compile_isSome body Δ _ _
+        (hσ.extend _ b [(b, .tensor t)] (by
+          rw [NameMap.keys_cons, NameMap.keys_erase, NameMap.keys_rename]; rfl)) hb.2
+        fun _ _ _ => hK _ _ _
+  | s, .loop n x init step, Γ, σ, N, hσ, hb, K, hK => by
+    simp only [Expr.Bound, Bool.and_eq_true] at hb
+    refine Expr.compile_isSome init Γ σ N hσ hb.1 fun Δ f v => ?_
+    have hstep := Expr.compile_isSome step _
+      ((x, ⟨.counter, .here⟩) :: (x, ⟨.tensor s, .there .here⟩) ::
+        ((σ.rename f).erase x).rename (fun w => .there (.there w)))
+      ((x, .counter) :: (x, .tensor s) :: N.filter (·.1 ≠ x))
+      (hσ.extend _ x [(x, .counter), (x, .tensor s)] (by
+        rw [NameMap.keys_cons, NameMap.keys_cons, NameMap.keys_rename, NameMap.keys_erase,
+          NameMap.keys_rename]; rfl))
+      hb.2 (K := fun _ _ y => some (.ret (.cons y .nil))) fun _ _ _ => rfl
+    exact Option.isSome_bind_of hstep fun _ => Option.isSome_bind_of (hK _ _ _) fun _ => rfl
+
+/-- Bound expressions compile, several at once. -/
+theorem Exprs.compile_isSome {r : List TensorType} : {ss : List Shape} → (es : Exprs ss) →
+    (Γ : Scope) → (σ : NameMap ft Γ) → (N : List Binding) → σ.Covers N → Exprs.Bound N es →
+    {K : (Δ : Scope) → Ren Γ Δ → Args Δ (ss.map (ty ft)) → Option (Prog Δ r)} →
+    (∀ Δ f xs, (K Δ f xs).isSome) → (Exprs.compile ft es Γ σ K).isSome
+  | _, .nil, _, _, _, _, _, _, hK => hK _ _ _
+  | _, .cons e es, Γ, σ, N, hσ, hb, K, hK => by
+    simp only [Exprs.Bound, Bool.and_eq_true] at hb
+    exact Expr.compile_isSome e Γ σ N hσ hb.1 fun Δ f x =>
+      Exprs.compile_isSome es Δ (σ.rename f) N
+        ((NameMap.covers_iff _ _).2 fun b hb' => by
+          rw [NameMap.keys_rename]; exact (NameMap.covers_iff _ _).1 hσ b hb') hb.2
+        fun _ _ _ => hK _ _ _
+
+end
+
 end Axle

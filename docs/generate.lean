@@ -79,11 +79,34 @@ def userFacing : CoreM (Array Name) := do
     out := out.push n
   return out.qsort (·.toString < ·.toString)
 
-/-- Text outside code, escaped for Typst, with Markdown's `**bold**` as Typst's `*bold*`. -/
-def typstText (t : String) : String :=
+/-- Plain text escaped for Typst, with Markdown's `**bold**` as Typst's `*bold*`. -/
+def typstPlain (t : String) : String :=
   let t := t.replace "\\" "\\\\"
   let t := ["#", "$", "@", "<", "_", "~"].foldl (fun t c => t.replace c ("\\" ++ c)) t
   t.replace "**" "*"
+
+/-- Text outside code as Typst, with Markdown's links `[text](url)` as Typst's links: `done` is
+what is converted, `cs` what is left. -/
+partial def typstLinks (done : String) (cs : List Char) : String :=
+  match cs with
+  | [] => done
+  | '[' :: rest =>
+    let text := rest.takeWhile (· ≠ ']')
+    match rest.drop text.length with
+    | ']' :: '(' :: more =>
+      let url := more.takeWhile (· ≠ ')')
+      match more.drop url.length with
+      | ')' :: after =>
+        typstLinks (done ++ s!"#link(\"{String.ofList url}\")[{typstPlain (String.ofList text)}]") after
+      | _ => typstLinks (done ++ "\\[") rest
+    | _ => typstLinks (done ++ "\\[") rest
+  | c :: rest =>
+    let plain := (c :: rest).takeWhile (· ≠ '[')
+    let plain := if plain.isEmpty then [c] else plain
+    typstLinks (done ++ typstPlain (String.ofList plain)) ((c :: rest).drop plain.length)
+
+/-- Text outside code, as Typst. -/
+def typstText (t : String) : String := typstLinks "" t.toList
 
 /-- A docstring, written in Markdown, as Typst: code is kept as it is, and the text between is
 escaped. -/

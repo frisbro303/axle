@@ -9,6 +9,8 @@ matrices, and compiles it for XLA. Besides `f` itself, it declares
 * `f.run_computes`, the theorem that `f.program` computes `f`, which Lean's kernel checks;
 * `f.run_spec`, the theorem that what `f.run` returns is `f`, which rests on Axle's axioms
   (`Axle/Trusted/Axioms.lean`);
+* `f.compiles`, the theorem that `f.program` compiles in every float type, so `f.run` does not fail
+  before reaching XLA;
 * `f.run`, which runs `f.program` on XLA (`Program.run`, which runs the StableHLO that
   `Program.compile_meaning` proves computes the program);
 * `f.stablehlo`, the StableHLO module `f.run` runs.
@@ -23,8 +25,8 @@ open Lean Elab Command Meta Term
 /-- `@[jit]`: compile a function of real numbers, vectors and matrices for XLA. -/
 syntax (name := jitAttr) "jit" : attr
 
-/-- `@[jit] def f …`: `f`, and `f.program`, `f.run_computes`, `f.run_spec`, `f.run` and
-`f.stablehlo`. -/
+/-- `@[jit] def f …`: `f`, and `f.program`, `f.run_computes`, `f.run_spec`, `f.compiles`, `f.run`
+and `f.stablehlo`. -/
 @[command_elab Lean.Parser.Command.declaration]
 def elabJitDecl : CommandElab := fun stx => do
   let mods := stx[0]
@@ -69,6 +71,18 @@ def elabJitDecl : CommandElab := fun stx => do
     addDecl <| .thmDecl { name := name `run_spec, levelParams := [], type := runSpec, value := runSpecPf }
     addDocStringCore (name `run_spec)
       s!"**What runs computes `{declName}`**: in every float type, what `{declName}.run` returns is `{declName}`, on exact values. It rests on Axle's axioms, which `#print axioms` lists."
+    let bound := mkApp3 (Lean.mkConst ``Program.Bound) (pTy.getArg! 0) (pTy.getArg! 1)
+      (Lean.mkConst (name `program))
+    unless ← withTransparency .all (isDefEq bound (Lean.mkConst ``Bool.true)) do
+      throwError "`@[jit]` built a program for `{declName}` that reads a name it never binds"
+    let compilesPf := mkApp4 (Lean.mkConst ``Program.compile_isSome) (pTy.getArg! 0) (pTy.getArg! 1)
+      (Lean.mkConst (name `program)) (← mkEqRefl (Lean.mkConst ``Bool.true))
+    let compilesPf ← withLocalDeclD `ft ftTy fun ft => do mkLambdaFVars #[ft] (mkApp compilesPf ft)
+    let compilesTy ← inferType compilesPf
+    let compilesName := name `compiles
+    addDecl <| .thmDecl { name := compilesName, levelParams := [], type := compilesTy, value := compilesPf }
+    addDocStringCore compilesName
+      s!"**`{declName}` compiles**: in every float type, `{declName}.program` compiles to StableHLO, so `{declName}.run` runs it rather than failing."
   let root (s : Name) := mkIdent (`_root_ ++ name s)
   let ft := mkIdent `ft
   elabCommand (← `(

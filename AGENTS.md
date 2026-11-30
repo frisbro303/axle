@@ -40,8 +40,9 @@ open scoped Matrix
   binding order, `∑ i, e`, `let`, `f^[n] x`, `Fin.foldl`, `∇ f x`, and the user's own definitions.
   Unsupported terms fail at the declaration, naming the term. `docs/functions.typ` has the table.
 - `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out), `f.stablehlo`,
-  `f.program`, `f.run_computes` (the program is `f`, standard axioms only) and `f.run_spec` (what
-  `f.run` returns is `f`, from Axle's axioms).
+  `f.program`, `f.run_computes` (the program is `f`, standard axioms only), `f.run_spec` (what
+  `f.run` returns is `f`, from Axle's axioms) and `f.compiles` (`f.run` does not fail before
+  reaching XLA).
 - `Tensor s ft`: `Tensor.ofList`, `fill`, `ofFn`, `toList`, `get`. `f32` by default.
 - Functions over `ℝ` do not run in Lean. `f.run` only works in the built library or tests, not in
   a scratch file.

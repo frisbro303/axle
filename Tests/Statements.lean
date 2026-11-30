@@ -9,6 +9,8 @@ must be fixed, not the statement made easier.
 
 * `Expr.compile_spec` and `Program.compile_meaning`: the compiler is correct, and `Program.run`
   runs exactly the StableHLO `Program.compile` produces.
+* `Program.compile_isSome`, and the theorem `@[jit]` declares from it (here `loss.compiles`):
+  programs whose names are bound compile, so `Program.run` does not fail before reaching XLA.
 * `back_gradient`, `view_gradientOf` and `grad_view`: the backward pass computes Mathlib's gradient.
 * `meaning_eq`, and the theorem `@[jit]` declares for a function (here `loss.run_computes`): the
   program is the function, as stated for users.
@@ -293,6 +295,18 @@ fun {ins} {out} ft P =>
     | none => Axle.ValueFn.uncurry ins P.meaning xs
 -/
 #guard_msgs in #print Axle.Program.xla
+
+/--
+info: @Axle.Program.compile_isSome : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program ins out),
+  P.Bound = true → ∀ (ft : Axle.StableHLO.FloatType), (Axle.Program.compile ft P).isSome = true
+-/
+#guard_msgs in #check @Axle.Program.compile_isSome
+
+/--
+info: Axle.Tests.Jit.loss.compiles (ft : Axle.StableHLO.FloatType) :
+  (Axle.Program.compile ft Axle.Tests.Jit.loss.program).isSome = true
+-/
+#guard_msgs in #check Axle.Tests.Jit.loss.compiles
 
 /--
 info: @Axle.Program.xla_eq : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.StableHLO.FloatType)

@@ -67,10 +67,33 @@ def inputNames (ft : FloatType) : (ins : List Shape) → ℕ → NameMap ft (ins
     (.input i, ⟨.tensor s, .here⟩) :: (inputNames ft ins (i + 1)).rename (fun v => .there v)
 
 /-- **The StableHLO program** `P` compiles to, computing in `ft`, or `none` if `P` reads a name it
-never bound, which the programs `@[jit]` builds never do. -/
+never bound. `Program.compile_isSome` proves it compiles when every name is bound
+(`Program.Bound`), and `@[jit]` proves that for every program it builds (`f.compiles`). -/
 def Program.compile {ins : List Shape} {out : Shape} (ft : FloatType) (P : Program ins out) :
     Option (Prog (ins.map (ty ft)) [ty ft out]) :=
   P.body.compile ft _ (inputNames ft ins 0) fun _ _ v => some (.ret (.cons v .nil))
+
+/-- The names of inputs `i, i+1, …`, as tensors of shapes `ins`. -/
+def inputBindings : (ins : List Shape) → ℕ → List Binding
+  | [], _ => []
+  | s :: ins, i => (.input i, .tensor s) :: inputBindings ins (i + 1)
+
+/-- **Every name `P` reads is bound**: an input, or a variable of `share` or `loop` in scope. -/
+def Program.Bound {ins : List Shape} {out : Shape} (P : Program ins out) : Bool :=
+  P.body.Bound (inputBindings ins 0)
+
+theorem inputNames_keys (ft : FloatType) : (ins : List Shape) → (i : ℕ) →
+    (inputNames ft ins i).keys = inputBindings ins i
+  | [], _ => rfl
+  | s :: ins, i => by
+    rw [inputNames, NameMap.keys_cons, NameMap.keys_rename, inputNames_keys ft ins (i + 1)]
+    rfl
+
+/-- **Bound programs compile**, in every float type. -/
+theorem Program.compile_isSome {ins : List Shape} {out : Shape} (P : Program ins out)
+    (h : P.Bound) (ft : FloatType) : (P.compile ft).isSome :=
+  Expr.compile_isSome P.body _ _ _
+    ((NameMap.covers_iff _ _).2 fun b hb => by rwa [inputNames_keys]) h fun _ _ _ => rfl
 
 /-- Values of tensors, as StableHLO values. -/
 def toVals (ft : FloatType) : {ss : List Shape} → Values ss → Vals (ss.map (ty ft))

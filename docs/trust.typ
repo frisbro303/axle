@@ -1,6 +1,6 @@
 #import "@local/tdg:0.1.0": *
 #import "diagrams/lowering.typ": lowering
-#show: docs.doc.with("trust", title: "Trust", order: 5,
+#show: docs.doc.with("trust", title: "Trust", order: 6,
   description: "Why what XLA runs computes the function you wrote, and exactly what is assumed.")
 
 A function becomes a program, the program a StableHLO program, and that text XLA runs. Each form
