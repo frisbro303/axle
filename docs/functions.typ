@@ -41,6 +41,7 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
   [`Real.exp x`, `Real.sqrt x`, `|x|`, `x ^ 2`], [entrywise functions],
   [`2`, `0.5`, `0`], [numerals, exact rationals],
   [`⊞ i j => e`, `fun i j => e`], [the tensor with entries `e`],
+  [`⊞ b => A b * B b`, `⊞ b => (A b)ᵀ`, `⊞ b => ⟪x b, y b⟫`], [one batched operation for all `b`],
   [`x i`, `A[i, j]`, `T[i, j, k]`], [entries, at the indices of an enclosing `⊞` or `∑`],
   [`∑ i, e`], [a sum over `Fin n`],
   [`let y := v; e`], [`v` computed once],
@@ -49,8 +50,12 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
   [your own definitions], [compiled where they are used],
 )
 
-Indices are read in the order they are bound. Inside `⊞ i j k => …`, `T[i, j, k]`, `M[j, k]` and `v k`
-work, as do `M[j, i]` and `v i` for a matrix and a vector. `v (i + 1)` does not.
+Indices can be read in any order, each at most once. Inside `⊞ i j k => …`, `T[k, i, j]`, `M[i, k]`
+and `v j` all work, as transposes and repeats of `T`, `M` and `v`. `v (i + 1)` and `M[i, i]` do not.
+
+The body of `⊞` can itself be a tensor. A product, a matrix times a vector, a transpose or a dot
+product of tensors that depend on the index of `⊞` is one batched operation over it, so
+`⊞ b => A b * B b` is a single `dot_general`, not one per `b`.
 
 = Gradients
 

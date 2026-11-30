@@ -274,6 +274,15 @@ def reify (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := 
         #[(← read).ρ, shapeE ds, mkNatLit k, r.e, ← lam (Γ.push (j, k)) (body.beta #[j]), r.pf]
       return ⟨ds, e, ← restate ds e pf target⟩
   if let some r ← reifyIndexed fuel Γ b then return r
+  if let some r ← reifyApplied fuel Γ b then return r
+  if !Γ.isEmpty && b.isAppOfArity ``dotProduct 7 then
+    let (x, y) := (b.getArg! 5, b.getArg! 6)
+    if let some [n] ← dimsOf (← inferType x) then
+      let rx ← reifyAny fuel Γ x
+      let ry ← reifyAny fuel Γ y
+      let e := mkAppN (mkConst ``bdt) #[shapeE ds, mkNatLit n, rx.e, ry.e]
+      let pf ← mkAppM ``bdt_view #[(← read).ρ, shapeE ds, rx.e, ry.e, ← lam Γ x, ← lam Γ y, rx.pf, ry.pf]
+      return ⟨ds, e, ← restate ds e pf target⟩
   if let some b' ← unfold? b then return ← reify fuel Γ b'
   unsupported m!"Axle cannot compile{indentExpr b}"
 
@@ -309,7 +318,140 @@ def reifyIndexed (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : 
     let e := mkApp3 (mkConst ``cols) (mkNatLit ds[0]!) (mkNatLit ds[1]!) r.e
     let pf ← mkAppOptM ``cols_view #[ρ, none, mkNatLit ds[1]!, r.e, T, r.pf]
     return some ⟨ds, e, ← restate ds e pf target⟩
-  | _, _ => unsupported m!"Axle reads an entry `T i j …` only with the index variables in the order they are bound, or the last of them, or as `M j i` or `v i` for a matrix `M` and a vector `v`:{indentExpr b}"
+  | _, _ =>
+    unless idx.eraseDups.length == idx.length do
+      unsupported m!"Axle reads an entry `T i j …` only with each index variable at most once{indentExpr b}"
+    let missing := (List.range n).filter (!idx.contains ·)
+    let dim (l : Nat) : Nat := ds[l]!
+    let mut cur := missing ++ idx
+    let mut e := r.e
+    let mut V := T
+    let mut pf := r.pf
+    if !missing.isEmpty then
+      let pre := shapeE (missing.map dim)
+      e := mkApp3 (mkConst ``liftAll) pre (shapeE r.dims) r.e
+      pf := mkAppN (mkConst ``liftAll_view) #[ρ, pre, shapeE r.dims, r.e, T, r.pf]
+      V := (← inferType pf).appArg!
+    let pos (l : Nat) : Nat := (cur.findIdx? (· == l)).getD 0
+    let inOrder := ((List.range n).zip ((List.range n).drop 1)).takeWhile (fun (a, c) => pos a < pos c)
+    let settled := if n == 0 then 0 else inOrder.length + 1
+    for l in (List.range n).drop settled do
+      let some p := cur.findIdx? (· == l) | unreachable!
+      if p + 1 == cur.length then
+        cur := cur.erase l ++ [l]
+        continue
+      let bS := shapeE ((cur.take p).map dim)
+      let tS := shapeE ((cur.drop (p + 1)).map dim)
+      let e' := mkApp4 (mkConst ``mvl) bS (mkNatLit (dim l)) tS e
+      pf := mkAppN (mkConst ``mvl_view) #[ρ, bS, mkNatLit (dim l), tS, e, V, pf]
+      V := (← inferType pf).appArg!
+      e := e'
+      cur := cur.erase l ++ [l]
+    return some ⟨ds, e, ← restate ds e pf target⟩
+
+/-- Whether the batched rules of `reifyT` know the form of `t`: a product, a matrix times a vector,
+a transpose, or `⊞`. -/
+def batchable (t : Lean.Expr) : Bool :=
+  t.isAppOfArity ``HMul.hMul 6 || t.isAppOfArity ``Matrix.mulVec 7 ||
+    t.isAppOfArity ``Matrix.transpose 4 || t.isLambda ||
+    (t.isAppOfArity ``DFunLike.coe 6 && (t.getArg! 4).isConstOf ``Matrix.of)
+
+/-- `T i j …`, a tensor-valued term `T` that depends on the index variables before `i j …`,
+applied to the last of them in order, such as `(A b * B b) i j` inside `⊞ b i j`. It is `T` under
+the earlier index variables. -/
+def reifyApplied (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M (Option R) := do
+  let args := b.getAppArgs
+  let n := Γ.size
+  let mut k := 0
+  while k < args.size && k < n && args[args.size - 1 - k]! == Γ[n - 1 - k]!.1 do k := k + 1
+  while k > 0 do
+    let T := mkAppN b.getAppFn (args.extract 0 (args.size - k))
+    let pre := Γ.extract 0 (n - k)
+    let post := Γ.extract (n - k) n
+    if batchable T && !post.any (fun (i, _) => T.containsFVar i.fvarId!) &&
+        pre.any (fun (i, _) => T.containsFVar i.fvarId!) then
+      if (← dimsOf (← inferType T)) == some (post.toList.map (·.2)) then
+        let r ← reifyAny fuel pre T
+        let ds := Γ.toList.map (·.2)
+        return some ⟨ds, r.e, ← restate ds r.e r.pf (← lam Γ b)⟩
+    k := k - 1
+  return none
+
+/-- A term of any shape under the index variables `Γ`. -/
+def reifyAny (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := do
+  match ← dimsOf (← inferType b) with
+  | some [] => reify fuel Γ b
+  | some bd => reifyT fuel Γ b bd
+  | none => discard <| dimsOfTerm b; unsupported m!"Axle cannot compile{indentExpr b}"
+
+/-- **A tensor-valued term `b` under the index variables `Γ`**, such as the body of `⊞ b => A b * B b`.
+It is a tensor of shape `ds ++ bd`, for the dimensions `ds` of `Γ` and `bd` of `b`. A term without
+index variables is repeated over them. A product, a matrix times a vector or a transpose of such
+terms is one batched operation, with the index variables as its batch dimensions. `⊞` opens its
+binder as one more index variable. Anything else is read entry by entry. -/
+def reifyT (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) (bd : List Nat) : M R := do
+  match fuel with
+  | 0 => unsupported m!"Axle cannot compile a term this deep"
+  | fuel + 1 =>
+  let b ← instantiateMVars b
+  let ds := Γ.toList.map (·.2)
+  let all := ds ++ bd
+  let ρ := (← read).ρ
+  let target ← lam Γ b
+  let mentions := Γ.any fun (i, _) => b.containsFVar i.fvarId!
+  if !Γ.isEmpty && !mentions then
+    let r ← reifyClosed fuel b
+    let e := mkApp3 (mkConst ``liftAll) (shapeE ds) (shapeE r.dims) r.e
+    let pf := mkAppN (mkConst ``liftAll_view) #[ρ, shapeE ds, shapeE r.dims, r.e, b, r.pf]
+    return ⟨all, e, ← restate all e pf target⟩
+  if !Γ.isEmpty then
+    let two (x y : Lean.Expr) := do
+      let some dx ← dimsOf (← inferType x) | return none
+      let some dy ← dimsOf (← inferType y) | return none
+      return some (dx, dy)
+    let mm? : Option (Lean.Expr × Lean.Expr) :=
+      if b.isAppOfArity ``HMul.hMul 6 then some (b.getArg! 4, b.getArg! 5)
+      else if b.isAppOfArity ``Matrix.mulVec 7 then some (b.getArg! 5, b.getArg! 6) else none
+    if let some (x, y) := mm? then
+      if let some (dx, dy) ← two x y then
+        match dx, dy with
+        | [m, k], [k', n] =>
+          if k == k' then
+            let rx ← reifyAny fuel Γ x
+            let ry ← reifyAny fuel Γ y
+            let e := mkAppN (mkConst ``bmm) #[shapeE ds, mkNatLit m, mkNatLit k, mkNatLit n, rx.e, ry.e]
+            let pf ← mkAppM ``bmm_view #[ρ, shapeE ds, rx.e, ry.e, ← lam Γ x, ← lam Γ y, rx.pf, ry.pf]
+            return ⟨all, e, ← restate all e pf target⟩
+        | [m, k], [k'] =>
+          if k == k' then
+            let rx ← reifyAny fuel Γ x
+            let ry ← reifyAny fuel Γ y
+            let e := mkAppN (mkConst ``bmv) #[shapeE ds, mkNatLit m, mkNatLit k, rx.e, ry.e]
+            let pf ← mkAppM ``bmv_view #[ρ, shapeE ds, rx.e, ry.e, ← lam Γ x, ← lam Γ y, rx.pf, ry.pf]
+            return ⟨all, e, ← restate all e pf target⟩
+        | _, _ => pure ()
+    if b.isAppOfArity ``Matrix.transpose 4 then
+      let x := b.getArg! 3
+      if let some [m, n] ← dimsOf (← inferType x) then
+        let rx ← reifyAny fuel Γ x
+        let e := mkAppN (mkConst ``btr) #[shapeE ds, mkNatLit m, mkNatLit n, rx.e]
+        let pf ← mkAppM ``btr_view #[ρ, shapeE ds, rx.e, ← lam Γ x, rx.pf]
+        return ⟨all, e, ← restate all e pf target⟩
+  let b' := if b.isAppOfArity ``DFunLike.coe 6 && (b.getArg! 4).isConstOf ``Matrix.of
+    then b.getArg! 5 else b
+  if let .lam n ty body _ := b' then
+    if let d :: _ := bd then
+      return ← withLocalDeclD n ty fun i => do
+        let r ← reifyAny fuel (Γ.push (i, d)) (body.instantiate1 i)
+        return ⟨all, r.e, ← restate all r.e r.pf target⟩
+  if let some b'' ← unfold? b then return ← reifyAny fuel Γ b''
+  if Γ.isEmpty then
+    if let some r ← reifyStructural fuel b then return r
+    unsupported m!"Axle cannot compile{indentExpr b}"
+  withIndices bd Γ fun Γ' => do
+    let idx := (Γ'.extract Γ.size Γ'.size).map (·.1)
+    let r ← reify fuel Γ' (mkAppN b' idx).headBeta
+    return ⟨all, r.e, ← restate all r.e r.pf target⟩
 
 /-- Reify a term without index variables: a real number, or a tensor of any rank. -/
 def reifyClosed (fuel : Nat) (t : Lean.Expr) : M R := do
@@ -321,11 +463,8 @@ def reifyClosed (fuel : Nat) (t : Lean.Expr) : M R := do
   if ds.isEmpty then return ← reify fuel #[] t
   let t' ← if t.isAppOfArity ``DFunLike.coe 6 && (t.getArg! 4).isConstOf ``Matrix.of
     then pure (t.getArg! 5) else pure t
-  let opened : M R := withIndices ds #[] fun Γ => do
-    let r ← reify fuel Γ (mkAppN t' (Γ.map (·.1))).headBeta
-    return ⟨r.dims, r.e, ← restate r.dims r.e r.pf t⟩
   if let some t'' ← unfold? t' then return ← reifyClosed fuel t''
-  if t'.isLambda then return ← opened
+  if t'.isLambda then return ← reifyT fuel #[] t ds
   unsupported m!"Axle cannot compile{indentExpr t}"
 
 /-- The constructs on whole tensors: names, `let`, and Mathlib's operations on vectors and

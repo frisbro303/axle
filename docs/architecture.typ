@@ -51,4 +51,5 @@ The reifier does not search and does not call `simp`. A construct either has its
 error at the declaration, naming the term. Your own definitions are unfolded where they are used.
 Inside `⊞` and `∑`, a term depending on indices becomes a tensor over them. `M[i, j]` is `M`,
 `M[j, i]` its transpose, `v j` the vector repeated along `i`, and a term without indices a number
-repeated.
+repeated. A product or transpose of such tensors is one batched operation, with the indices as its
+batch dimensions.

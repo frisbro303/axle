@@ -205,4 +205,96 @@ theorem loss_nonneg (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : 0 ≤ loss X 
 theorem sym_symm (A : ℝ^[2, 2]) : (sym A)ᵀ = sym A := by
   ext i j; simp [sym, add_comm]
 
+/-! Batches. An operation on tensors that depend on the index of `⊞` is one batched operation. -/
+
+/-- A matrix product for each `b`. -/
+@[jit] def bmatmul (A : ℝ^[2, 2, 3]) (B : ℝ^[2, 3, 2]) : ℝ^[2, 2, 2] := ⊞ b => A b * B b
+
+/-- A matrix times a vector for each `b`. -/
+@[jit] def bmulvec (A : ℝ^[2, 2, 3]) (v : ℝ^[2, 3]) : ℝ^[2, 2] := ⊞ b => A b * v b
+
+/-- A transpose for each `b`. -/
+@[jit] def btrans (A : ℝ^[2, 2, 3]) : ℝ^[2, 3, 2] := ⊞ b => (A b)ᵀ
+
+/-- A dot product for each `b`. -/
+@[jit] def bdots (x y : ℝ^[3, 4]) : ℝ^[3] := ⊞ b => ⟪x b, y b⟫
+
+/-- Entries of a matrix product for each `b`. -/
+@[jit] def bentries (A : ℝ^[2, 2, 3]) (B : ℝ^[2, 3, 2]) : ℝ^[2, 2, 2] :=
+  ⊞ b i j => (A b * B b) i j
+
+/--
+info: func.func @main(%arg0: tensor<2x2x3xf32>, %arg1: tensor<2x3x2xf32>) -> (tensor<2x2x2xf32>) {
+  %0 = stablehlo.dot_general %arg0, %arg1, batching_dims = [0] x [0], contracting_dims = [2] x [1] : (tensor<2x2x3xf32>, tensor<2x3x2xf32>) -> tensor<2x2x2xf32>
+  return %0 : tensor<2x2x2xf32>
+}
+-/
+#guard_msgs in #eval IO.println (bmatmul.stablehlo (ft := .f32))
+
+/--
+info: func.func @main(%arg0: tensor<2x2x3xf32>) -> (tensor<2x3x2xf32>) {
+  %0 = stablehlo.transpose %arg0, dims = [0, 2, 1] : (tensor<2x2x3xf32>) -> tensor<2x3x2xf32>
+  return %0 : tensor<2x3x2xf32>
+}
+-/
+#guard_msgs in #eval IO.println (btrans.stablehlo (ft := .f32))
+
+/-- The entries of a batched product are the batched product itself. -/
+example : bentries.program = bmatmul.program := rfl
+
+/-- info: [4.000000, 5.000000, 10.000000, 11.000000, 2.000000, 3.000000, 4.000000, 5.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← bmatmul.run (.ofList [1, 2, 3, 4, 5, 6, 1, 0, 0, 0, 1, 0])
+    (.ofList [1, 0, 0, 1, 1, 1, 2, 3, 4, 5, 6, 7])))
+
+/-- info: [[6.000000, 15.000000], [2.000000, 3.000000]] -/
+#guard_msgs in #eval do
+  IO.println (repr (← bmulvec.run (.ofList [1, 2, 3, 4, 5, 6, 1, 0, 0, 0, 1, 0])
+    (.ofList [1, 1, 1, 2, 3, 4])))
+
+/--
+info: [1.000000, 4.000000, 2.000000, 5.000000, 3.000000, 6.000000, 7.000000, 10.000000, 8.000000, 11.000000, 9.000000,
+ 12.000000]
+-/
+#guard_msgs in #eval do
+  IO.println (repr (← btrans.run (.ofList [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])))
+
+/-- info: [10.000000, 8.000000, 5.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← bdots.run (.ofList [1, 2, 3, 4, 1, 1, 1, 1, 0, 0, 0, 1])
+    (.ofList [1, 1, 1, 1, 2, 2, 2, 2, 5, 5, 5, 5])))
+
+/-! Index variables in any order. A permutation is a few transposes, and an index variable an
+entry does not read is a dimension the tensor is repeated along. -/
+
+/-- The dimensions of a tensor permuted. -/
+@[jit] def permute (T : ℝ^[2, 3, 4]) : ℝ^[4, 2, 3] := ⊞ k i j => T[i, j, k]
+
+/-- A matrix repeated along a middle dimension. -/
+@[jit] def spread (M : ℝ^[2, 4]) : ℝ^[2, 3, 4] := ⊞ i j k => M[i, k]
+
+/--
+info: func.func @main(%arg0: tensor<2x4xf32>) -> (tensor<2x3x4xf32>) {
+  %0 = stablehlo.broadcast_in_dim %arg0, dims = [1, 2] : (tensor<2x4xf32>) -> tensor<3x2x4xf32>
+  %1 = stablehlo.transpose %0, dims = [1, 2, 0] : (tensor<3x2x4xf32>) -> tensor<2x4x3xf32>
+  %2 = stablehlo.transpose %1, dims = [0, 2, 1] : (tensor<2x4x3xf32>) -> tensor<2x3x4xf32>
+  return %2 : tensor<2x3x4xf32>
+}
+-/
+#guard_msgs in #eval IO.println (spread.stablehlo (ft := .f32))
+
+/--
+info: [0.000000, 4.000000, 8.000000, 12.000000, 16.000000, 20.000000, 1.000000, 5.000000, 9.000000, 13.000000, 17.000000,
+ 21.000000, 2.000000, 6.000000, 10.000000, 14.000000, 18.000000, 22.000000, 3.000000, 7.000000, 11.000000, 15.000000,
+ 19.000000, 23.000000]
+-/
+#guard_msgs in #eval do
+  IO.println (repr (← permute.run (.ofFn fun i => ((Index.equivFin _ i).val : ℕ).toFloat32)))
+
+/--
+info: [1.000000, 2.000000, 3.000000, 4.000000, 1.000000, 2.000000, 3.000000, 4.000000, 1.000000, 2.000000, 3.000000, 4.000000,
+ 5.000000, 6.000000, 7.000000, 8.000000, 5.000000, 6.000000, 7.000000, 8.000000, 5.000000, 6.000000, 7.000000, 8.000000]
+-/
+#guard_msgs in #eval do IO.println (repr (← spread.run (.ofList [1, 2, 3, 4, 5, 6, 7, 8])))
+
 end Axle.Tests.Jit

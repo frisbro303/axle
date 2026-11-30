@@ -244,6 +244,117 @@ theorem sum1_view {m n : ℕ} (a : Expr [m, n]) (A : Fin m → Fin n → ℝ) (h
   rw [sumIdx_eq, Index.sum_vector]
   rfl
 
+/-! ## Batches
+
+Inside `⊞ b => …`, an operation on tensors that depend on `b` is the same operation on each slice
+along the leading dimensions. `View.batch1` and `View.batch2` apply a function to each slice, and
+the operations of programs with batch dimensions (`FOp.contract b …`, `FOp.transpose b …`) compute
+them. -/
+
+/-- `f` applied to each slice along the leading dimensions `b`. -/
+def View.batch1 {s u : Shape} (f : View s → View u) : (b : Shape) → View (b ++ s) → View (b ++ u)
+  | [], x => f x
+  | _ :: b, x => fun i => View.batch1 f b (x i)
+
+/-- `f` applied to each pair of slices along the leading dimensions `b`. -/
+def View.batch2 {s t u : Shape} (f : View s → View t → View u) :
+    (b : Shape) → View (b ++ s) → View (b ++ t) → View (b ++ u)
+  | [], x, y => f x y
+  | _ :: b, x, y => fun i => View.batch2 f b (x i) (y i)
+
+theorem view_contract_batch {m k n : Shape} (F : View (m ++ k) → View (k ++ n) → View (m ++ n))
+    (hF : ∀ v w, Value.view ((FOp.contract [] m k n).meaning (v, w, ())) =
+      F (Value.view v) (Value.view w)) :
+    (b : Shape) → (v : Value (b ++ (m ++ k))) → (w : Value (b ++ (k ++ n))) →
+    Value.view ((FOp.contract b m k n).meaning (v, w, ())) =
+      View.batch2 F b (Value.view v) (Value.view w)
+  | [], v, w => hF v w
+  | _ :: b, v, w => funext fun i =>
+    view_contract_batch F hF b (fun is => v (i, is)) (fun is => w (i, is))
+
+theorem view_transpose_batch {s t : Shape} (F : View (s ++ t) → View (t ++ s))
+    (hF : ∀ v, Value.view ((FOp.transpose [] s t).meaning (v, ())) = F (Value.view v)) :
+    (b : Shape) → (v : Value (b ++ (s ++ t))) →
+    Value.view ((FOp.transpose b s t).meaning (v, ())) = View.batch1 F b (Value.view v)
+  | [], v => hF v
+  | _ :: b, v => funext fun i => view_transpose_batch F hF b (fun is => v (i, is))
+
+/-- A batch of matrix products. -/
+def bmm (b : Shape) (m k n : ℕ) (a : Expr (b ++ [m, k])) (c : Expr (b ++ [k, n])) :
+    Expr (b ++ [m, n]) :=
+  .op (.contract b [m] [k] [n]) (.cons a (.cons c .nil))
+
+/-- A batch of matrices times vectors. -/
+def bmv (b : Shape) (m n : ℕ) (a : Expr (b ++ [m, n])) (c : Expr (b ++ [n])) : Expr (b ++ [m]) :=
+  .op (.contract b [m] [n] []) (.cons a (.cons c .nil))
+
+/-- A batch of dot products. -/
+def bdt (b : Shape) (n : ℕ) (a c : Expr (b ++ [n])) : Expr (b ++ []) :=
+  .op (.contract b [] [n] []) (.cons a (.cons c .nil))
+
+/-- A batch of transposed matrices. -/
+def btr (b : Shape) (m n : ℕ) (a : Expr (b ++ [m, n])) : Expr (b ++ [n, m]) :=
+  .op (.transpose b [m] [n]) (.cons a .nil)
+
+theorem bmm_view (b : Shape) {m k n : ℕ} (a : Expr (b ++ [m, k])) (c : Expr (b ++ [k, n]))
+    (A : View (b ++ [m, k])) (C : View (b ++ [k, n])) (ha : (a.eval ρ).view = A)
+    (hc : (c.eval ρ).view = C) :
+    ((bmm b m k n a c).eval ρ).view =
+      View.batch2 (s := [m, k]) (t := [k, n]) (u := [m, n])
+        (fun (X : Matrix (Fin m) (Fin k) ℝ) (Y : Matrix (Fin k) (Fin n) ℝ) => X * Y) b A C := by
+  rw [← ha, ← hc]
+  refine view_contract_batch (m := [m]) (k := [k]) (n := [n]) _ (fun v w => ?_) b _ _
+  funext i j
+  exact (sumIdx_eq _).trans (Index.sum_vector _)
+
+theorem bmv_view (b : Shape) {m n : ℕ} (a : Expr (b ++ [m, n])) (c : Expr (b ++ [n]))
+    (A : View (b ++ [m, n])) (V : View (b ++ [n])) (ha : (a.eval ρ).view = A)
+    (hc : (c.eval ρ).view = V) :
+    ((bmv b m n a c).eval ρ).view =
+      View.batch2 (s := [m, n]) (t := [n]) (u := [m])
+        (fun (X : Matrix (Fin m) (Fin n) ℝ) (v : Fin n → ℝ) => X.mulVec v) b A V := by
+  rw [← ha, ← hc]
+  refine view_contract_batch (m := [m]) (k := [n]) (n := []) _ (fun v w => ?_) b _ _
+  funext i
+  exact (sumIdx_eq _).trans (Index.sum_vector _)
+
+theorem bdt_view (b : Shape) {n : ℕ} (a c : Expr (b ++ [n])) (V W : View (b ++ [n]))
+    (ha : (a.eval ρ).view = V) (hc : (c.eval ρ).view = W) :
+    ((bdt b n a c).eval ρ).view =
+      View.batch2 (s := [n]) (t := [n]) (u := []) (fun (x y : Fin n → ℝ) => dotProduct x y) b V W := by
+  rw [← ha, ← hc]
+  refine view_contract_batch (m := []) (k := [n]) (n := []) _ (fun v w => ?_) b _ _
+  exact (sumIdx_eq _).trans (Index.sum_vector _)
+
+theorem btr_view (b : Shape) {m n : ℕ} (a : Expr (b ++ [m, n])) (A : View (b ++ [m, n]))
+    (ha : (a.eval ρ).view = A) :
+    ((btr b m n a).eval ρ).view =
+      View.batch1 (s := [m, n]) (u := [n, m])
+        (fun (X : Matrix (Fin m) (Fin n) ℝ) => Xᵀ) b A := by
+  rw [← ha]
+  exact view_transpose_batch (s := [m]) (t := [n]) _ (fun v => rfl) b _
+
+/-- The first dimension moved to the end: entry `(j, i)` of `View.rot t A` is entry `(i, j)` of
+`A`, for `i` along the first dimension `x` and `j` along `t`. -/
+def View.rot {x : ℕ} : (t : Shape) → View (x :: t) → View (t ++ [x])
+  | [], A => A
+  | _ :: t, A => fun j => View.rot t (fun i => A i j)
+
+theorem view_rot {x : ℕ} : (t : Shape) → (v : Value (x :: t)) →
+    Value.view ((FOp.transpose [] [x] t).meaning (v, ())) = View.rot t (Value.view v)
+  | [], _ => rfl
+  | _ :: t, v => funext fun j => view_rot t (fun p => v (p.1, (j, p.2)))
+
+/-- The dimension after `b` moved to the end. -/
+def mvl (b : Shape) (x : ℕ) (t : Shape) (a : Expr (b ++ (x :: t))) : Expr (b ++ (t ++ [x])) :=
+  .op (.transpose b [x] t) (.cons a .nil)
+
+theorem mvl_view (b : Shape) (x : ℕ) (t : Shape) (a : Expr (b ++ (x :: t)))
+    (A : View (b ++ (x :: t))) (ha : (a.eval ρ).view = A) :
+    ((mvl b x t a).eval ρ).view = View.batch1 (View.rot t) b A := by
+  rw [← ha]
+  exact view_transpose_batch (s := [x]) (t := t) _ (view_rot t) b _
+
 /-! ## Loops -/
 
 theorem foldl_hom {α β : Type} (v : α → β) : {n : ℕ} → (G : α → Fin n → α) → (F : β → Fin n → β) →
