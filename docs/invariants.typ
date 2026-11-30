@@ -25,7 +25,7 @@ these fails loudly instead:
   [update a golden text to match new output], [the commit changes a golden text, and must say why with `Trusted:`],
   [write `sorry`, an axiom, `native_decide`, or an `unsafe` or `@[extern]` declaration], [the trust checks find it, in what Lean elaborated and in the source],
   [skip or weaken checking: `set_option debug.skipKernelTC`, `maxHeartbeats 0`, a linter turned off, `#exit`], [the source scan finds it],
-  [grow the trusted base, or add an operation nothing tests], [the trusted budget, or golden coverage, fails the build],
+  [add an operation to the trusted base that nothing tests], [golden coverage fails the build],
   [break the layering, or leave a definition undocumented], [the architecture check, or the documentation check, fails],
 )
 
@@ -70,8 +70,6 @@ _CI_ on every push and pull request.
   reifier or user code. _Build:_ `Tests/Architecture.lean`.
 - *It says what it assumes.* Every trusted Lean file has a "What is trusted:" statement. _Build:_
   `Tests/Trust.lean`.
-- *It stays small.* The trusted base has a budget in lines, `trustedBudget` in `Tests/Trust.lean`.
-  It may shrink freely; growing it means raising the budget, with `Checks:`.
 - *Everything it can print is reviewed.* Every operation of the model of StableHLO, with each
   entrywise function, comparison and reduction, and every operation of programs, is printed by a
   golden test whose exact text is in `Tests/Ops.lean`. _Build:_ `Tests/Ops.lean`. An operation

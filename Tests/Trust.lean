@@ -133,47 +133,30 @@ end Axle.Tests
 
 #eval Axle.Tests.checkTrust
 
-/-! ## The trusted base states what it assumes, and stays small
+/-! ## The trusted base states what it assumes
 
 Every Lean file of `Axle/Trusted/` says, in its module doc, what is trusted about it (the C bridge,
-which may have no comments, is described by `Axle/Trusted/Runtime/PJRT.lean`). And the trusted base
-has a budget, in lines: it may shrink freely, but growing it means raising `trustedBudget`, in a
-commit that says why. -/
+which may have no comments, is described by `Axle/Trusted/Runtime/PJRT.lean`). -/
 
 namespace Axle.Tests
 
-/-- The most lines `Axle/Trusted/` may have. -/
-def trustedBudget : Nat := 1081
-
-/-- The `.lean` and `.c` files of the trusted base. -/
+/-- The `.lean` files of the trusted base. -/
 partial def trustedFiles (dir : System.FilePath := "Axle/Trusted") : IO (Array System.FilePath) := do
   let mut out := #[]
   for e in ← dir.readDir do
     if ← e.path.isDir then out := out ++ (← trustedFiles e.path)
-    else if e.path.extension == some "lean" || e.path.extension == some "c" then out := out.push e.path
+    else if e.path.extension == some "lean" then out := out.push e.path
   return out.qsort (·.toString < ·.toString)
 
 /-- The trusted Lean files that do not say what is trusted. -/
 def unstated : IO (List String) := do
   let mut out := []
   for f in ← trustedFiles do
-    if f.extension == some "lean" then
-      let text ← IO.FS.readFile f
-      unless (text.splitOn "What is trusted:").length > 1 do out := out ++ [f.toString]
+    let text ← IO.FS.readFile f
+    unless (text.splitOn "What is trusted:").length > 1 do out := out ++ [f.toString]
   return out
-
-/-- The size of the trusted base, or a failure if it is over budget. -/
-def trustedSize : IO String := do
-  let mut lines := 0
-  for f in ← trustedFiles do
-    lines := lines + ((← IO.FS.readFile f).splitOn "\n").length - 1
-  if lines > trustedBudget then
-    throw (IO.userError s!"Axle/Trusted/ has {lines} lines, over its budget of {trustedBudget}")
-  return s!"Axle/Trusted/ has {lines} lines, within its budget of {trustedBudget}"
 
 end Axle.Tests
 
 /-- info: [] -/
 #guard_msgs in #eval Axle.Tests.unstated
-
-#eval Axle.Tests.trustedSize

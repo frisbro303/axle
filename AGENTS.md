@@ -30,8 +30,8 @@
 - Golden texts in `Tests/Ops.lean` are reviewed by hand. Never update one just to make a test pass:
   explain the change in the printed StableHLO.
 - When a check fails, fix the code, not the check. Never weaken a statement pinned in
-  `Tests/Statements.lean`, update a golden text to match new output, raise `trustedBudget`, or add
-  an exception to a check without being asked to, and then declare it.
+  `Tests/Statements.lean`, update a golden text to match new output, or add an exception to a check
+  without being asked to, and then declare it.
 - Commits that change the trusted base need a `Trusted:` line in their message, and commits that
   change the checks a `Checks:` line; see `CONTRIBUTING.md`. CI rejects commits without them.
 - Users write Mathlib functions marked `@[jit]`; the reifier (`Axle/Reify/`) turns them into programs

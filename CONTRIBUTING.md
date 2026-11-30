@@ -36,8 +36,8 @@ Some changes cannot be checked by Lean, so they must be visible. CI checks every
 
 `git log --grep '^Trusted:'` is then the history of the trusted base, and
 `git log --grep '^Checks:'` of the checks. A check that fails is fixed by fixing the code, not the
-check: a weaker theorem statement, a golden text updated to match new output, or a raised budget
-each needs a declared reason.
+check: a weaker theorem statement, or a golden text updated to match new output, each needs a
+declared reason.
 
 ## Changing the trusted base
 
@@ -47,9 +47,8 @@ and why it is right. The same holds for the golden texts in `Tests/Ops.lean`, wh
 StableHLO Axle prints: never update one only to make a test pass.
 
 Keep the trusted base small. Most new functionality is a construct compiled to existing operations,
-and touches neither the trusted base nor the compiler. The build enforces this: every trusted file
-says what is trusted about it, the trusted base has a budget in lines (`trustedBudget`, in
-`Tests/Trust.lean`), and every operation the model can print must be printed by a golden test, so an
+and touches neither the trusted base nor the compiler. The build helps: every trusted file says what
+is trusted about it, and every operation the model can print must be printed by a golden test, so an
 operation nothing uses is removed rather than kept.
 
 ## Adding a construct to `@[jit]`

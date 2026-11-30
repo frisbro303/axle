@@ -54,7 +54,7 @@ axioms. Finally, CI replays every module of Axle through Lean's kernel with `lea
 
 Other checks keep the guarantee from being weakened by accident, by a person or by a coding agent:
 the statements of these theorems are pinned, the source is scanned for anything that skips Lean's
-checks, the trusted base states what it assumes and has a budget, every operation it can print is
+checks, the trusted base states what it assumes, every operation it can print is
 reviewed in a golden test, and every change to it is declared.
 #link("/invariants/")[Invariants and AI-assisted work]
 lists them all, with what checks each.
