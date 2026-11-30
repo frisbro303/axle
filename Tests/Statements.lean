@@ -11,6 +11,7 @@ must be fixed, not the statement made easier.
   runs exactly the StableHLO `Program.compile` produces.
 * `Program.compile_isSome`, and the theorem `@[jit]` declares from it (here `loss.compiles`):
   programs whose names are bound compile, so `Program.run` does not fail before reaching XLA.
+* `Expr.simp_eval`: a simplified program computes the same function.
 * `Expr.vmap_eval`: a batched program, at each position of the batch, is the program on that
   slice.
 * `back_gradient`, `view_gradientOf`, `grad_view` and `nabla_vector`: the backward pass computes
@@ -104,6 +105,11 @@ info: Axle.Expr.vmap_eval : ∀ (n : ℕ) (b : Fin n) (B : List (Axle.Shape × A
     ∀ (i : Axle.Index s), Axle.Expr.eval ρ (Axle.Expr.vmap n B e) (b, i) = Axle.Expr.eval (ρ.slice n B b) e i
 -/
 #guard_msgs in #check @Axle.Expr.vmap_eval
+
+/--
+info: Axle.Expr.simp_eval : ∀ (ρ : Axle.NEnv) {s : Axle.Shape} (e : Axle.Expr s), Axle.Expr.eval ρ e.simp = Axle.Expr.eval ρ e
+-/
+#guard_msgs in #check @Axle.Expr.simp_eval
 
 /--
 info: @Axle.Reify.meaning_eq : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program ins out)

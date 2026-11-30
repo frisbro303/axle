@@ -1,6 +1,7 @@
 import Axle.Reify.Rules
 import Axle.Reify.Notation
 import Axle.Program.GradCorrect
+import Axle.Program.Simp
 
 /-! # Gradients of reified functions
 
@@ -192,9 +193,9 @@ def gradCheck (s : Shape) (k : Ident) (b : Expr []) : Bool :=
   Gradable b && WellBound b && !(b.binders.contains (s, k))
 
 /-- `∇ f a` compiled: `a` named `k`, and the backward pass of `f`'s expression `b`, in which
-`k` names `f`'s argument. -/
+`k` names `f`'s argument, simplified (`Expr.simp`). -/
 def gradE (s : Shape) (k : Ident) (a : Expr s) (b : Expr []) : Expr s :=
-  Expr.share k a (back k s b (Expr.cst [] 1))
+  Expr.share k a (back k s b (Expr.cst [] 1)).simp
 
 theorem grad_view (ρ : NEnv) (s : Shape) (k : Ident) (a : Expr s) (b : Expr []) (X : View s)
     (φ : View s → ℝ) (ha : (a.eval ρ).view = X)
@@ -207,8 +208,8 @@ theorem grad_view (ρ : NEnv) (s : Shape) (k : Ident) (a : Expr s) (b : Expr [])
     rw [hg.2] at this
     exact Bool.false_ne_true this
   have hsm := Gradable.supported_smooth (ρ.set s k (a.eval ρ)) b hg.1.1
-  show (Expr.eval (ρ.set s k (a.eval ρ)) (back k s b (Expr.cst [] 1))).view = _
-  rw [back_gradient b hsm.1 hg.1.2 hk hsm.2]
+  show (Expr.eval (ρ.set s k (a.eval ρ)) (back k s b (Expr.cst [] 1)).simp).view = _
+  rw [Expr.simp_eval, back_gradient b hsm.1 hg.1.2 hk hsm.2]
   have : (fun w : Value s => Expr.eval (ρ.set s k w) b ()) = fun w => φ w.view :=
     funext hb
   rw [this, view_gradientOf, ha]

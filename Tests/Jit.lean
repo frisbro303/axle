@@ -308,6 +308,9 @@ info: [1.000000, 2.000000, 3.000000, 4.000000, 1.000000, 2.000000, 3.000000, 4.0
   IO.println (repr (← dweights.run (ft := .f64) (.ofList [1, 0, 0, 0, 1, 0]) (.ofList [1, 2, 3])
     (.ofList [0, 1])))
 
+/-! The backward pass is simplified: no zeros are added, and no ones multiplied. -/
+#guard ((dweights.stablehlo (ft := .f32)).splitOn "stablehlo.constant").length == 1
+
 /-- A step of gradient descent on the weights. -/
 @[jit] def trainStep (W : ℝ^[2, 3]) (x : ℝ^[3]) (y : ℝ^[2]) : ℝ^[2, 3] :=
   W - (0.125 : ℝ) • ∇ (fun W => ‖W * x - y‖₂²) W

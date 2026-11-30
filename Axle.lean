@@ -1,6 +1,7 @@
 import Axle.Program.Program
 import Axle.Program.GradCorrect
 import Axle.Program.Vmap
+import Axle.Program.Simp
 import Axle.Reify.Command
 
 /-! # Axle: Fast Verified Numerics

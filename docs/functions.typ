@@ -72,7 +72,8 @@ weights `W`.
 
 `@[jit]` compiles `∇` by reverse-mode differentiation, proven to be Mathlib's gradient where every
 operation has a derivative. A `let` or a square inside the function is computed once and shared by
-the backward pass. It differentiates only functions without `|·|`, `Real.sqrt`, division by a
+the backward pass. The backward pass is simplified before it is compiled, so it adds no zeros
+and multiplies by no ones (`Expr.simp`, proven to compute the same function). It differentiates only functions without `|·|`, `Real.sqrt`, division by a
 non-constant, or loops, and rejects others.
 
 = Errors
