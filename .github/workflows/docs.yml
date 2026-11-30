@@ -56,6 +56,9 @@ jobs:
           mkdir -p ~/.local/share/typst/packages/local/tdg
           cp -R "$RUNNER_TEMP/tdg/typst" ~/.local/share/typst/packages/local/tdg/0.1.0
 
+      - name: Install the diagrams' font
+        run: sudo apt-get install --yes --no-install-recommends fonts-inter
+
       - name: Build the documentation
         run: |
           typst compile --features html,bundle --format bundle docs/site.typ site

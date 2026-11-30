@@ -3,14 +3,14 @@
 
 /// The colours of a diagram on a light page.
 #let light = (
-  bg: white, ink: rgb(40, 40, 40), faint: rgb(95, 95, 95),
+  ink: rgb(40, 40, 40), faint: rgb(95, 95, 95),
   trusted: rgb(252, 232, 196), user: rgb(214, 230, 250), math: rgb(234, 224, 246),
   external: rgb(222, 226, 232),
 )
 
 /// The colours of a diagram on a dark page.
 #let dark = (
-  bg: rgb(22, 27, 34), ink: rgb(222, 228, 235), faint: rgb(160, 168, 178),
+  ink: rgb(222, 228, 235), faint: rgb(160, 168, 178),
   trusted: rgb(84, 64, 30), user: rgb(30, 54, 88), math: rgb(62, 48, 88),
   external: rgb(50, 56, 66),
 )
@@ -27,11 +27,11 @@
 #let key(p, fill, what) = box[#box(width: 7pt, height: 7pt, fill: fill, stroke: 0.5pt + p.ink,
   radius: 1.5pt, baseline: 0.5pt) #h(3pt) #text(size: 8.5pt)[#what]]
 
-/// A diagram, drawn by `draw` from a palette, on a card. On the web it is drawn in both palettes as
+/// A diagram, drawn by `draw` from a palette, on the page's own background. On the web it is drawn in both palettes as
 /// SVG, and the page shows the one of its theme. In a PDF it is drawn light.
 #let card(draw) = {
-  let drawn(p) = box(fill: p.bg, inset: 10pt, radius: 4pt, {
-    set text(font: ("Helvetica Neue", "Libertinus Serif"), size: 10pt, fill: p.ink)
+  let drawn(p) = box(inset: 10pt, {
+    set text(font: ("Helvetica Neue", "Inter", "Libertinus Serif"), size: 10pt, fill: p.ink)
     set align(center)
     draw(p)
   })
