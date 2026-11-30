@@ -57,6 +57,11 @@ The body of `⊞` can itself be a tensor. A product, a matrix times a vector, a 
 product of tensors that depend on the index of `⊞` is one batched operation over it, so
 `⊞ b => A b * B b` is a single `dot_general`, not one per `b`.
 
+A `⊞ b` whose body has a `let`, a loop or `∇` is compiled once, for one position, and then batched
+as a whole (`Expr.vmap`). So `⊞ b => ∇ (fun w => (⟪X b, w⟫ - y b) ^ 2) w` gives the gradient for each
+example as batched operations, and `⊞ b => f^[n] (x₀ b)` runs one loop over a batch of states. The
+body reads the batch through terms `T b`, with `b` last.
+
 = Gradients
 
 `∇ f x` is defined from Mathlib's derivative, and `0` where `f` has none. At each position of `x` it

@@ -11,6 +11,8 @@ must be fixed, not the statement made easier.
   runs exactly the StableHLO `Program.compile` produces.
 * `Program.compile_isSome`, and the theorem `@[jit]` declares from it (here `loss.compiles`):
   programs whose names are bound compile, so `Program.run` does not fail before reaching XLA.
+* `Expr.vmap_eval`: a batched program, at each position of the batch, is the program on that
+  slice.
 * `back_gradient`, `view_gradientOf`, `grad_view` and `nabla_vector`: the backward pass computes
   Mathlib's gradient, of a function of a tensor of any shape, and on vectors that is the derivative
   along each unit vector.
@@ -94,6 +96,14 @@ info: Axle.Reify.grad_view : ∀ (ρ : Axle.NEnv) (s : Axle.Shape) (k : Axle.Ide
 info: @Axle.nabla_vector : ∀ {n : ℕ} (f : (Fin n → ℝ) → ℝ) (x : Fin n → ℝ), ∇ f x = fun j => (fderiv ℝ f x) (Pi.single j 1)
 -/
 #guard_msgs in #check @Axle.nabla_vector
+
+/--
+info: Axle.Expr.vmap_eval : ∀ (n : ℕ) (b : Fin n) (B : List (Axle.Shape × Axle.Ident)) (ρ : Axle.NEnv) {s : Axle.Shape}
+  (e : Axle.Expr s),
+  Axle.VmapOK n e = true →
+    ∀ (i : Axle.Index s), Axle.Expr.eval ρ (Axle.Expr.vmap n B e) (b, i) = Axle.Expr.eval (ρ.slice n B b) e i
+-/
+#guard_msgs in #check @Axle.Expr.vmap_eval
 
 /--
 info: @Axle.Reify.meaning_eq : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program ins out)

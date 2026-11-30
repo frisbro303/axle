@@ -214,6 +214,33 @@ def unfold? (t : Lean.Expr) : M (Option Lean.Expr) := do
   let some t' ← unfoldDefinition? t | return none
   return some t'.headBeta
 
+
+/-- Whether `e` has a construct the rules under `⊞` do not batch directly: `let`, a loop, or `∇`.
+Such a `⊞` is compiled once for one position and batched with `Expr.vmap`. -/
+def needsVmap (e : Lean.Expr) : Bool :=
+  (e.find? fun x => x.isLet || x.isAppOf ``Axle.nabla || x.isAppOf ``Fin.foldl ||
+    x.isAppOf ``Nat.iterate).isSome
+
+/-- The terms `T b` in `e`, for `T` without `b`: the batched inputs of a `⊞ b`. -/
+def batchedTerms (b : Lean.Expr) (e : Lean.Expr) (acc : Array Lean.Expr) : Array Lean.Expr :=
+  match e with
+  | .app f a =>
+    if a == b && !f.containsFVar b.fvarId! then (if acc.contains e then acc else acc.push e)
+    else batchedTerms b a (batchedTerms b f acc)
+  | .lam _ ty body _ => batchedTerms b body (batchedTerms b ty acc)
+  | .forallE _ ty body _ => batchedTerms b body (batchedTerms b ty acc)
+  | .letE _ ty v body _ => batchedTerms b body (batchedTerms b v (batchedTerms b ty acc))
+  | .mdata _ x => batchedTerms b x acc
+  | .proj _ _ x => batchedTerms b x acc
+  | _ => acc
+
+/-- `k` local declarations, each made from the ones before. -/
+def withLocalDecls' {α : Type} : List (Name × (Array Lean.Expr → M Lean.Expr)) → Array Lean.Expr →
+    (Array Lean.Expr → M α) → M α
+  | [], acc, k => k acc
+  | (n, ty) :: rest, acc, k => do
+    withLocalDeclD n (← ty acc) fun x => withLocalDecls' rest (acc.push x) k
+
 mutual
 
 /-- Reify `b`, a real number depending on the index variables `Γ`, as a tensor over `Γ`. -/
@@ -433,7 +460,8 @@ def reifyT (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) (bd : Li
   let b' := if b.isAppOfArity ``DFunLike.coe 6 && (b.getArg! 4).isConstOf ``Matrix.of
     then b.getArg! 5 else b
   if let .lam n ty body _ := b' then
-    if let d :: _ := bd then
+    if let d :: rest := bd then
+      if Γ.isEmpty && needsVmap body then return ← reifyBatch fuel b d rest
       return ← withLocalDeclD n ty fun i => do
         let r ← reifyAny fuel (Γ.push (i, d)) (body.instantiate1 i)
         return ⟨all, r.e, ← restate all r.e r.pf target⟩
@@ -445,6 +473,78 @@ def reifyT (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) (bd : Li
     let idx := (Γ'.extract Γ.size Γ'.size).map (·.1)
     let r ← reify fuel Γ' (mkAppN b' idx).headBeta
     return ⟨all, r.e, ← restate all r.e r.pf target⟩
+
+/-- **A `⊞ b` whose body `let`, a loop or `∇` keeps from being batched rule by rule**: its body is
+compiled once, for one position `b`, with each `T b` in it a fresh input, and batched with
+`Expr.vmap`, with each input bound to all of `T`. `vmap_view` proves the batch is `⊞ b => body`. -/
+def reifyBatch (fuel : Nat) (t : Lean.Expr) (d : Nat) (bd : List Nat) : M R := do
+  let t' := if t.isAppOfArity ``DFunLike.coe 6 && (t.getArg! 4).isConstOf ``Matrix.of
+    then t.getArg! 5 else t
+  let .lam bn bty body _ := t' | unsupported m!"Axle cannot compile{indentExpr t}"
+  let ρ0 := (← read).ρ
+  withLocalDeclD bn bty fun b => do
+    let bodyB := body.instantiate1 b
+    let Ts := batchedTerms b bodyB #[]
+    let mut ρc := ρ0
+    let mut entries : Array (Lean.Expr × Lean.Expr × List Nat × R) := #[]
+    for Tb in Ts do
+      let T := Tb.appFn!
+      let rT ← withReader (fun c => { c with ρ := ρc }) (reifyClosed fuel T)
+      let d' :: sT := rT.dims | unsupported m!"Axle cannot batch{indentExpr Tb}"
+      unless d' == d do unsupported m!"Axle cannot batch{indentExpr Tb}"
+      let k ← freshName
+      entries := entries.push (Tb, k, sT, rT)
+      let V := mkApp3 (mkConst ``Axle.Expr.eval) ρc (shapeE rT.dims) rT.e
+      ρc := mkApp4 (mkConst ``NEnv.set) ρc (shapeE rT.dims) k V
+    let ρ'' := ρc
+    let pairTy ← mkAppM ``Prod #[mkConst ``Shape, mkConst ``Ident]
+    let Bl ← mkListLit pairTy (← entries.toList.mapM fun (_, k, sT, _) =>
+      mkAppM ``Prod.mk #[shapeE sT, k])
+    let ρb := mkApp4 (mkConst ``NEnv.slice) ρ'' (mkNatLit d) Bl b
+    let decls := entries.toList.flatMap fun (Tb, k, sT, _) =>
+      [(`y, fun (_ : Array Lean.Expr) => inferType Tb),
+       (`hy, fun (acc : Array Lean.Expr) => do
+          let y := acc.back!
+          mkEq (mkApp2 (mkConst ``Value.view) (shapeE sT)
+            (mkApp2 (mkApp (mkConst ``NEnv.val) ρb) (shapeE sT) k)) y)]
+    let (e, pfB) ← withLocalDecls' decls #[] fun xs => do
+      let ys := (List.range entries.size).map fun j => xs[2 * j]!
+      let hys := (List.range entries.size).map fun j => xs[2 * j + 1]!
+      let mut body' := bodyB
+      for ((Tb, _, _, _), y) in entries.toList.zip ys do
+        body' := body'.replace fun x => if x == Tb then some y else none
+      if body'.containsFVar b.fvarId! then
+        unsupported m!"Axle batches a `⊞ b` only through terms `T b`, with `b` last:{indentExpr t}"
+      let leaves := (entries.toList.zip (ys.zip hys)).map fun ((_, k, _, _), (y, hy)) =>
+        ({ term := y, name := k, proof := hy } : Leaf)
+      let r ← withReader (fun c => { c with ρ := ρb, leaves := c.leaves ++ leaves.toArray })
+        (reifyAny fuel #[] body')
+      unless r.dims == bd do unsupported m!"Axle cannot batch{indentExpr t}"
+      if r.e.containsFVar b.fvarId! then unsupported m!"Axle cannot batch{indentExpr t}"
+      let mut pf ← mkLambdaFVars xs r.pf
+      let mut args : Array Lean.Expr := #[]
+      for (Tb, k, sT, rT) in entries do
+        let mem ← mkDecideProof (← mkAppM ``Membership.mem #[Bl, ← mkAppM ``Prod.mk #[shapeE sT, k]])
+        let full := shapeE (d :: sT)
+        let V := mkApp3 (mkConst ``Axle.Expr.eval) ρ'' full rT.e
+        let hval ← mkExpectedTypeHint (← mkEqRefl V)
+          (← mkEq (mkApp2 (mkApp (mkConst ``NEnv.val) ρ'') full k) V)
+        let hT := rT.pf
+        let leafPf := mkAppN (mkConst ``slice_leaf)
+          #[ρ'', mkNatLit d, Bl, shapeE sT, k, V, mem, hval, Tb.appFn!, hT, b]
+        args := args.push Tb |>.push leafPf
+      pf := pf.beta args
+      return (r.e, ← mkLambdaFVars #[b] pf)
+    let okE := mkApp3 (mkConst ``VmapOK) (mkNatLit d) (shapeE bd) e
+    unless (← withTransparency .all <| whnf okE).isConstOf ``Bool.true do
+      unsupported m!"Axle cannot batch{indentExpr t}"
+    let hok ← mkExpectedTypeHint (← mkEqRefl (mkConst ``Bool.true)) (← mkEq okE (mkConst ``Bool.true))
+    let eV := mkApp4 (mkConst ``Expr.vmap) (mkNatLit d) Bl (shapeE bd) e
+    let pfV := mkAppN (mkConst ``vmap_view) #[ρ'', mkNatLit d, Bl, shapeE bd, e, hok, t, pfB]
+    let mut eF := eV
+    for (_, k, sT, rT) in entries.reverse do
+      eF := mkApp5 (mkConst ``Axle.Expr.share) (shapeE (d :: bd)) (shapeE (d :: sT)) k rT.e eF
+    return ⟨d :: bd, eF, ← restate (d :: bd) eF pfV t⟩
 
 /-- Reify a term without index variables: a real number, or a tensor of any rank. -/
 def reifyClosed (fuel : Nat) (t : Lean.Expr) : M R := do

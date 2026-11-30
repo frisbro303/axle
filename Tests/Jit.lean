@@ -332,4 +332,34 @@ of a shared value. -/
 /-! The residual's product `W * x` is computed once, not again by the backward pass. -/
 #guard ((dshared.stablehlo (ft := .f32)).splitOn "stablehlo.dot_general %arg0, %arg1").length == 2
 
+/-! Batches of programs with shared values, loops or gradients: the body is compiled once and
+batched (`Expr.vmap`). -/
+
+/-- The gradient of each example's squared error, `2 (⟪x_b, w⟫ - y_b) x_b`. -/
+@[jit] def perExample (X : ℝ^[3, 2]) (y : ℝ^[3]) (w : ℝ^[2]) : ℝ^[3, 2] :=
+  ⊞ b => ∇ (fun w => (⟪X b, w⟫ - y b) ^ 2) w
+
+/-- Three steps of Euler's method for each initial state. -/
+@[jit] def batchEuler (M : ℝ^[2, 2]) (x₀ : ℝ^[3, 2]) : ℝ^[3, 2] :=
+  ⊞ b => (fun (x : ℝ^[2]) => x + (0.5 : ℝ) • (M * x))^[3] (x₀ b)
+
+/-- A shared value for each row. -/
+@[jit] def batchLet (X : ℝ^[3, 2]) : ℝ^[3] := ⊞ b => let v := X b + X b; ⟪v, v⟫
+
+/-- info: [[4.000000, 0.000000], [0.000000, 6.000000], [8.000000, 8.000000]] -/
+#guard_msgs in #eval do
+  IO.println (repr (← perExample.run (ft := .f64) (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [0, 0, 1])
+    (.ofList [2, 3])))
+
+/-- info: [[0.250000, -1.375000], [1.375000, 0.250000], [1.625000, -1.125000]] -/
+#guard_msgs in #eval do
+  IO.println (repr (← batchEuler.run (ft := .f64) (.ofList [0, 1, -1, 0]) (.ofList [1, 0, 0, 1, 1, 1])))
+
+/-- info: [20.000000, 100.000000, 244.000000] -/
+#guard_msgs in #eval do IO.println (repr (← batchLet.run (ft := .f64) (.ofList [1, 2, 3, 4, 5, 6])))
+
+/-! Per-example gradients are batched operations, not a loop over the examples. -/
+#guard ((perExample.stablehlo (ft := .f32)).splitOn "batching_dims = [0] x [0]").length > 1
+#guard ((perExample.stablehlo (ft := .f32)).splitOn "stablehlo.while").length == 1
+
 end Axle.Tests.Jit

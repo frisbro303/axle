@@ -1,4 +1,5 @@
 import Axle.Program.Program
+import Axle.Program.Vmap
 
 open scoped Matrix
 
@@ -384,6 +385,29 @@ theorem index_view {m : ℕ} {s : Shape} (a : Expr (m :: s)) (k : Ident) (A : Fi
 theorem share_view {s t : Shape} (b : Ident) (v : Expr t) (body : Expr s) (X : View s)
     (h : (body.eval (ρ.set t b (v.eval ρ))).view = X) : ((Expr.share b v body).eval ρ).view = X :=
   h
+
+
+/-! ## Batches of programs -/
+
+/-- A batched input, read in the environment of position `b` and viewed, is `T b`. -/
+theorem slice_leaf (n : ℕ) (B : List (Shape × Ident)) (s : Shape) (k : Ident) (V : Value (n :: s))
+    (hmem : (s, k) ∈ B) (hval : ρ.val (n :: s) k = V) (T : Fin n → View s)
+    (hT : Value.view V = T) (b : Fin n) : Value.view ((ρ.slice n B b).val s k) = T b := by
+  show Value.view (if (s, k) ∈ B then _ else _) = T b
+  rw [if_pos hmem, hval, ← hT]
+  rfl
+
+/-- **A batched program viewed is the function of the batch position** whose value at `b` is the
+program in the environment of `b`. -/
+theorem vmap_view (n : ℕ) (B : List (Shape × Ident)) {s : Shape} (e : Expr s)
+    (hok : VmapOK n e = true) (F : Fin n → View s)
+    (hF : ∀ b, (e.eval (ρ.slice n B b)).view = F b) : ((e.vmap n B).eval ρ).view = F := by
+  funext b
+  show Value.view (fun i => (e.vmap n B).eval ρ (b, i)) = F b
+  rw [← hF b]
+  congr 1
+  funext i
+  exact Expr.vmap_eval n b B ρ e hok i
 
 /-! ## The function a program is -/
 
