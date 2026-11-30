@@ -22,7 +22,7 @@
     edge((0, 1), (1, 1.5), "--|>", label: lbl[proven per function], label-pos: 0.5, label-side: left),
     edge((0, 2), (1, 1.5), "--|>", label: lbl[proven for all programs], label-pos: 0.5, label-side: right),
     edge((0, 3), (1, 1.5), "--|>"),
-    node((0.62, 2.85), lbl[up to rounding, by the axioms]),
+    node((0.6, 2.5), lbl[up to rounding, by the axioms]),
   ),
   [#key(user)[checked by Lean] #h(12pt) #key(trusted)[trusted] #h(12pt)
    #key(math)[mathematics] #h(12pt) #key(external)[outside Lean]],

@@ -24,6 +24,7 @@
 #let card(body) = {
   let content = box(fill: white, inset: 10pt, radius: 4pt, {
     set text(font: ("Helvetica Neue", "Libertinus Serif"), size: 10pt, fill: ink)
+    set align(center)
     body
   })
   context if target() == "html" { html.frame(content) } else { content }

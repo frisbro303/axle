@@ -11,7 +11,7 @@ computes a function on exact real values, and each step keeps that function the 
 - *Reifying*, proven per function. `@[jit]` builds the program with one rule per construct, each
   with a lemma proven once, and assembles them into a proof for your function, `f.run_computes`,
   which Lean's kernel checks when you declare it. The reifier is not trusted: a wrong rule fails the
-  check.
+  check. #link("/architecture/#the-reifier")[The reifier] explains how it works.
 - *Compiling*, proven for all programs. `Expr.compile_spec` says the StableHLO program computes what
   the program does.
 - *Printing and running*, by the axioms below. They say XLA computes what the printed program
