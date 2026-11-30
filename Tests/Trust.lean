@@ -61,7 +61,8 @@ def axleAxioms (env : Environment) : Array Name :=
 theorems that what runs computes the program. Everything else, including the compiler and its
 proof, depends only on Lean's standard axioms. -/
 def assumptionUsers : List Name :=
-  [``Axle.StableHLO.spec_op_meaning, ``Axle.StableHLO.xla_computes, ``Axle.Program.xla_eq]
+  [``Axle.StableHLO.spec_op_meaning, ``Axle.StableHLO.xla_computes, ``Axle.Program.xla_eq,
+    ``Axle.StableHLO.xla_computes_of, ``Axle.Program.xla_eq_of]
 
 /-- Whether `n` is the `ctorIdx` function Lean generates for an inductive type, or its runtime
 implementation `ctorIdx._impl` (the only declarations Lean itself marks `@[implemented_by]` and

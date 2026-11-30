@@ -184,6 +184,29 @@ theorem xla_computes {ins out : List TensorType} (p : Prog ins out) :
   funext _ _ o
   exact spec_op_meaning o
 
+/-- **Each operation of `p` computes its meaning**, as the axiom about it says. `@[jit]` proves it
+for each function from the axioms of the operations its program has, and no others. -/
+def Prog.SpecOK : {Γ : Scope} → {r : List TensorType} → Prog Γ r → Prop
+  | _, _, .ret _ => True
+  | _, _, .op o _ body => spec.op o = o.meaning ∧ body.SpecOK
+  | _, _, .loop _ _ step body => step.SpecOK ∧ body.SpecOK
+
+theorem Prog.meaningWith_specOK : {Γ : Scope} → {r : List TensorType} → (p : Prog Γ r) →
+    p.SpecOK → p.meaningWith (fun o => spec.op o) = p.meaning
+  | _, _, .ret _, _ => rfl
+  | _, _, .op o _ body, h => by
+    funext ρ
+    simp only [Prog.meaningWith, Prog.meaning, h.1, Prog.meaningWith_specOK body h.2]
+  | _, _, .loop _ _ step body, h => by
+    funext ρ
+    simp only [Prog.meaningWith, Prog.meaning, Prog.meaningWith_specOK step h.1,
+      Prog.meaningWith_specOK body h.2]
+
+/-- **XLA computes what a program means**, from the axioms about the operations it has. -/
+theorem xla_computes_of {ins out : List TensorType} (p : Prog ins out) (h : p.SpecOK) :
+    exec p = p.meaning := by
+  rw [xla_implements_spec, spec_module, Prog.meaningWith_specOK p h]
+
 end StableHLO
 
 /-! ## What XLA computes -/
@@ -211,6 +234,20 @@ theorem Program.xla_eq {ins : List Shape} {out : Shape} (ft : FloatType) (P : Pr
     rw [StableHLO.xla_computes, Program.compile_meaning ft P h xs]
     rfl
   · rfl
+
+/-- **What runs computes the program**, from the axioms about the operations of the StableHLO it
+compiles to: what `P.run` returns is `P.meaning`. `@[jit]` proves `f.run_spec` this way, so that
+`#print axioms f.run_spec` lists only the axioms `f` needs. -/
+theorem Program.xla_eq_of {ins : List Shape} {out : Shape} (ft : FloatType) (P : Program ins out)
+    (p : Prog (ins.map (ty ft)) [ty ft out]) (hp : P.compile ft = some p) (hs : p.SpecOK) :
+    P.xla ft = P.meaning := by
+  rw [← ValueFn.curry_uncurry ins P.meaning, Program.xla]
+  congr 1
+  funext xs
+  rw [hp]
+  show (StableHLO.exec p (toVals ft xs)).1 = _
+  rw [StableHLO.xla_computes_of p hs, Program.compile_meaning ft P hp xs]
+  rfl
 
 /-! ## Running -/
 

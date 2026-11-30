@@ -291,6 +291,13 @@ info: @Axle.Program.xla_eq : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (ft 
 #guard_msgs in #check @Axle.Program.xla_eq
 
 /--
+info: @Axle.Program.xla_eq_of : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.StableHLO.FloatType)
+  (P : Axle.Program ins out) (p : Axle.StableHLO.Prog (List.map (Axle.StableHLO.ty ft) ins) [Axle.StableHLO.ty ft out]),
+  Axle.Program.compile ft P = some p → p.SpecOK → Axle.Program.xla ft P = P.meaning
+-/
+#guard_msgs in #check @Axle.Program.xla_eq_of
+
+/--
 info: Axle.Tests.Jit.loss.run_spec (ft : Axle.StableHLO.FloatType) :
   Axle.Program.xla ft Axle.Tests.Jit.loss.program =
     Axle.ValueFn.curry [[3, 2], [2], [3]] fun ys =>

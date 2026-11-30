@@ -25,31 +25,18 @@ declares and Lean's kernel checked. -/
 /-- info: 'Axle.Tests.Jit.euler.run_computes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Axle.Tests.Jit.euler.run_computes
 
-/-! What runs computes a function, `run_spec`, depends in addition on exactly Axle's axioms. -/
+/-! What runs computes a function, `run_spec`, depends in addition on the axioms about the
+operations its program has, and the two about modules and XLA, and on no other axiom of Axle's. The
+loss `‖X * w - y‖₂²` is a product, a subtraction and a dot product, so its guarantee rests on the
+axioms about `dot_general` and `subtract`. -/
 
 /--
 info: 'Axle.Tests.Jit.loss.run_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- Axle.StableHLO.spec_abs,
- Axle.StableHLO.spec_add,
- Axle.StableHLO.spec_broadcast,
- Axle.StableHLO.spec_compare_eq,
- Axle.StableHLO.spec_constant,
- Axle.StableHLO.spec_divide,
  Axle.StableHLO.spec_dotGeneral,
- Axle.StableHLO.spec_dynamicSlice,
- Axle.StableHLO.spec_exponential,
- Axle.StableHLO.spec_iota,
  Axle.StableHLO.spec_module,
- Axle.StableHLO.spec_multiply,
- Axle.StableHLO.spec_negate,
- Axle.StableHLO.spec_reshape,
- Axle.StableHLO.spec_select,
- Axle.StableHLO.spec_sign,
- Axle.StableHLO.spec_sqrt,
  Axle.StableHLO.spec_subtract,
- Axle.StableHLO.spec_transpose,
  Axle.StableHLO.xla_implements_spec]
 -/
 #guard_msgs in #print axioms Axle.Tests.Jit.loss.run_spec

@@ -18,7 +18,10 @@ computes a function on exact real values, and each step keeps that function the 
   means, assuming every operation is exact. `f.run_spec` combines all three.
 
 `#print axioms f.run_spec` lists everything a function relies on, which is Lean's `propext`,
-`Classical.choice` and `Quot.sound`, and Axle's axioms.
+`Classical.choice` and `Quot.sound`, the axioms about the operations its program has, and the two
+about modules and XLA. `@[jit]` proves `f.run_spec` from those axioms only, so for
+`‖X * w - y‖₂²` the list is `spec_dotGeneral`, `spec_subtract`, `spec_module` and
+`xla_implements_spec`.
 
 = Programs
 
