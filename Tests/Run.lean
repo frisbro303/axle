@@ -117,3 +117,21 @@ def doubleBig : Program [[1000000]] [1000000] := ⟨.bin .add (x 0) (x 0)⟩
     z.get ((Index.equivFin [1000000]).symm ⟨i, by simp [Shape.size]; omega⟩) ==
       4 * (i % 7 : ℕ).toFloat32
   expect "a million entries, twice" ok
+
+/-! Batched operations agree with the same computation in Lean, entry by entry. -/
+
+#eval do
+  let a : Tensor [5, 2, 3] .f64 := random [5, 2, 3] 3
+  let b : Tensor [5, 3, 4] .f64 := random [5, 3, 4] 4
+  let r ← opBatchMatmul.run a b
+  let expected := (List.finRange 5).flatMap fun p => (List.finRange 2).flatMap fun i =>
+    (List.finRange 4).map fun j => (List.finRange 3).foldl (fun acc k =>
+      acc + a.get (p, i, k, ()) * b.get (p, k, j, ())) 0
+  expect "batched matrix product" (maxAbsDiff r.toList expected < 1e-12)
+
+#eval do
+  let a : Tensor [5, 2, 3] .f64 := random [5, 2, 3] 5
+  let r ← opBatchTranspose.run a
+  let expected := (List.finRange 5).flatMap fun p => (List.finRange 3).flatMap fun i =>
+    (List.finRange 2).map fun j => a.get (p, j, i, ())
+  expect "batched transpose" (r.toList == expected)

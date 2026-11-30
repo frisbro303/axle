@@ -60,14 +60,16 @@ def backOp (x : Ident) (sx : Shape) : {ins : List Shape} → {t : Shape} → FOp
   | _, _, .binary f _, .cons a (.cons b .nil), ct =>
     .bin .add (back x sx a (pullLeft f a b ct)) (back x sx b (pullRight f a b ct))
   | _, _, .broadcast p t, .cons a .nil, ct =>
-    back x sx a (.op (.sum t p) (.cons (.op (.transpose p t) (.cons ct .nil)) .nil))
-  | _, _, .contract m k n, .cons a (.cons b .nil), ct =>
+    back x sx a (.op (.sum t p) (.cons (.op (.transpose [] p t) (.cons ct .nil)) .nil))
+  | _, _, .contract q m k n, .cons a (.cons b .nil), ct =>
     .bin .add
-      (back x sx a (.op (.contract m n k) (.cons ct (.cons (.op (.transpose k n) (.cons b .nil)) .nil))))
-      (back x sx b (.op (.contract k m n) (.cons (.op (.transpose m k) (.cons a .nil)) (.cons ct .nil))))
-  | _, _, .transpose s t, .cons a .nil, ct => back x sx a (.op (.transpose t s) (.cons ct .nil))
+      (back x sx a (.op (.contract q m n k)
+        (.cons ct (.cons (.op (.transpose q k n) (.cons b .nil)) .nil))))
+      (back x sx b (.op (.contract q k m n)
+        (.cons (.op (.transpose q m k) (.cons a .nil)) (.cons ct .nil))))
+  | _, _, .transpose q s t, .cons a .nil, ct => back x sx a (.op (.transpose q t s) (.cons ct .nil))
   | _, _, .sum s t, .cons a .nil, ct =>
-    back x sx a (.op (.transpose t s) (.cons (.op (.broadcast t s) (.cons ct .nil)) .nil))
+    back x sx a (.op (.transpose [] t s) (.cons (.op (.broadcast t s) (.cons ct .nil)) .nil))
   | _, _, .reshape s t h, .cons a .nil, ct => back x sx a (.op (.reshape t s h.symm) (.cons ct .nil))
 
 end

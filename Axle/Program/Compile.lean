@@ -74,8 +74,8 @@ def FOp.emit (ft : FloatType) {Δ : Scope} {r : List TensorType} :
   | _, _, .unary f s, xs, K => op1 (.unary f ft s) xs K
   | _, _, .binary f s, xs, K => op1 (.binary f ft s) xs K
   | _, _, .broadcast s t, xs, K => op1 (.broadcast (.float ft) s t) xs K
-  | _, _, .contract m k n, xs, K => op1 (.dotGeneral ft m k n) xs K
-  | _, _, .transpose s t, xs, K => op1 (.transpose (.float ft) s t) xs K
+  | _, _, .contract b m k n, xs, K => op1 (.dotGeneral ft b m k n) xs K
+  | _, _, .transpose b s t, xs, K => op1 (.transpose (.float ft) b s t) xs K
   | _, _, .sum s t, .cons x .nil, K =>
     (K (ty ft s :: ty ft [] :: Δ) (fun w => .there (.there w)) .here).map fun body =>
       .op (.constant (ty ft []) ⟨0, 1⟩) .nil <|

@@ -193,23 +193,26 @@ theorem gradSpec_broadcast (p t : Shape) (a : Expr t) (ha : GradSpec x sx ρ v a
   show ∑ j, (backOp x sx (.broadcast p t) (.cons a .nil) ct).eval (ρ.set sx x v) j * dv j = _
   simp only [backOp]
   rw [hb]
-  simp only [Expr.eval, Exprs.eval, FOp.meaning, sumIdx_eq, Index.fst_append, Index.snd_append]
+  simp only [Expr.eval, Exprs.eval, FOp.meaning, sumIdx_eq, Index.fst_nil, Index.snd_nil,
+    Index.append_nil]
   rw [Index.sum_append]
-  simp only [Index.snd_append, Finset.sum_mul]
+  simp only [Index.fst_append, Index.snd_append, Finset.sum_mul]
   exact Finset.sum_comm
 
-theorem gradSpec_transpose (s t : Shape) (a : Expr (s ++ t)) (ha : GradSpec x sx ρ v a) :
-    GradSpec x sx ρ v (Expr.op (.transpose s t) (.cons a .nil)) := by
+theorem eval_transpose (q s t : Shape) (c : Expr (q ++ (s ++ t))) (ρ : NEnv) :
+    (Expr.op (.transpose q s t) (.cons c .nil)).eval ρ =
+      fun i => c.eval ρ ((Index.swapEquiv q s t).symm i) := rfl
+
+theorem gradSpec_transpose (q s t : Shape) (a : Expr (q ++ (s ++ t))) (ha : GradSpec x sx ρ v a) :
+    GradSpec x sx ρ v (Expr.op (.transpose q s t) (.cons a .nil)) := by
   obtain ⟨D, hD, hb⟩ := ha
-  refine ⟨fun i => D (Index.append t (Index.snd s i) (Index.fst s i)), fun i => hD _,
-    fun ct dv => ?_⟩
-  show ∑ j, (backOp x sx (.transpose s t) (.cons a .nil) ct).eval (ρ.set sx x v) j * dv j = _
+  refine ⟨fun i => D ((Index.swapEquiv q s t).symm i), fun i => hD _, fun ct dv => ?_⟩
+  show ∑ j, (backOp x sx (.transpose q s t) (.cons a .nil) ct).eval (ρ.set sx x v) j * dv j = _
   simp only [backOp]
-  rw [hb]
-  simp only [Expr.eval, Exprs.eval, FOp.meaning]
-  rw [Index.sum_append, Index.sum_append]
-  simp only [Index.fst_append, Index.snd_append]
-  exact Finset.sum_comm
+  rw [hb, eval_transpose]
+  refine Fintype.sum_equiv (Index.swapEquiv q s t) _ _ fun i => ?_
+  simp only [Equiv.symm_apply_apply]
+  rfl
 
 theorem gradSpec_sum (s t : Shape) (a : Expr (s ++ t)) (ha : GradSpec x sx ρ v a) :
     GradSpec x sx ρ v (Expr.op (.sum s t) (.cons a .nil)) := by
@@ -221,7 +224,7 @@ theorem gradSpec_sum (s t : Shape) (a : Expr (s ++ t)) (ha : GradSpec x sx ρ v 
   · show ∑ j, (backOp x sx (.sum s t) (.cons a .nil) ct).eval (ρ.set sx x v) j * dv j = _
     simp only [backOp]
     rw [hb]
-    simp only [Expr.eval, Exprs.eval, FOp.meaning]
+    simp only [Expr.eval, Exprs.eval, FOp.meaning, Index.fst_nil, Index.snd_nil, Index.append_nil]
     rw [Index.sum_append]
     simp only [Index.fst_append, Index.snd_append, ContinuousLinearMap.coe_sum', Finset.sum_apply,
       Finset.mul_sum]
@@ -241,39 +244,51 @@ theorem gradSpec_reshape (s t : Shape) (h : s.size = t.size) (a : Expr s)
     simp [e, finCongr_apply]
   rw [this]
 
-theorem gradSpec_contract (m k n : Shape) (a : Expr (m ++ k)) (b : Expr (k ++ n))
+theorem sum_rev3 {α β γ : Type} [Fintype α] [Fintype β] [Fintype γ] (f : α → β → γ → ℝ) :
+    ∑ a, ∑ b, ∑ c, f a b c = ∑ c, ∑ b, ∑ a, f a b c :=
+  calc ∑ a, ∑ b, ∑ c, f a b c = ∑ b, ∑ a, ∑ c, f a b c := Finset.sum_comm
+    _ = ∑ b, ∑ c, ∑ a, f a b c := Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+    _ = ∑ c, ∑ b, ∑ a, f a b c := Finset.sum_comm
+
+theorem gradSpec_contract (q m k n : Shape) (a : Expr (q ++ (m ++ k))) (b : Expr (q ++ (k ++ n)))
     (ha : GradSpec x sx ρ v a) (hb : GradSpec x sx ρ v b) :
-    GradSpec x sx ρ v (Expr.op (.contract m k n) (.cons a (.cons b .nil))) := by
+    GradSpec x sx ρ v (Expr.op (.contract q m k n) (.cons a (.cons b .nil))) := by
   obtain ⟨DA, hDA, hbA⟩ := ha
   obtain ⟨DB, hDB, hbB⟩ := hb
   refine ⟨fun i => ∑ j : Index k,
-      (a.eval (ρ.set sx x v) (Index.append k (Index.fst n i) j) • DB (Index.append n j (Index.snd n i)) +
-        b.eval (ρ.set sx x v) (Index.append n j (Index.snd n i)) •
-          DA (Index.append k (Index.fst n i) j)),
+      (a.eval (ρ.set sx x v) (Index.append (m ++ k) (Index.fst (m ++ n) i)
+          (Index.append k (Index.fst n (Index.snd (m ++ n) i)) j)) •
+        DB (Index.append (k ++ n) (Index.fst (m ++ n) i)
+          (Index.append n j (Index.snd n (Index.snd (m ++ n) i)))) +
+       b.eval (ρ.set sx x v) (Index.append (k ++ n) (Index.fst (m ++ n) i)
+          (Index.append n j (Index.snd n (Index.snd (m ++ n) i)))) •
+        DA (Index.append (m ++ k) (Index.fst (m ++ n) i)
+          (Index.append k (Index.fst n (Index.snd (m ++ n) i)) j))),
     fun i => ?_, fun ct dv => ?_⟩
   · show HasFDerivAt (fun w => sumIdx fun j : Index k =>
-        a.eval (ρ.set sx x w) (Index.append k (Index.fst n i) j) *
-          b.eval (ρ.set sx x w) (Index.append n j (Index.snd n i))) _ v
+        a.eval (ρ.set sx x w) (Index.append (m ++ k) (Index.fst (m ++ n) i)
+          (Index.append k (Index.fst n (Index.snd (m ++ n) i)) j)) *
+        b.eval (ρ.set sx x w) (Index.append (k ++ n) (Index.fst (m ++ n) i)
+          (Index.append n j (Index.snd n (Index.snd (m ++ n) i))))) _ v
     simp only [sumIdx_eq]
     exact HasFDerivAt.fun_sum fun j _ => (hDA _).mul (hDB _)
-  · show ∑ j, (backOp x sx (.contract m k n) (.cons a (.cons b .nil)) ct).eval (ρ.set sx x v) j *
+  · show ∑ j, (backOp x sx (.contract q m k n) (.cons a (.cons b .nil)) ct).eval (ρ.set sx x v) j *
         dv j = _
     simp only [backOp, eval_bin, BinaryFn.eval, add_mul, Finset.sum_add_distrib]
     rw [hbA, hbB]
     simp only [Expr.eval, Exprs.eval, FOp.meaning, sumIdx_eq, Index.sum_append, Index.fst_append,
-      Index.snd_append, ContinuousLinearMap.coe_sum', Finset.sum_apply,
+      Index.snd_append, FunLike.coe_sum, Finset.sum_apply,
       ContinuousLinearMap.add_apply, ContinuousLinearMap.smul_apply, smul_eq_mul,
       Finset.mul_sum, Finset.sum_mul, mul_add, Finset.sum_add_distrib]
-    rw [add_comm]
+    conv_rhs => rw [add_comm]
     congr 1
-    · conv_rhs => arg 2; ext I; rw [Finset.sum_comm]
-      conv_rhs => rw [Finset.sum_comm]
-      conv_rhs => arg 2; ext J; rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun J _ => Finset.sum_congr rfl fun L _ =>
-        Finset.sum_congr rfl fun I _ => by ring
-    · conv_rhs => arg 2; ext I; rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun I _ => Finset.sum_congr rfl fun J _ =>
-        Finset.sum_congr rfl fun L _ => by ring
+    · exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by
+        rw [Finset.sum_comm]
+        exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+    · exact Finset.sum_congr rfl fun _ _ => by
+        rw [sum_rev3]
+        exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
+          Finset.sum_congr rfl fun _ _ => by ring
 
 end Ops
 
@@ -307,11 +322,11 @@ theorem backOp_spec : ∀ {ins : List Shape} {t : Shape} (o : FOp ins t) (args :
     exact gradSpec_binary f a b (back_spec a hs.1 hm.1) (back_spec b hs.2 hm.2.1) hm.2.2
   | _, _, .broadcast p t, .cons a .nil, hs, hm =>
     gradSpec_broadcast p t a (back_spec a (by simpa [SupportedArgs] using hs) hm)
-  | _, _, .contract m k n, .cons a (.cons b .nil), hs, hm => by
+  | _, _, .contract q m k n, .cons a (.cons b .nil), hs, hm => by
     simp only [SupportedArgs, Bool.and_true, Bool.and_eq_true] at hs
-    exact gradSpec_contract m k n a b (back_spec a hs.1 hm.1) (back_spec b hs.2 hm.2)
-  | _, _, .transpose s t, .cons a .nil, hs, hm =>
-    gradSpec_transpose s t a (back_spec a (by simpa [SupportedArgs] using hs) hm)
+    exact gradSpec_contract q m k n a b (back_spec a hs.1 hm.1) (back_spec b hs.2 hm.2)
+  | _, _, .transpose q s t, .cons a .nil, hs, hm =>
+    gradSpec_transpose q s t a (back_spec a (by simpa [SupportedArgs] using hs) hm)
   | _, _, .sum s t, .cons a .nil, hs, hm =>
     gradSpec_sum s t a (back_spec a (by simpa [SupportedArgs] using hs) hm)
   | _, _, .reshape s t h, .cons a .nil, hs, hm =>

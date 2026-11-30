@@ -101,9 +101,13 @@ noncomputable def Op.meaning : {ins : List TensorType} → {t : TensorType} → 
   | _, _, .compare d t, v => fun i => d.eval t.elem (v.1 i) (v.2.1 i)
   | _, _, .select _, v => fun i => if v.1 i then v.2.1 i else v.2.2.1 i
   | _, _, .broadcast _ _ t, v => fun i => v.1 (Index.snd t i)
-  | _, _, .dotGeneral _ _ k n, v => fun i =>
-    ∑ j : Index k, v.1 (Index.append k (Index.fst n i) j) * v.2.1 (Index.append n j (Index.snd n i))
-  | _, _, .transpose _ s t, v => fun i => v.1 (Index.append t (Index.snd s i) (Index.fst s i))
+  | _, _, .dotGeneral _ _ m k n, v => fun i =>
+    let r := Index.snd (m ++ n) i
+    ∑ j : Index k, v.1 (Index.append (m ++ k) (Index.fst (m ++ n) i) (Index.append k (Index.fst n r) j)) *
+      v.2.1 (Index.append (k ++ n) (Index.fst (m ++ n) i) (Index.append n j (Index.snd n r)))
+  | _, _, .transpose _ _ s t, v => fun i =>
+    let r := Index.snd (t ++ s) i
+    v.1 (Index.append (s ++ t) (Index.fst (t ++ s) i) (Index.append t (Index.snd s r) (Index.fst s r)))
   | _, _, .reduce f _ _ t, v => fun i => f.eval (v.2.1 ()) fun j : Index t => v.1 (Index.append t i j)
   | _, _, .dynamicSlice e n _, v => fun i =>
     if h : 0 < n then v.1 (clampIndex n h (v.2.1 ()), i.2) else e.zero

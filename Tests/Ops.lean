@@ -32,17 +32,24 @@ def opDiv : Program [[2], [2]] [2] := ⟨.bin .divide (x 0) (x 1)⟩
 def opScale : Program [[], [2]] [2] :=
   ⟨.bin .multiply (.op (.broadcast [2] []) (.cons (x 0) .nil)) (x 1)⟩
 def opMatmul : Program [[2, 3], [3, 4]] [2, 4] :=
-  ⟨.op (.contract [2] [3] [4]) (.cons (x 0) (.cons (x 1) .nil))⟩
+  ⟨.op (.contract [] [2] [3] [4]) (.cons (x 0) (.cons (x 1) .nil))⟩
 def opMulVec : Program [[2, 3], [3]] [2] :=
-  ⟨.op (.contract [2] [3] []) (.cons (x 0) (.cons (x 1) .nil))⟩
-def opDot : Program [[3], [3]] [] := ⟨.op (.contract [] [3] []) (.cons (x 0) (.cons (x 1) .nil))⟩
-def opTranspose : Program [[2, 3]] [3, 2] := ⟨.op (.transpose [2] [3]) (.cons (x 0) .nil)⟩
+  ⟨.op (.contract [] [2] [3] []) (.cons (x 0) (.cons (x 1) .nil))⟩
+def opDot : Program [[3], [3]] [] := ⟨.op (.contract [] [] [3] []) (.cons (x 0) (.cons (x 1) .nil))⟩
+def opTranspose : Program [[2, 3]] [3, 2] := ⟨.op (.transpose [] [2] [3]) (.cons (x 0) .nil)⟩
 def opSum : Program [[2, 3]] [] := ⟨.op (.sum [] [2, 3]) (.cons (x 0) .nil)⟩
 def opReshape : Program [[2, 3]] [6] := ⟨.op (.reshape [2, 3] [6] rfl) (.cons (x 0) .nil)⟩
 
+/-- Matrix products of two batches of matrices, one per batch position. -/
+def opBatchMatmul : Program [[5, 2, 3], [5, 3, 4]] [5, 2, 4] :=
+  ⟨.op (.contract [5] [2] [3] [4]) (.cons (x 0) (.cons (x 1) .nil))⟩
+
+/-- A batch of matrices, each transposed. -/
+def opBatchTranspose : Program [[5, 2, 3]] [5, 3, 2] := ⟨.op (.transpose [5] [2] [3]) (.cons (x 0) .nil)⟩
+
 /-- `M x + b`. -/
 def affine : Program [[2, 2], [2], [2]] [2] :=
-  ⟨.bin .add (.op (.contract [2] [2] []) (.cons (x 0) (.cons (x 1) .nil))) (x 2)⟩
+  ⟨.bin .add (.op (.contract [] [2] [2] []) (.cons (x 0) (.cons (x 1) .nil))) (x 2)⟩
 
 /-- `y ← y + Xᵢ`: a loop over the rows of a matrix. -/
 def rowSum : Program [[3, 2]] [2] :=
@@ -55,7 +62,7 @@ def runningSum : Program [[5], []] [] :=
 /-- `v ⊙ v` computed once and used twice. -/
 def shared : Program [[3]] [] :=
   ⟨.share (t := [3]) (.local 1) (.bin .multiply (x 0) (x 0))
-    (.bin .add (.op (.sum [] [3]) (.cons y .nil)) (.op (.contract [] [3] []) (.cons y (.cons y .nil))))⟩
+    (.bin .add (.op (.sum [] [3]) (.cons y .nil)) (.op (.contract [] [] [3] []) (.cons y (.cons y .nil))))⟩
 
 /-! ## Each operation -/
 
@@ -209,6 +216,22 @@ info: func.func @main(%arg0: tensor<2x3xf32>) -> (tensor<6xf32>) {
 }
 -/
 #guard_msgs in #eval IO.println (opReshape.stablehlo (ft := .f32))
+
+/--
+info: func.func @main(%arg0: tensor<5x2x3xf32>, %arg1: tensor<5x3x4xf32>) -> (tensor<5x2x4xf32>) {
+  %0 = stablehlo.dot_general %arg0, %arg1, batching_dims = [0] x [0], contracting_dims = [2] x [1] : (tensor<5x2x3xf32>, tensor<5x3x4xf32>) -> tensor<5x2x4xf32>
+  return %0 : tensor<5x2x4xf32>
+}
+-/
+#guard_msgs in #eval IO.println (opBatchMatmul.stablehlo (ft := .f32))
+
+/--
+info: func.func @main(%arg0: tensor<5x2x3xf32>) -> (tensor<5x3x2xf32>) {
+  %0 = stablehlo.transpose %arg0, dims = [0, 2, 1] : (tensor<5x2x3xf32>) -> tensor<5x3x2xf32>
+  return %0 : tensor<5x3x2xf32>
+}
+-/
+#guard_msgs in #eval IO.println (opBatchTranspose.stablehlo (ft := .f32))
 
 /-! ## In `f64` -/
 
@@ -398,7 +421,7 @@ def golden : List (List String × List String) :=
   [kinds opConst, kinds opEye, kinds opNeg, kinds opAbs, kinds opSqrt, kinds opExp, kinds opSign,
    kinds opAdd, kinds opSub, kinds opMul, kinds opDiv, kinds opScale, kinds opMatmul,
    kinds opMulVec, kinds opDot, kinds opTranspose, kinds opSum, kinds opReshape, kinds affine,
-   kinds rowSum, kinds runningSum, kinds shared]
+   kinds rowSum, kinds runningSum, kinds shared, kinds opBatchMatmul, kinds opBatchTranspose]
 
 open Lean in
 /-- The constructors of an inductive type, as `reprStr` writes them. -/

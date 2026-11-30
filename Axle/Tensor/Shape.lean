@@ -126,7 +126,25 @@ def Index.appendEquiv (s t : Shape) : Index (s ++ t) ≃ Index s × Index t wher
   left_inv k := Index.append_fst_snd t k
   right_inv p := by simp
 
+/-- Positions of `b ++ (s ++ t)` as positions of `b ++ (t ++ s)`: the blocks `s` and `t` swapped,
+as a transpose with batch dimensions `b` reads them. -/
+def Index.swapEquiv (b s t : Shape) : Index (b ++ (s ++ t)) ≃ Index (b ++ (t ++ s)) where
+  toFun i :=
+    let r := Index.snd (s ++ t) i
+    Index.append (t ++ s) (Index.fst (s ++ t) i) (Index.append s (Index.snd t r) (Index.fst t r))
+  invFun i :=
+    let r := Index.snd (t ++ s) i
+    Index.append (s ++ t) (Index.fst (t ++ s) i) (Index.append t (Index.snd s r) (Index.fst s r))
+  left_inv i := by simp
+  right_inv i := by simp
+
 /-- A sum over positions of `s ++ t` is a double sum. -/
+@[simp] theorem Index.fst_nil (t : Shape) (i : Index ([] ++ t)) : Index.fst (s := []) t i = () := rfl
+
+@[simp] theorem Index.snd_nil (t : Shape) (i : Index ([] ++ t)) : Index.snd (s := []) t i = i := rfl
+
+@[simp] theorem Index.append_nil (t : Shape) (j : Index t) : Index.append (s := []) t () j = j := rfl
+
 theorem Index.sum_append {s t : Shape} (f : Index (s ++ t) → ℝ) :
     ∑ k, f k = ∑ i : Index s, ∑ j : Index t, f (Index.append t i j) := by
   rw [← Fintype.sum_prod_type']

@@ -61,17 +61,17 @@ def bc2 (m n : ℕ) (a : Expr []) : Expr [m, n] := .op (.broadcast [m, n] []) (.
 def rows (m n : ℕ) (a : Expr [n]) : Expr [m, n] := .op (.broadcast [m] [n]) (.cons a .nil)
 /-- A vector, as every column of a matrix. -/
 def cols (m n : ℕ) (a : Expr [m]) : Expr [m, n] :=
-  .op (.transpose [n] [m]) (.cons (.op (.broadcast [n] [m]) (.cons a .nil)) .nil)
+  .op (.transpose [] [n] [m]) (.cons (.op (.broadcast [n] [m]) (.cons a .nil)) .nil)
 /-- The transpose of a matrix. -/
-def tr (m n : ℕ) (a : Expr [m, n]) : Expr [n, m] := .op (.transpose [m] [n]) (.cons a .nil)
+def tr (m n : ℕ) (a : Expr [m, n]) : Expr [n, m] := .op (.transpose [] [m] [n]) (.cons a .nil)
 /-- The matrix product. -/
 def mm (m k n : ℕ) (a : Expr [m, k]) (b : Expr [k, n]) : Expr [m, n] :=
-  .op (.contract [m] [k] [n]) (.cons a (.cons b .nil))
+  .op (.contract [] [m] [k] [n]) (.cons a (.cons b .nil))
 /-- A matrix times a vector. -/
 def mv (m n : ℕ) (a : Expr [m, n]) (b : Expr [n]) : Expr [m] :=
-  .op (.contract [m] [n] []) (.cons a (.cons b .nil))
+  .op (.contract [] [m] [n] []) (.cons a (.cons b .nil))
 /-- The dot product. -/
-def dt (n : ℕ) (a b : Expr [n]) : Expr [] := .op (.contract [] [n] []) (.cons a (.cons b .nil))
+def dt (n : ℕ) (a b : Expr [n]) : Expr [] := .op (.contract [] [] [n] []) (.cons a (.cons b .nil))
 /-- The identity matrix. -/
 def eye (n : ℕ) : Expr [n, n] := .op (.eye n) .nil
 /-- The sum of a vector. -/
