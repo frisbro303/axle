@@ -9,8 +9,7 @@
 behind JAX, and proves that what runs computes them.
 
 **[Documentation](https://frisbro303.github.io/axle/)** ·
-**[Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants/)** ·
-**[Agents](AGENTS.md)**
+**[Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants/)**
 
 ```lean
 @[jit] def loss (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ :=
