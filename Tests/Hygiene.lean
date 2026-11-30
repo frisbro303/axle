@@ -5,12 +5,15 @@ import Tests.Source
 The trust checks (`Tests/Trust.lean`) read what Lean elaborated. This check reads the source, so it
 also sees what leaves no trace in the environment: options that weaken or skip checking
 (`set_option debug.skipKernelTC`, `maxHeartbeats 0`, turning a linter off), `#exit`, and
-`@[nolint]`. It also finds the escape hatches the trust checks look for, `sorry`, `axiom`,
+`@[nolint]`. It finds writes to the file system, since the library and the tests have no side
+effects: only the build (`lakefile.lean`) and the documentation's generator write files. It also finds the escape
+hatches the trust checks look for, `sorry`, `axiom`,
 `native_decide`, `unsafe`, `opaque`, `@[extern]` and `@[implemented_by]`, wherever they are written,
 including in tests and benchmarks.
 
-Each word is allowed only where it belongs: the escape hatches in the runtime, which calls into C,
-and in `Tests/Trust.lean`, which checks that the trust checks catch them. Only code is read:
+Each word is allowed only where it belongs: Axle's axioms, and the opaque constants they are about,
+in `Axle/Trusted/Axioms.lean`; the escape hatches in the runtime, which calls into C; and both in
+`Tests/Trust.lean`, which checks that the trust checks catch them. Only code is read:
 strings, comments and docstrings, where the words are described, are skipped. `lake build Tests`
 runs this check, and so does the pre-commit hook. -/
 
@@ -18,7 +21,9 @@ namespace Axle.Tests.Hygiene
 
 open Source
 
-/-- A word that may appear in code only under the paths `allowed`, and why. -/
+/-- A word that may appear in code only under the paths `allowed`, and why. A word without a dot
+also matches as a component of a qualified name; a word with one, such as `IO.FS.rename`, only as
+itself. -/
 structure Rule where
   /-- The word. -/
   word : String
@@ -30,23 +35,33 @@ structure Rule where
 /-- Where the escape hatches may be written. -/
 def hatches : List String := ["Axle/Trusted/Runtime/", "Tests/Trust.lean"]
 
+/-- What may write to the file system: the build, which fetches and checks XLA's plugin, and the
+documentation's generator. Not the library, and not the tests. -/
+def writers : List String := ["lakefile.lean", "docs/generate.lean"]
+
 /-- The rules. -/
 def rules : List Rule :=
   [ ⟨"sorry", ["Tests/Trust.lean"], "an unproven claim"⟩,
     ⟨"admit", [], "an unproven claim"⟩,
-    ⟨"axiom", ["Tests/Trust.lean"], "an assumption Lean does not check"⟩,
+    ⟨"axiom", ["Axle/Trusted/Axioms.lean", "Tests/Trust.lean"], "an assumption Lean does not check"⟩,
     ⟨"native_decide", ["Tests/Trust.lean"], "a proof by the compiler, not the kernel"⟩,
     ⟨"ofReduceBool", [], "a proof by the compiler, not the kernel"⟩,
     ⟨"ofReduceNat", [], "a proof by the compiler, not the kernel"⟩,
     ⟨"unsafe", hatches, "code Lean does not check"⟩,
-    ⟨"opaque", hatches, "a constant Lean cannot see into"⟩,
+    ⟨"opaque", "Axle/Trusted/Axioms.lean" :: hatches, "a constant Lean cannot see into"⟩,
     ⟨"extern", hatches, "an implementation Lean does not check"⟩,
     ⟨"implemented_by", hatches, "an implementation Lean does not check"⟩,
     ⟨"skipKernelTC", [], "declarations the kernel does not check"⟩,
     ⟨"maxHeartbeats", [], "a raised or removed limit on elaboration"⟩,
     ⟨"linter", ["Tests/Hygiene.lean"], "a linter turned off"⟩,
     ⟨"nolint", [], "a linter turned off"⟩,
-    ⟨"#exit", [], "the rest of a file skipped"⟩ ]
+    ⟨"#exit", [], "the rest of a file skipped"⟩,
+    ⟨"writeFile", writers, "a file written: tests have no side effects"⟩,
+    ⟨"createDirAll", writers, "a directory created: tests have no side effects"⟩,
+    ⟨"removeFile", writers, "a file removed: tests have no side effects"⟩,
+    ⟨"removeDirAll", writers, "a directory removed: tests have no side effects"⟩,
+    ⟨"IO.FS.rename", writers, "a file moved: tests have no side effects"⟩,
+    ⟨"IO.FS.Handle.mk", writers, "a file opened: tests have no side effects"⟩ ]
 
 /-- Whether `c` can be part of a word. -/
 def wordChar (c : Char) : Bool := c.isAlphanum || c == '_' || c == '#' || c == '.' || c == '\''
@@ -101,7 +116,7 @@ def violations (root : System.FilePath := ".") : IO (List String) := do
     for (line, n) in (text.splitOn "\n").zipIdx do
       for w in words line do
         for r in rules do
-          let hit := w == r.word || (w.splitOn ".").contains r.word
+          let hit := w == r.word || (!r.word.contains '.' && (w.splitOn ".").contains r.word)
           if hit && !r.allowed.any (rel.startsWith ·) then
             out := out ++ [s!"{rel}:{n + 1}: {r.word} ({r.why})"]
   return out

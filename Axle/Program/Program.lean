@@ -1,13 +1,15 @@
 import Axle.Program.Correct
 import Axle.Trusted.Runtime.PJRT
+import Axle.Trusted.Axioms
 
 /-! # Programs
 
 A program has inputs of shapes `ins`, which its expression reads as `input 0`, `input 1`, …, and a
 result of shape `out`. `Program.meaning` is the function of real tensors it computes, and
 `Program.compile` the StableHLO program it compiles to, which computes the same
-(`Program.compile_meaning`). `Program.run` runs that StableHLO on XLA, through PJRT, which is
-trusted to compute it. -/
+(`Program.compile_meaning`). `Program.run` runs that StableHLO on XLA, through PJRT. What it returns
+is `Program.xla`, and `Program.xla_eq` proves that is the program's meaning, from Axle's one
+assumption, `StableHLO.xla_computes`. -/
 
 namespace Axle
 
@@ -39,6 +41,11 @@ def ValueFn.curry {R : Type} : (ins : List Shape) → (Values ins → R) → Val
 def ValueFn.uncurry {R : Type} : (ins : List Shape) → ValueFn ins R → Values ins → R
   | [], f, _ => f
   | _ :: ss, f, vs => ValueFn.uncurry ss (f vs.1) vs.2
+
+theorem ValueFn.curry_uncurry {R : Type} : (ins : List Shape) → (f : ValueFn ins R) →
+    ValueFn.curry ins (ValueFn.uncurry ins f) = f
+  | [], _ => rfl
+  | _ :: ss, f => funext fun v => ValueFn.curry_uncurry ss (f v)
 
 theorem ValueFn.uncurry_curry {R : Type} : (ins : List Shape) → (g : Values ins → R) →
     (xs : Values ins) → ValueFn.uncurry ins (ValueFn.curry ins g) xs = g xs
@@ -117,6 +124,32 @@ theorem Program.compile_meaning {ins : List Shape} {out : Shape} (ft : FloatType
       simp only [Option.some.injEq] at hp'
       subst hp'
       rfl) h
+
+/-! ## What XLA computes -/
+
+/-- **What `P.run` returns**, on exact values, when it returns: what XLA computes
+(`StableHLO.exec`) running the StableHLO `P` compiles to, in `ft`. If `P` does not compile, `P.run`
+fails instead of returning, and this is `P.meaning`. -/
+noncomputable def Program.xla {ins : List Shape} {out : Shape} (ft : FloatType)
+    (P : Program ins out) : ValueFn ins (Value out) :=
+  ValueFn.curry ins fun xs =>
+    match P.compile ft with
+    | some p => (StableHLO.exec p.toModule (ins.map (ty ft)) [ty ft out] (toVals ft xs)).1
+    | none => ValueFn.uncurry ins P.meaning xs
+
+/-- **What runs computes the program**: what `P.run` returns, when it returns, is `P.meaning`. This
+depends on Axle's assumption, `StableHLO.xla_computes`, that XLA computes the meaning of the
+StableHLO Axle prints. -/
+theorem Program.xla_eq {ins : List Shape} {out : Shape} (ft : FloatType) (P : Program ins out) :
+    P.xla ft = P.meaning := by
+  rw [← ValueFn.curry_uncurry ins P.meaning, Program.xla]
+  congr 1
+  funext xs
+  split
+  · next p h =>
+    rw [StableHLO.xla_computes, Program.compile_meaning ft P h xs]
+    rfl
+  · rfl
 
 /-! ## Running -/
 

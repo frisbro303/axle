@@ -140,6 +140,27 @@ noncomputable def Prog.meaning : {Γ : Scope} → {r : List TensorType} → Prog
     body.meaning (Vals.append (Fin.foldl n (fun S k =>
       step.meaning (Vals.cons (counter k) (Vals.append S ρ))) (init.get ρ)) ρ)
 
+/-- The meaning of a program in which each operation `o` means `sem o`: `Prog.meaning` is this with
+`Op.meaning`. The axiom `spec_module` states what StableHLO's modules mean in these terms. -/
+noncomputable def Prog.meaningWith (sem : ∀ {ins : List TensorType} {t : TensorType}, Op ins t → Vals ins → t.Val) :
+    {Γ : Scope} → {r : List TensorType} → Prog Γ r → Vals Γ → Vals r
+  | _, _, .ret xs, ρ => xs.get ρ
+  | _, _, .op o xs body, ρ => body.meaningWith sem (Vals.cons (sem o (xs.get ρ)) ρ)
+  | _, _, .loop n init step body, ρ =>
+    body.meaningWith sem (Vals.append (Fin.foldl n (fun S k =>
+      step.meaningWith sem (Vals.cons (counter k) (Vals.append S ρ))) (init.get ρ)) ρ)
+
+theorem Prog.meaningWith_meaning : {Γ : Scope} → {r : List TensorType} → (p : Prog Γ r) →
+    p.meaningWith (fun o => o.meaning) = p.meaning
+  | _, _, .ret _ => rfl
+  | _, _, .op _ _ body => by
+    funext ρ
+    simp only [Prog.meaningWith, Prog.meaning, Prog.meaningWith_meaning body]
+  | _, _, .loop _ _ step body => by
+    funext ρ
+    simp only [Prog.meaningWith, Prog.meaning, Prog.meaningWith_meaning step,
+      Prog.meaningWith_meaning body]
+
 /-! ## Renamings -/
 
 /-- `f` sends each variable to one with the same value. -/

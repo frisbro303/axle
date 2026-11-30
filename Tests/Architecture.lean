@@ -43,10 +43,12 @@ def layers : List Layer :=
     ⟨`Axle.Trusted.Semantics, [`Axle.Trusted.StableHLO, `Axle.Tensor], true⟩,
     ⟨`Axle.Trusted.Print, [`Axle.Trusted.StableHLO], false⟩,
     ⟨`Axle.Trusted.Runtime, [`Axle.Trusted.StableHLO, `Axle.Tensor, `Axle.Trusted.Print], true⟩,
+    ⟨`Axle.Trusted.Axioms, [`Axle.Trusted.StableHLO, `Axle.Tensor, `Axle.Trusted.Semantics,
+      `Axle.Trusted.Print], true⟩,
     ⟨`Axle.Program, [`Axle.Trusted.StableHLO, `Axle.Tensor, `Axle.Trusted.Semantics,
-      `Axle.Trusted.Print, `Axle.Trusted.Runtime], true⟩,
+      `Axle.Trusted.Print, `Axle.Trusted.Runtime, `Axle.Trusted.Axioms], true⟩,
     ⟨`Axle.Reify, [`Axle.Trusted.StableHLO, `Axle.Tensor, `Axle.Trusted.Semantics,
-      `Axle.Trusted.Print, `Axle.Trusted.Runtime, `Axle.Program], true⟩ ]
+      `Axle.Trusted.Print, `Axle.Trusted.Runtime, `Axle.Trusted.Axioms, `Axle.Program], true⟩ ]
 
 /-- The layer of module `m`: the declared layer with the longest prefix of `m`. -/
 def layerOf (m : Name) : Option Layer :=
@@ -123,5 +125,5 @@ end Axle.Tests.Architecture
 
 /-! The check, on the actual sources. -/
 
-/-- info: "17 modules respect the layers" -/
+/-- info: "18 modules respect the layers" -/
 #guard_msgs in #eval Axle.Tests.Architecture.checkArchitecture

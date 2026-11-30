@@ -39,13 +39,28 @@ def standardAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 def moduleOf? (env : Environment) (n : Name) : Option Name :=
   (env.getModuleIdxFor? n).map fun i => env.header.moduleNames[i.toNat]!
 
-/-- Declarations of `Axle`'s modules outside `Axle.Trusted.Runtime`. -/
+/-- The module of Axle's axioms, `Axle/Trusted/Axioms.lean`. -/
+def axiomsModule : Name := `Axle.Trusted.Axioms
+
+/-- Declarations of `Axle`'s modules outside `Axle.Trusted.Runtime` and the axioms module. -/
 def checkedDecls (env : Environment) : Array Name :=
   env.constants.map₁.fold (init := #[]) fun acc n _ =>
     match moduleOf? env n with
     | some m =>
-      if (`Axle).isPrefixOf m && !(`Axle.Trusted.Runtime).isPrefixOf m then acc.push n else acc
+      if (`Axle).isPrefixOf m && !(`Axle.Trusted.Runtime).isPrefixOf m && m != axiomsModule then
+        acc.push n
+      else acc
     | none => acc
+
+/-- Axle's axioms: the axioms of `Axle/Trusted/Axioms.lean`. -/
+def axleAxioms (env : Environment) : Array Name :=
+  env.constants.map₁.fold (init := #[]) fun acc n c =>
+    if moduleOf? env n == some axiomsModule && c matches .axiomInfo _ then acc.push n else acc
+
+/-- The declarations of Axle, outside the axioms module, that may depend on Axle's axioms: the
+theorem that what runs computes the program. Everything else, including the compiler and its
+proof, depends only on Lean's standard axioms. -/
+def assumptionUsers : List Name := [``Axle.Program.xla_eq]
 
 /-- Whether `n` is the `ctorIdx` function Lean generates for an inductive type, or its runtime
 implementation `ctorIdx._impl` (the only declarations Lean itself marks `@[implemented_by]` and
@@ -76,8 +91,9 @@ def violationsOf (names : Array Name) : CoreM (Array String) := do
   for n in names do
     for e in escapes env n do
       bad := bad.push s!"{n} {e}"
+    let allowed := if assumptionUsers.contains n then (axleAxioms env).toList else []
     for ax in ← collectAxioms n do
-      unless standardAxioms.contains ax do
+      unless standardAxioms.contains ax || allowed.contains ax do
         bad := bad.push s!"{n} depends on the axiom {ax}"
   return bad
 
@@ -132,6 +148,50 @@ end Axle.Tests
 /-! The check, on Axle. -/
 
 #eval Axle.Tests.checkTrust
+
+/-! ## Axle's axioms
+
+Only `Axle/Trusted/Axioms.lean` declares axioms, and they are exactly these: one per operation, one
+for programs, one for XLA. The list fails to match if an axiom is added, removed or renamed. The
+module declares nothing else outside Lean's checking: no `unsafe`, `@[extern]` or
+`@[implemented_by]`, only its axioms and the opaque constants they are about. -/
+
+/--
+info: Axle.StableHLO.spec_abs
+Axle.StableHLO.spec_add
+Axle.StableHLO.spec_broadcast
+Axle.StableHLO.spec_compare_eq
+Axle.StableHLO.spec_constant
+Axle.StableHLO.spec_divide
+Axle.StableHLO.spec_dotGeneral
+Axle.StableHLO.spec_dynamicSlice
+Axle.StableHLO.spec_exponential
+Axle.StableHLO.spec_iota
+Axle.StableHLO.spec_module
+Axle.StableHLO.spec_multiply
+Axle.StableHLO.spec_negate
+Axle.StableHLO.spec_reduce_add
+Axle.StableHLO.spec_reshape
+Axle.StableHLO.spec_select
+Axle.StableHLO.spec_sign
+Axle.StableHLO.spec_sqrt
+Axle.StableHLO.spec_subtract
+Axle.StableHLO.spec_transpose
+Axle.StableHLO.xla_implements_spec
+-/
+#guard_msgs in #eval show CoreM Unit from do
+  let names := (Axle.Tests.axleAxioms (← getEnv)).qsort (·.toString < ·.toString)
+  IO.println ("\n".intercalate (names.toList.map toString))
+
+/-- info: [] -/
+#guard_msgs in #eval show CoreM Unit from do
+  let env ← getEnv
+  let mut bad := #[]
+  for (n, _) in env.constants.map₁.toList do
+    if Axle.Tests.moduleOf? env n == some Axle.Tests.axiomsModule then
+      for e in Axle.Tests.escapes env n do
+        unless e == "is an axiom" || e == "is opaque" do bad := bad.push s!"{n} {e}"
+  IO.println (repr bad.toList)
 
 /-! ## The trusted base states what it assumes
 

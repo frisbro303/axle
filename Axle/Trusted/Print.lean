@@ -107,6 +107,11 @@ def Op.mlir {ins : List TensorType} {out : TensorType} (o : Op ins out) (a : Lis
     s!"stablehlo.dynamic_slice {", ".intercalate a}, sizes = {dimsMlir (1 :: s)} : {sig}"
   | .reshape .. => s!"stablehlo.reshape {x} : {sig}"
 
+/-- An operation as StableHLO writes it, with its operands named `%operand0`, `%operand1`, …, in
+order: what the axioms about each operation (`Axle/Trusted/Axioms.lean`) are about. -/
+def Op.form {ins : List TensorType} {out : TensorType} (o : Op ins out) : String :=
+  o.mlir ((List.range ins.length).map fun j => s!"%operand{j}")
+
 /-- The position of a variable in scope. -/
 def Var.index : {Γ : Scope} → {t : TensorType} → Var Γ t → Nat
   | _, _, .here => 0

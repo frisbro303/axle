@@ -7,6 +7,8 @@ matrices, and compiles it for XLA. Besides `f` itself, it declares
 
 * `f.program`, the program the reifier builds from `f`;
 * `f.run_computes`, the theorem that `f.program` computes `f`, which Lean's kernel checks;
+* `f.run_spec`, the theorem that what `f.run` returns is `f`, which rests on Axle's axioms
+  (`Axle/Trusted/Axioms.lean`);
 * `f.run`, which runs `f.program` on XLA (`Program.run`, which runs the StableHLO that
   `Program.compile_meaning` proves computes the program);
 * `f.stablehlo`, the StableHLO module `f.run` runs.
@@ -21,7 +23,8 @@ open Lean Elab Command Meta Term
 /-- `@[jit]`: compile a function of real numbers, vectors and matrices for XLA. -/
 syntax (name := jitAttr) "jit" : attr
 
-/-- `@[jit] def f …`: `f`, and `f.program`, `f.run_computes`, `f.run` and `f.stablehlo`. -/
+/-- `@[jit] def f …`: `f`, and `f.program`, `f.run_computes`, `f.run_spec`, `f.run` and
+`f.stablehlo`. -/
 @[command_elab Lean.Parser.Command.declaration]
 def elabJitDecl : CommandElab := fun stx => do
   let mods := stx[0]
@@ -56,6 +59,16 @@ def elabJitDecl : CommandElab := fun stx => do
     addDecl <| .thmDecl { name := name `run_computes, levelParams := [], type := spec, value := pf }
     addDocStringCore (name `run_computes)
       s!"`{declName}.program` computes `{declName}`: checked by Lean's kernel when `@[jit]` declares it."
+    let ftTy := Lean.mkConst ``StableHLO.FloatType
+    let runSpec ← withLocalDeclD `ft ftTy fun ft => do
+      let lhs := mkApp4 (Lean.mkConst ``Program.xla) (pTy.getArg! 0) (pTy.getArg! 1) ft (Lean.mkConst (name `program))
+      mkForallFVars #[ft] (← mkEq lhs g)
+    let runSpecPf ← withLocalDeclD `ft ftTy fun ft => do
+      let xlaEq := mkApp4 (Lean.mkConst ``Program.xla_eq) (pTy.getArg! 0) (pTy.getArg! 1) ft (Lean.mkConst (name `program))
+      mkLambdaFVars #[ft] (← mkEqTrans xlaEq (Lean.mkConst (name `run_computes)))
+    addDecl <| .thmDecl { name := name `run_spec, levelParams := [], type := runSpec, value := runSpecPf }
+    addDocStringCore (name `run_spec)
+      s!"**What runs computes `{declName}`**: in every float type, what `{declName}.run` returns is `{declName}`, on exact values. It rests on Axle's axioms, which `#print axioms` lists."
   let root (s : Name) := mkIdent (`_root_ ++ name s)
   let ft := mkIdent `ft
   elabCommand (← `(
