@@ -128,8 +128,9 @@ reuse the compiled program.
     section = f'''{BEGIN}
 Median time per call, in milliseconds, in `f32` on the CPU, with arrays starting and ending in host
 memory: on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]} and JAX
-{versions["jax"]}. [The documentation](https://frisbro303.github.io/axle/performance/) has the
-latest numbers and the time of the first call, which includes compiling.
+{versions["jax"]}. The Benchmarks workflow measures on GitHub whenever Axle changes and updates
+this table; [the documentation](https://frisbro303.github.io/axle/performance/) also has the time
+of the first call, which includes compiling.
 
 | Program | NumPy | JAX | Axle |
 |---|---|---|---|

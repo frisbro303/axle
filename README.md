@@ -37,8 +37,9 @@ run anything.
 <!-- performance: written by Bench/render.py -->
 Median time per call, in milliseconds, in `f32` on the CPU, with arrays starting and ending in host
 memory: on AMD EPYC 9V74 80-Core Processor, at commit `a824024726ef` (2026-11-29), with NumPy 2.5.5 and JAX
-0.12.1. [The documentation](https://frisbro303.github.io/axle/performance/) has the
-latest numbers and the time of the first call, which includes compiling.
+0.12.1. The Benchmarks workflow measures on GitHub whenever Axle changes and updates
+this table; [the documentation](https://frisbro303.github.io/axle/performance/) also has the time
+of the first call, which includes compiling.
 
 | Program | NumPy | JAX | Axle |
 |---|---|---|---|
