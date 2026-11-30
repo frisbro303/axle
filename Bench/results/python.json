@@ -1,11 +1,55 @@
 {"impl": "versions", "numpy": "2.5.5", "jax": "0.12.1"}
-{"bench": "matmul512", "impl": "numpy", "first_ms": 2.694437000002381, "median_ms": 1.5127365000040527, "checksum": -32.171875}
-{"bench": "matmul512", "impl": "jax", "first_ms": 49.18774899999789, "median_ms": 2.323925999988319, "checksum": -32.171875}
-{"bench": "mulVec2048", "impl": "numpy", "first_ms": 0.40311000000770036, "median_ms": 0.3117594999935136, "checksum": 191.671875}
-{"bench": "mulVec2048", "impl": "jax", "first_ms": 38.12444000001847, "median_ms": 1.250408999993624, "checksum": 191.671875}
-{"bench": "defect", "impl": "numpy", "first_ms": 0.8875890000012987, "median_ms": 0.6449684999978444, "checksum": 23051420.0}
-{"bench": "defect", "impl": "jax", "first_ms": 38.65029400000708, "median_ms": 2.65785500000959, "checksum": 23051420.0}
-{"bench": "chain", "impl": "numpy", "first_ms": 3.5619100000019444, "median_ms": 2.3807899999894744, "checksum": 595524.3125}
-{"bench": "chain", "impl": "jax", "first_ms": 14.280442000000448, "median_ms": 0.6640569999945001, "checksum": 595524.3125}
-{"bench": "euler", "impl": "numpy", "first_ms": 7.062275999999201, "median_ms": 3.3955109999936894, "checksum": 1.1269459063187242}
-{"bench": "euler", "impl": "jax", "first_ms": 44.60909200000174, "median_ms": 0.18364649999114135, "checksum": 1.1269430834800005}
+{"bench": "matmul512", "impl": "numpy", "first_ms": 1.2892839999949501, "median_ms": 0.9437415000093097, "checksum": -32.171875}
+{"bench": "matmul512", "impl": "jax", "first_ms": 45.20178100000294, "median_ms": 1.075238500021669, "checksum": -32.171875}
+{"bench": "mulVec2048", "impl": "numpy", "first_ms": 0.3495589999999993, "median_ms": 0.29367949998970744, "checksum": 191.671875}
+{"bench": "mulVec2048", "impl": "jax", "first_ms": 41.30880799999659, "median_ms": 1.6501440000240564, "checksum": 191.671875}
+{"bench": "defect", "impl": "numpy", "first_ms": 0.9645770000190623, "median_ms": 0.5767180000049166, "checksum": 23051420.0}
+{"bench": "defect", "impl": "jax", "first_ms": 39.27318000000923, "median_ms": 0.8569109999996272, "checksum": 23051420.0}
+{"bench": "chain", "impl": "numpy", "first_ms": 2.1272339999995893, "median_ms": 1.8491620000133935, "checksum": 595524.3125}
+{"bench": "chain", "impl": "jax", "first_ms": 13.909630999989986, "median_ms": 0.8084914999955117, "checksum": 595524.3125}
+{"bench": "euler", "impl": "numpy", "first_ms": 2.7148929999896154, "median_ms": 2.70059100000708, "checksum": 1.1269459063187242}
+{"bench": "euler", "impl": "jax", "first_ms": 44.11069599998996, "median_ms": 0.19363500001645662, "checksum": 1.1269430834800005}
+{"impl": "versions", "numpy": "2.5.5", "jax": "0.12.1"}
+{"bench": "matmul512", "impl": "numpy", "first_ms": 1.2538459999973384, "median_ms": 0.945615000006228, "checksum": -32.171875}
+{"bench": "matmul512", "impl": "jax", "first_ms": 41.691575000015746, "median_ms": 1.207037000000355, "checksum": -32.171875}
+{"bench": "mulVec2048", "impl": "numpy", "first_ms": 0.35752799999499985, "median_ms": 0.29471400000602443, "checksum": 191.671875}
+{"bench": "mulVec2048", "impl": "jax", "first_ms": 37.79032700001039, "median_ms": 1.6265350000139733, "checksum": 191.671875}
+{"bench": "defect", "impl": "numpy", "first_ms": 0.9859439999786446, "median_ms": 0.6112490000020898, "checksum": 23051420.0}
+{"bench": "defect", "impl": "jax", "first_ms": 37.82825700000103, "median_ms": 0.8472399999845948, "checksum": 23051420.0}
+{"bench": "chain", "impl": "numpy", "first_ms": 1.917217999988452, "median_ms": 1.8283699999983583, "checksum": 595524.3125}
+{"bench": "chain", "impl": "jax", "first_ms": 12.932159000001775, "median_ms": 0.7869909999982383, "checksum": 595524.3125}
+{"bench": "euler", "impl": "numpy", "first_ms": 2.7281280000011066, "median_ms": 2.6736709999966024, "checksum": 1.1269459063187242}
+{"bench": "euler", "impl": "jax", "first_ms": 42.67818000002421, "median_ms": 0.19040250001012282, "checksum": 1.1269430834800005}
+{"impl": "versions", "numpy": "2.5.5", "jax": "0.12.1"}
+{"bench": "matmul512", "impl": "numpy", "first_ms": 1.268229999993764, "median_ms": 0.9415289999878951, "checksum": -32.171875}
+{"bench": "matmul512", "impl": "jax", "first_ms": 42.194354999992356, "median_ms": 1.2098309999970525, "checksum": -32.171875}
+{"bench": "mulVec2048", "impl": "numpy", "first_ms": 0.36618500001850407, "median_ms": 0.2944519999914519, "checksum": 191.671875}
+{"bench": "mulVec2048", "impl": "jax", "first_ms": 38.53388100000643, "median_ms": 1.6474015000085274, "checksum": 191.671875}
+{"bench": "defect", "impl": "numpy", "first_ms": 0.9766849999834903, "median_ms": 0.5940129999828514, "checksum": 23051420.0}
+{"bench": "defect", "impl": "jax", "first_ms": 38.09697199997686, "median_ms": 0.8513520000121844, "checksum": 23051420.0}
+{"bench": "chain", "impl": "numpy", "first_ms": 2.0524159999979474, "median_ms": 1.8217420000041784, "checksum": 595524.3125}
+{"bench": "chain", "impl": "jax", "first_ms": 13.103093000012223, "median_ms": 0.8024370000043746, "checksum": 595524.3125}
+{"bench": "euler", "impl": "numpy", "first_ms": 2.674298000016506, "median_ms": 2.689118000006374, "checksum": 1.1269459063187242}
+{"bench": "euler", "impl": "jax", "first_ms": 42.965312999996286, "median_ms": 0.19368149997944784, "checksum": 1.1269430834800005}
+{"impl": "versions", "numpy": "2.5.5", "jax": "0.12.1"}
+{"bench": "matmul512", "impl": "numpy", "first_ms": 1.2836709999533014, "median_ms": 0.9419939999588678, "checksum": -32.171875}
+{"bench": "matmul512", "impl": "jax", "first_ms": 41.00451199997224, "median_ms": 1.1367619999873568, "checksum": -32.171875}
+{"bench": "mulVec2048", "impl": "numpy", "first_ms": 0.3300100000274142, "median_ms": 0.29353399997944507, "checksum": 191.671875}
+{"bench": "mulVec2048", "impl": "jax", "first_ms": 39.44371099998989, "median_ms": 1.6553420000207097, "checksum": 191.671875}
+{"bench": "defect", "impl": "numpy", "first_ms": 0.9827680000285, "median_ms": 0.5997680000291439, "checksum": 23051420.0}
+{"bench": "defect", "impl": "jax", "first_ms": 37.78949700000567, "median_ms": 0.8514670000181468, "checksum": 23051420.0}
+{"bench": "chain", "impl": "numpy", "first_ms": 2.0681210000361716, "median_ms": 1.8508209999765768, "checksum": 595524.3125}
+{"bench": "chain", "impl": "jax", "first_ms": 13.231265000001713, "median_ms": 0.810115999968275, "checksum": 595524.3125}
+{"bench": "euler", "impl": "numpy", "first_ms": 2.8698250000047665, "median_ms": 2.716996999993171, "checksum": 1.1269459063187242}
+{"bench": "euler", "impl": "jax", "first_ms": 42.64348899999959, "median_ms": 0.19660200001681005, "checksum": 1.1269430834800005}
+{"impl": "versions", "numpy": "2.5.5", "jax": "0.12.1"}
+{"bench": "matmul512", "impl": "numpy", "first_ms": 1.2908929999753127, "median_ms": 0.9467840000354499, "checksum": -32.171875}
+{"bench": "matmul512", "impl": "jax", "first_ms": 48.13070699998434, "median_ms": 1.1318049999999857, "checksum": -32.171875}
+{"bench": "mulVec2048", "impl": "numpy", "first_ms": 0.33252299999730894, "median_ms": 0.2943229999914365, "checksum": 191.671875}
+{"bench": "mulVec2048", "impl": "jax", "first_ms": 49.55527399999937, "median_ms": 1.6464320000011412, "checksum": 191.671875}
+{"bench": "defect", "impl": "numpy", "first_ms": 0.9239460000003419, "median_ms": 0.5793974999903639, "checksum": 23051420.0}
+{"bench": "defect", "impl": "jax", "first_ms": 33.73244899995598, "median_ms": 0.8561340000028395, "checksum": 23051420.0}
+{"bench": "chain", "impl": "numpy", "first_ms": 2.04114699999991, "median_ms": 1.8510940000169285, "checksum": 595524.3125}
+{"bench": "chain", "impl": "jax", "first_ms": 12.873422999973627, "median_ms": 0.8059449999677781, "checksum": 595524.3125}
+{"bench": "euler", "impl": "numpy", "first_ms": 2.7716989999930775, "median_ms": 2.689245999988543, "checksum": 1.1269459063187242}
+{"bench": "euler", "impl": "jax", "first_ms": 42.049868999981754, "median_ms": 0.19331700002567231, "checksum": 1.1269430834800005}
