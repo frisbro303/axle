@@ -47,14 +47,15 @@ jobs:
         run: |
           typst compile --features html,bundle --format bundle docs/site.typ site
 
-      - name: Publish llms.txt, and the documentation in one file, llms-full.txt
+      - name: Publish llms.md as llms.txt, and the documentation in one file, llms-full.txt
         shell: python3 {0}
         run: |
           import pathlib, re, shutil
-          shutil.copy("llms.txt", "site/llms.txt")
+          shutil.copy("llms.md", "site/llms.txt")
+          shutil.copy("llms.md", "site/llms.md")
           template = re.compile(r'#show: docs\.doc\.with\("[^"]*", title: "([^"]*)",.*?\)\n', re.S)
           pages = re.findall(r'#include "([^"]+)"', pathlib.Path("docs/site.typ").read_text())
-          parts = [pathlib.Path("llms.txt").read_text().split("\n## ")[0]]
+          parts = [pathlib.Path("llms.md").read_text().split("\n## ")[0]]
           for page in pages:
               text = pathlib.Path("docs", page).read_text()
               m = template.search(text)

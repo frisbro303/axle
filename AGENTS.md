@@ -37,4 +37,6 @@
 - Users write Mathlib functions marked `@[jit]`; the reifier (`Axle/Reify/`) turns them into programs
   (`Axle/Program/`) with a proof. A new construct is a reifier rule and a lemma; see `CONTRIBUTING.md`.
 
-See `CONTRIBUTING.md` for the project's stance on LLM-assisted contributions.
+See `CONTRIBUTING.md`, and the documentation's page
+[Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants/), for the project's
+stance on AI-assisted contributions and how its invariants guard against agents' typical mistakes.

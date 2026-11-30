@@ -9,7 +9,7 @@
 for OpenXLA, the compiler behind JAX, with a proof that what runs is what you wrote.
 
 **[Read the documentation](https://frisbro303.github.io/axle/)** · For LLMs and agents:
-[`llms.txt`](llms.txt)
+[`llms.md`](llms.md)
 
 ```lean
 @[jit] def loss (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ :=
@@ -81,7 +81,7 @@ macOS on Apple silicon and Linux on x86-64 and ARM64. To run on other hardware, 
 
 The documentation, at <https://frisbro303.github.io/axle/>, is written in
 [Typst](https://typst.app), in `docs/`, built with [tdg](https://github.com/frisbro303/tdg), and
-rebuilt on every push to `main`. For LLMs and agents, [`llms.txt`](llms.txt) is an index of it and
+rebuilt on every push to `main`. For LLMs and agents, [`llms.md`](llms.md) is an index of it and
 of this repository.
 
 ## Contributing

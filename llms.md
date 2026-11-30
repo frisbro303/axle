@@ -14,7 +14,7 @@ The full text of this documentation, in Typst markup, is at https://frisbro303.g
 - [How Axle keeps its promise](https://frisbro303.github.io/axle/promise/): Why what XLA runs computes the function you wrote.
 - [Trust](https://frisbro303.github.io/axle/trust/): Exactly what Axle assumes, and how the build checks that nothing else is assumed.
 - [Architecture](https://frisbro303.github.io/axle/architecture/): Axle's layers, from the model of StableHLO up to @[jit].
-- [Invariants](https://frisbro303.github.io/axle/invariants/): What must always hold in Axle's code, what checks it, and how to change it on purpose.
+- [Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants/): How Axle is worked on with AI, what must always hold in its code, what checks it, and how to change it on purpose.
 - [Performance](https://frisbro303.github.io/axle/performance/): Axle against NumPy and JAX on five programs, measured on GitHub.
 - [Reference](https://frisbro303.github.io/axle/reference/): Everything you use to write and run numerical functions, from Axle's docstrings.
 

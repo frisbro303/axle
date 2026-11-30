@@ -119,7 +119,26 @@ lean_exe «axle-bench» where
 lean_exe «axle-overhead» where
   root := `Bench.Overhead
 
+/-- The library's sources, which the source checks read (`Tests/Hygiene.lean`,
+`Tests/Comments.lean`) and the trust checks measure (`Tests/Trust.lean`). Lake tracks only what Lean
+imports, so the tests need these directories, to be run again when any file in them changes, such as
+the C bridge. -/
+input_dir axleSources where
+  path := "Axle"
+  text := true
+
+/-- The tests' sources, which the source checks read. -/
+input_dir testSources where
+  path := "Tests"
+  text := true
+
+/-- The benchmarks' sources, which the source checks read. -/
+input_dir benchSources where
+  path := "Bench"
+  text := true
+
 /-- Golden tests of the printed StableHLO, runs on XLA, and the trust checks (`lake build Tests`). -/
 lean_lib Tests where
   globs := #[.submodules `Tests]
+  needs := #[axleSources, testSources, benchSources]
 

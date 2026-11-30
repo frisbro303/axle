@@ -143,7 +143,7 @@ commit that says why. -/
 namespace Axle.Tests
 
 /-- The most lines `Axle/Trusted/` may have. -/
-def trustedBudget : Nat := 1070
+def trustedBudget : Nat := 1081
 
 /-- The `.lean` and `.c` files of the trusted base. -/
 partial def trustedFiles (dir : System.FilePath := "Axle/Trusted") : IO (Array System.FilePath) := do

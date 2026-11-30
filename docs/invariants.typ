@@ -1,13 +1,39 @@
 #import "@local/tdg:0.1.0": *
-#show: docs.doc.with("invariants", title: "Invariants", order: 9,
-  description: "What must always hold in Axle's code, what checks it, and how to change it on purpose.")
+#show: docs.doc.with("invariants", title: "Invariants and AI-assisted work", order: 9,
+  description: "How Axle is worked on with AI, what must always hold in its code, what checks it, and how to change it on purpose.")
 
-Axle's guarantee rests on a few things being true of the code at every commit: nothing escapes
-Lean's checks, the theorems say what users rely on, the trusted base is small and reviewed, and the
-code keeps its structure. Each invariant below is checked by the build, by CI, or both, so that a
-mistake, by a person or by a coding agent, fails loudly instead of weakening the guarantee
-silently. Each says how to change it on purpose: never by editing the check to make it pass, but
-in a commit that says why (#link("/invariants/#declared-changes")[declared changes]).
+Axle is developed with the help of LLMs and coding agents, and contributions written that way are
+welcome, under the same rules as any other:
+
+- The contributor is responsible for the change and must understand it.
+- Proofs are checked by Lean, so it does not matter who or what wrote them.
+- Changes to the trusted base (`Axle/Trusted/`) and to the golden texts of the StableHLO Axle prints
+  need careful human review against the StableHLO specification, because there Lean cannot catch
+  mistakes.
+- No commit or pull request credits an agent. This is not a place for advertisement.
+
+Lean makes this safer than in most code: a proof an agent writes is checked like any other. But
+an agent under pressure to make the build pass fails in recognisable ways, and each leaves the
+proofs checking while the guarantee quietly weakens. Axle's invariants are chosen so that each of
+these fails loudly instead:
+
+#table(
+  columns: 2,
+  [*An agent might…*], [*and then*],
+  [prove an easier statement when a proof does not go through], [the statement no longer matches the one pinned in `Tests/Statements.lean`],
+  [edit a check until it passes], [the commit changes the checks, and must say why with `Checks:`],
+  [update a golden text to match new output], [the commit changes a golden text, and must say why with `Trusted:`],
+  [write `sorry`, an axiom, `native_decide`, or an `unsafe` or `@[extern]` declaration], [the trust checks find it, in what Lean elaborated and in the source],
+  [skip or weaken checking: `set_option debug.skipKernelTC`, `maxHeartbeats 0`, a linter turned off, `#exit`], [the source scan finds it],
+  [grow the trusted base, or add an operation nothing tests], [the trusted budget, or golden coverage, fails the build],
+  [break the layering, or leave a definition undocumented], [the architecture check, or the documentation check, fails],
+  [credit itself in a commit], [the commit-message check rejects it],
+)
+
+Each invariant below is checked by the build, by CI, or both. Each says how to change it on
+purpose: never by editing the check to make it pass, but in a commit that says why
+(#link("/invariants/#declared-changes")[declared changes]). Agents working on Axle read the same
+rules in #link("https://github.com/frisbro303/axle/blob/main/AGENTS.md")[`AGENTS.md`].
 
 `lake build Tests` runs the checks marked _build_; the Checks workflow runs them and those marked
 _CI_ on every push and pull request.

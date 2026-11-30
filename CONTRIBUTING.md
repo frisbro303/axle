@@ -3,7 +3,7 @@
 Axle is developed at [github.com/frisbro303/axle](https://github.com/frisbro303/axle). This file
 describes what a change must satisfy, how changes to the trusted base are reviewed, and how to add
 a construct to `@[jit]`. Coding agents should also read [`AGENTS.md`](AGENTS.md), and
-[`llms.txt`](llms.txt) indexes the documentation and this repository for LLMs.
+[`llms.md`](llms.md) indexes the documentation and this repository for LLMs.
 
 ## Before you open a pull request
 
@@ -11,8 +11,8 @@ a construct to `@[jit]`. Coding agents should also read [`AGENTS.md`](AGENTS.md)
 XLA, checks the proofs, the layers and the trust boundary, checks that no Lean or C file has a plain
 comment, and regenerates `docs/reference.typ`, which you commit with your change. If you changed
 the API or the documentation, note that CI also compiles the Lean examples of the documentation.
-[Invariants](https://frisbro303.github.io/axle/invariants/) lists everything the build and CI
-check, and how to change each on purpose.
+[Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants/) lists everything
+the build and CI check, and how to change each on purpose.
 
 Lean files have no plain comments, only docstrings, and no way around Lean's checks outside the
 places allowed for it (`Tests/Hygiene.lean`). Run `git config core.hooksPath .githooks` once to
@@ -92,12 +92,9 @@ Each `match` involved is total, so the build fails until every part is given.
 
 ## LLMs and other tools
 
-Contributions written with the help of LLMs or other tools are welcome, under the same rules as any
-other:
-
-- The contributor is responsible for the change and must understand it.
-- Proofs are checked by Lean, so it does not matter who or what wrote them.
-- Changes to `Axle/Trusted/` and to the golden texts need careful human review against the
-  StableHLO specification, because there Lean cannot catch mistakes.
-- Do not add any agent attribution to commits or pull requests. This is not a place for
-  advertisement.
+Contributions written with the help of LLMs or coding agents are welcome, under the same rules as
+any other: the contributor is responsible for the change and must understand it, changes to the
+trusted base and the golden texts need careful human review, and no commit or pull request credits
+an agent. [Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants/) explains
+how Axle's invariants keep agents' typical mistakes from weakening its guarantee, and lists every
+invariant with what checks it.
