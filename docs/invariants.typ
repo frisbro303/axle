@@ -6,66 +6,35 @@ Axle welcomes code written with AI. The contributor is responsible for it and mu
 The codebase's correctness is helped by the invariants below, which the build and CI enforce. A
 check is never edited to make it pass: a change to one is declared with `Checks:`.
 
-_Build_ marks checks `lake build Tests` runs. _CI_ marks those only the Checks workflow runs.
+#table(
+  columns: 3,
+  [*Invariant*], [*Checked by*], [*When*],
+  [Every declaration depends only on `propext`, `Classical.choice` and `Quot.sound`, except `Program.xla_eq`, which also depends on Axle's axioms.], [`Tests/Trust.lean`], [build],
+  [Only `Axle/Trusted/Axioms.lean` declares axioms and opaque constants, and its list of axioms is pinned.], [`Tests/Trust.lean`], [build],
+  [No `unsafe`, `opaque` (so no `partial`), `@[extern]` or `@[implemented_by]` outside `Axle/Trusted/Runtime/`.], [`Tests/Trust.lean`, `Tests/Hygiene.lean`], [build],
+  [Nothing skips checking: no `debug.skipKernelTC`, `maxHeartbeats`, disabled linter, `@[nolint]` or `#exit`. These leave no trace in the environment, so the source is read.], [`Tests/Hygiene.lean`], [build],
+  [Lean's kernel accepts every module, replayed from scratch.], [`leanchecker`], [CI],
+  [The statements of the guarantees are pinned: `Expr.compile_spec`, `Program.compile_meaning`, `Program.compile_isSome`, `back_gradient`, `view_gradientOf`, `grad_view`, `meaning_eq`, every axiom, `Program.xla_eq`, the definitions of `Program.meaning`, `Program.run` and `Program.xla`, and the theorems `@[jit]` declares. A failing proof is fixed, never its statement weakened.], [`Tests/Statements.lean`], [build],
+  [Each guarantee uses only the axioms it should.], [`Tests/Meaning.lean`], [build],
+  [The trusted base is exactly `Axle/Trusted/`, and no trusted layer depends on the rest.], [`Tests/Architecture.lean`], [build],
+  [Each trusted file says what is trusted about it.], [`Tests/Trust.lean`], [build],
+  [Every operation, entrywise function, comparison and reduction of the model, and every operation of programs, is printed by a golden test. An operation nothing uses is removed.], [`Tests/Ops.lean`], [build],
+  [The plugin is the pinned one, by SHA-256 and attestation, and has the PJRT C API the runtime expects.], [the build, and the runtime], [build, run],
+  [A commit that changes `Axle/Trusted/` or a golden text says what and why, in a line `Trusted:`.], [`scripts/check_commits.py`], [commit, CI],
+  [A commit that changes a check, a workflow, a hook, the toolchain, `docs/generate.lean`, `CONTRIBUTING.md` or `AGENTS.md` says what and why, in a line `Checks:`.], [`scripts/check_commits.py`], [commit, CI],
+  [No commit credits a coding agent.], [`scripts/check_commits.py`], [commit, CI],
+  [Each layer imports only the layers below it.], [`Tests/Architecture.lean`], [build],
+  [Lean and C files have no plain comments.], [`Tests/NoComments.lean`, the pre-commit hook], [build, commit],
+  [Every definition has a docstring.], [`Tests/Docs.lean`], [build],
+  [Tests have no side effects: no test writes, moves or removes a file.], [`Tests/Hygiene.lean`, and a check that the working tree is unchanged after the tests], [build, CI],
+  [The reference lists every declaration users see.], [`docs/generate.lean`], [CI],
+  [The documentation's generator writes only `docs/`, `AGENTS.md`, `CONTRIBUTING.md` and `README.md`.], [`docs/generate.lean`, and a check of what changed when it ran], [CI],
+  [The documentation's examples compile.], [the Checks workflow], [CI],
+)
 
-= Soundness
-
-- *Only Lean's standard axioms, and Axle's.* Every declaration of Axle depends only on `propext`,
-  `Classical.choice` and `Quot.sound`, except `Program.xla_eq`, which also depends on Axle's axioms.
-  _Build:_ `Tests/Trust.lean`.
-- *Axioms only in one file.* Only `Axle/Trusted/Axioms.lean` declares axioms and opaque constants.
-  Its axioms are pinned as a list. _Build:_ `Tests/Trust.lean`.
-- *No escape hatches outside the runtime.* No `unsafe`, `opaque` (so no `partial`), `@[extern]` or
-  `@[implemented_by]` outside `Axle/Trusted/Runtime/`. _Build:_ `Tests/Trust.lean` and
-  `Tests/Hygiene.lean`.
-- *Nothing skips checking.* No `debug.skipKernelTC`, `maxHeartbeats`, disabled linter, `@[nolint]` or
-  `#exit`. _Build:_ `Tests/Hygiene.lean`, which reads the source, since none of these leaves a trace
-  in the environment.
-- *The kernel accepted everything.* _CI:_ `leanchecker` replays every module.
-
-= The guarantee
-
-- *Statements are pinned.* `Tests/Statements.lean` holds the exact statements of `Expr.compile_spec`,
-  `Program.compile_meaning`, `back_gradient`, `view_gradientOf`, `grad_view`, `meaning_eq`, every
-  axiom and `Program.xla_eq`, the definitions of `Program.meaning`, `Program.run` and `Program.xla`,
-  and the theorems `@[jit]` declares. A failing proof is fixed, not its statement weakened.
-- *The guarantees use only the axioms they should.* _Build:_ `Tests/Meaning.lean`.
-
-= The trusted base
-
-- *It is exactly `Axle/Trusted/`*, and no trusted layer depends on the rest. _Build:_
-  `Tests/Architecture.lean`.
-- *Each file says what is trusted about it.* _Build:_ `Tests/Trust.lean`.
-- *Everything it prints is reviewed.* Every operation, entrywise function, comparison and reduction
-  of the model, and every operation of programs, is printed by a golden test in `Tests/Ops.lean`.
-  An operation nothing uses is removed. _Build._
-- *The plugin is the pinned one*, by SHA-256 and attestation, and the runtime refuses a plugin with an
-  older or different PJRT C API.
-
-= Declared changes
-
-- A commit that changes `Axle/Trusted/` or a golden text has a line `Trusted: <what, and why it
-  still matches StableHLO>`.
-- A commit that changes a check, the workflows, the hooks, the toolchain, `CONTRIBUTING.md` or
-  `AGENTS.md` has a line `Checks: <what, and why>`.
-- No commit credits a coding agent.
-
-_CI:_ `scripts/check_commits.py`, also run by the `commit-msg` hook. `git log --grep '^Trusted:'` is
-the history of the trusted base. `CODEOWNERS` asks for review of these paths.
-
-= Structure
-
-- *Layers.* _Build:_ `Tests/Architecture.lean`.
-- *No plain comments* in Lean or C. _Build:_ `Tests/NoComments.lean`, and the pre-commit hook.
-- *Every definition has a docstring.* _Build:_ `Tests/Docs.lean`.
-- *Tests have no side effects.* No test writes, moves or removes a file. _Build:_
-  `Tests/Hygiene.lean`, which finds file-system writes outside the build and the documentation's
-  generator. _CI:_ the working tree is unchanged after `lake build Tests`.
-- *The reference is complete.* `docs/generate.lean` generates it from the docstrings and fails on a
-  missing entry. _CI._
-- *The documentation's generator writes only documentation*: `docs/`, `AGENTS.md`, `CONTRIBUTING.md`
-  and `README.md`. It refuses any other path, and _CI_ checks that nothing else changed when it ran.
-- *The documentation's examples compile.* _CI._
+_Build_ is `lake build Tests`, _CI_ the Checks workflow on every push, and _commit_ the
+`commit-msg` and `pre-commit` hooks. `git log --grep '^Trusted:'` is the history of the trusted
+base, and `CODEOWNERS` asks for review of the trusted base and the checks.
 
 = How the invariants guard AI-assisted work
 
