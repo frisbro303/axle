@@ -2,7 +2,7 @@
 
 Reads Bench/results/axle.json (from `lake exe axle-bench`), Bench/results/python.json (from
 Bench/bench.py), one JSON object per line and one line per program, implementation and round, and Bench/results/meta.json (the machine, date and
-commit of the measurement). Writes the table in README.md and docs/performance.typ. With --meta,
+commit of the measurement). Writes the table in README.md and docs/src/performance.md. With --meta,
 first writes meta.json for a measurement just made on this machine. Bench/run.sh measures on the
 machine it runs on and calls this. With --check, it only checks that Axle, NumPy and JAX agree on
 every program, as the Benchmarks workflow does on GitHub, and writes nothing.
@@ -104,13 +104,11 @@ def main():
     for key, what in PROGRAMS:
         n, j, a = by[(key, "numpy")], by[(key, "jax")], by[(key, "axle")]
         same = "yes" if agree([n["checksum"], j["checksum"], a["checksum"]]) else "no"
-        steady.append(f"  [{what}], [{ms(n['median_ms'])}], [{ms(j['median_ms'])}], "
-                      f"[{ms(a['median_ms'])}], [{same}],")
-        first.append(f"  [{what}], [{ms(j['first_ms'])}], [{ms(a['first_ms'])}],")
+        steady.append(f"| {what} | {ms(n['median_ms'])} | {ms(j['median_ms'])} | "
+                      f"{ms(a['median_ms'])} | {same} |")
+        first.append(f"| {what} | {ms(j['first_ms'])} | {ms(a['first_ms'])} |")
 
-    text = f'''#import "@local/tdg:0.1.0": *
-#show: docs.doc.with("performance", title: "Performance", order: 8,
-  description: "Axle against NumPy and JAX on five programs, measured on one machine.")
+    text = f'''# Performance
 
 Axle, NumPy and JAX on the same five programs and inputs, in `f32` on the CPU, measured on one
 machine with `Bench/run.sh`, on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]}
@@ -119,29 +117,25 @@ and JAX {versions["jax"]}. The programs are in `Bench/Main.lean` and `Bench/benc
 Each call starts and ends with arrays in host memory, so JAX's and Axle's times include moving data
 to XLA and back. NumPy runs each operation in turn, without a compiler.
 
-= Time per call
+## Time per call
 
 Each program runs for at least a second after its first call, in {rounds_text}, alternating
 between Axle and Python. The time is the median over rounds of each round's median call. The last
 column says whether the results agree to one part in 10⁴.
 
-#table(
-  columns: 5,
-  [*Program*], [*NumPy (ms)*], [*JAX (ms)*], [*Axle (ms)*], [*Same result*],
+| Program | NumPy (ms) | JAX (ms) | Axle (ms) | Same result |
+|---|---|---|---|---|
 {chr(10).join(steady)}
-)
 
-= The first call
+## The first call
 
 The first call compiles the program, in JAX and Axle alike. The median over rounds.
 
-#table(
-  columns: 3,
-  [*Program*], [*JAX (ms)*], [*Axle (ms)*],
+| Program | JAX (ms) | Axle (ms) |
+|---|---|---|
 {chr(10).join(first)}
-)
 '''
-    (ROOT / "docs" / "performance.typ").write_text(text)
+    (ROOT / "docs" / "src" / "performance.md").write_text(text)
 
     rows = "\n".join(f"| {what} | {ms(by[(key, 'numpy')]['median_ms'])} | "
                      f"{ms(by[(key, 'jax')]['median_ms'])} | {ms(by[(key, 'axle')]['median_ms'])} |"
@@ -149,7 +143,7 @@ The first call compiles the program, in JAX and Axle alike. The median over roun
     section = f'''{BEGIN}
 Median milliseconds per call over {rounds_text}, in `f32` on the CPU, measured with
 `Bench/run.sh` on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]} and JAX {versions["jax"]}.
-[The documentation](https://frisbro303.github.io/axle/performance/) also has the first call.
+[The documentation](https://frisbro303.github.io/axle/performance.html) also has the first call.
 
 | Program | NumPy | JAX | Axle |
 |---|---|---|---|

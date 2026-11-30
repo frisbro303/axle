@@ -12,7 +12,7 @@
 behind JAX, and proves that what runs computes them.
 
 **[Documentation](https://frisbro303.github.io/axle/)** -
-**[Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants/)**
+**[Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants.html)**
 
 ```lean
 @[jit] def loss (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ :=
@@ -37,7 +37,7 @@ reverse-mode differentiation, proven to compute Mathlib's gradient. Running need
 <!-- performance: written by Bench/render.py -->
 Median milliseconds per call over 10 rounds, in `f32` on the CPU, measured with
 `Bench/run.sh` on Apple M5, at commit `e2ba53f1ae47` (2026-11-30), with NumPy 2.5.5 and JAX 0.12.1.
-[The documentation](https://frisbro303.github.io/axle/performance/) also has the first call.
+[The documentation](https://frisbro303.github.io/axle/performance.html) also has the first call.
 
 | Program | NumPy | JAX | Axle |
 |---|---|---|---|
@@ -54,7 +54,7 @@ Axle's axioms, in `Axle/Trusted/Axioms.lean`, say that each StableHLO operation 
 specification says, a printed module computes its operations in order, and XLA computes what the
 specification says. `#print axioms f.run_spec` lists them. Everything else, the front end and the
 compiler included, is checked by Lean's kernel. Rounding is not analysed. See
-[Trust](https://frisbro303.github.io/axle/trust/).
+[Trust](https://frisbro303.github.io/axle/trust.html).
 
 ## Building
 

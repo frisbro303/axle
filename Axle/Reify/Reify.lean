@@ -52,7 +52,7 @@ structure R where
 abbrev M := ReaderT Ctx (StateRefT Nat TermElabM)
 
 /-- Where to read what `@[jit]` compiles. -/
-def functionsPage : String := "https://frisbro303.github.io/axle/functions/"
+def functionsPage : String := "https://frisbro303.github.io/axle/functions.html"
 
 /-- **An error in the user's definition**: a term `@[jit]` does not compile. The message names the
 term, and says where to read what is supported. It is tagged, so that it is told apart from the

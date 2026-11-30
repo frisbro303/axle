@@ -1,54 +1,46 @@
-#import "@local/tdg:0.1.0": *
-#show: docs.doc.with("functions", title: "Writing functions", order: 4,
-  description: "Everything @[jit] compiles, and what it declares.")
+# Writing functions
 
 `@[jit] def f … := …` declares the Mathlib function `f` and compiles it. Sizes must be numbers, since
 XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
 
-#table(
-  columns: 2,
-  [*Declaration*], [*What it is*],
-  [`f.run`], [`f` on XLA, from `Tensor`s to a `Tensor`, in `IO`],
-  [`f.stablehlo`], [the StableHLO `f.run` runs],
-  [`f.program`], [the program `@[jit]` built from `f`],
-  [`f.run_computes`], [`f.program` computes `f`, checked by Lean's kernel],
-  [`f.run_spec`], [what `f.run` returns is `f`, from Axle's #link("/trust/")[axioms]],
-  [`f.compiles`], [`f.program` compiles, so `f.run` reaches XLA, checked by Lean's kernel],
-)
+| Declaration | What it is |
+|---|---|
+| `f.run` | `f` on XLA, from `Tensor`s to a `Tensor`, in `IO` |
+| `f.stablehlo` | the StableHLO `f.run` runs |
+| `f.program` | the program `@[jit]` built from `f` |
+| `f.run_computes` | `f.program` computes `f`, checked by Lean's kernel |
+| `f.run_spec` | what `f.run` returns is `f`, from Axle's [axioms](trust.md) |
+| `f.compiles` | `f.program` compiles, so `f.run` reaches XLA, checked by Lean's kernel |
 
 `f.run` computes in `f32`, or in `f64` for `f64` tensors or with `f.run (ft := .f64)`.
 
-= Types
+## Types
 
-#table(
-  columns: 2,
-  [*Write*], [*Mathlib type*],
-  [`ℝ`], [`ℝ`],
-  [`ℝ^[n]`], [`Fin n → ℝ`],
-  [`ℝ^[m, n]`], [`Matrix (Fin m) (Fin n) ℝ`],
-  [`ℝ^[a, b, c]`, and so on], [`Fin a → Matrix (Fin b) (Fin c) ℝ`],
-)
+| Write | Mathlib type |
+|---|---|
+| `ℝ` | `ℝ` |
+| `ℝ^[n]` | `Fin n → ℝ` |
+| `ℝ^[m, n]` | `Matrix (Fin m) (Fin n) ℝ` |
+| `ℝ^[a, b, c]`, and so on | `Fin a → Matrix (Fin b) (Fin c) ℝ` |
 
-= Constructs
+## Constructs
 
-#table(
-  columns: 2,
-  [*Construct*], [*Meaning*],
-  [`x + y`, `x - y`, `-x`, `x * y`, `x / y`], [arithmetic, entrywise on vectors],
-  [`A * B`, `A * x`, `A *ᵥ x`, `Aᵀ`, `1`], [matrix product, matrix times vector, transpose, identity],
-  [`c • x`], [a number times a tensor],
-  [`⟪x, y⟫`, `x ⬝ᵥ y`, `‖x‖₂²`], [dot product, squared length],
-  [`Real.exp x`, `Real.sqrt x`, `|x|`, `x ^ 2`], [entrywise functions],
-  [`2`, `0.5`, `0`], [numerals, exact rationals],
-  [`⊞ i j => e`, `fun i j => e`], [the tensor with entries `e`],
-  [`⊞ b => A b * B b`, `⊞ b => (A b)ᵀ`, `⊞ b => ⟪x b, y b⟫`], [one batched operation for all `b`],
-  [`x i`, `A[i, j]`, `T[i, j, k]`], [entries, at the indices of an enclosing `⊞` or `∑`],
-  [`∑ i, e`], [a sum over `Fin n`],
-  [`let y := v; e`], [`v` computed once],
-  [`f^[n] x`, `Fin.foldl n (fun x i => e) x₀`], [`n` steps, as one loop],
-  [`∇ f x`], [the gradient of `f` at `x`, for `x` a vector, a matrix or a tensor of any rank],
-  [your own definitions], [compiled where they are used],
-)
+| Construct | Meaning |
+|---|---|
+| `x + y`, `x - y`, `-x`, `x * y`, `x / y` | arithmetic, entrywise on vectors |
+| `A * B`, `A * x`, `A *ᵥ x`, `Aᵀ`, `1` | matrix product, matrix times vector, transpose, identity |
+| `c • x` | a number times a tensor |
+| `⟪x, y⟫`, `x ⬝ᵥ y`, `‖x‖₂²` | dot product, squared length |
+| `Real.exp x`, `Real.sqrt x`, `\|x\|`, `x ^ 2` | entrywise functions |
+| `2`, `0.5`, `0` | numerals, exact rationals |
+| `⊞ i j => e`, `fun i j => e` | the tensor with entries `e` |
+| `⊞ b => A b * B b`, `⊞ b => (A b)ᵀ`, `⊞ b => ⟪x b, y b⟫` | one batched operation for all `b` |
+| `x i`, `A[i, j]`, `T[i, j, k]` | entries, at the indices of an enclosing `⊞` or `∑` |
+| `∑ i, e` | a sum over `Fin n` |
+| `let y := v; e` | `v` computed once |
+| `f^[n] x`, `Fin.foldl n (fun x i => e) x₀` | `n` steps, as one loop |
+| `∇ f x` | the gradient of `f` at `x`, for `x` a vector, a matrix or a tensor of any rank |
+| your own definitions | compiled where they are used |
 
 Indices can be read in any order, each at most once. Inside `⊞ i j k => …`, `T[k, i, j]`, `M[i, k]`
 and `v j` all work, as transposes and repeats of `T`, `M` and `v`. `v (i + 1)` and `M[i, i]` do not.
@@ -62,7 +54,7 @@ as a whole (`Expr.vmap`). So `⊞ b => ∇ (fun w => (⟪X b, w⟫ - y b) ^ 2) w
 example as batched operations, and `⊞ b => f^[n] (x₀ b)` runs one loop over a batch of states. The
 body reads the batch through terms `T b`, with `b` last.
 
-= Gradients
+## Gradients
 
 `∇ f x` is defined from Mathlib's derivative, and `0` where `f` has none. At each position of `x` it
 is the derivative of `f` along the tensor that is `1` there and `0` elsewhere, and for a vector
@@ -76,7 +68,7 @@ the backward pass. The backward pass is simplified before it is compiled, so it 
 and multiplies by no ones (`Expr.simp`, proven to compute the same function). It differentiates only functions without `|·|`, `Real.sqrt`, division by a
 non-constant, or loops, and rejects others.
 
-= Errors
+## Errors
 
 `@[jit]` fails at the declaration, naming the part it cannot compile and pointing to this page.
 `f` itself is still declared, as an ordinary Mathlib definition.
@@ -85,14 +77,14 @@ The other error `@[jit]` can give says that it failed to build the proof that th
 function. That is a bug in Axle, not in your definition. The reifier checks each step of the proof
 as it builds it, and names the lemma and the term where it went wrong. Please report it.
 
-= Limitations
+## Limitations
 
 - Sizes must be numbers. Loops are limited to 2³¹ steps, since their counter is a 32-bit integer.
 - `f X w y` with real arguments cannot be evaluated in Lean. `f.run` is how it runs.
-- Results are exact in the theorems and rounded on XLA. #link("/trust/")[Trust] lists where they
+- Results are exact in the theorems and rounded on XLA. [Trust](trust.md) lists where they
   differ.
 
-= Tensors
+## Tensors
 
 `Tensor s ft` holds `f32` or `f64` numbers in row-major order. `Tensor.ofList`, `fill` and `ofFn`
 make one, and `repr`, `toList` and `get` read one. Results stay with XLA, so reading one and passing

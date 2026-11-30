@@ -27,17 +27,13 @@
 #let key(p, fill, what) = box[#box(width: 7pt, height: 7pt, fill: fill, stroke: 0.5pt + p.ink,
   radius: 1.5pt, baseline: 0.5pt) #h(3pt) #text(size: 8.5pt)[#what]]
 
-/// A diagram, drawn by `draw` from a palette, on the page's own background. On the web it is drawn in both palettes as
-/// SVG, and the page shows the one of its theme. In a PDF it is drawn light.
+/// A diagram, drawn by `draw` from the palette named by the input `palette`, `light` or `dark`.
+/// `docs/build.sh` renders each diagram in both, and the site shows the one of its theme.
 #let card(draw) = {
-  let drawn(p) = box(inset: 10pt, {
+  let p = if sys.inputs.at("palette", default: "light") == "dark" { dark } else { light }
+  box(inset: 10pt, {
     set text(font: ("Helvetica Neue", "Inter", "Libertinus Serif"), size: 10pt, fill: p.ink)
     set align(center)
     draw(p)
   })
-  let centred(class, p) = html.elem("div", attrs: (class: class),
-    html.elem("div", attrs: (style: "display: flex; justify-content: center"), html.frame(drawn(p))))
-  context if target() == "html" {
-    centred("light-only diagram", light) + centred("dark-only diagram", dark)
-  } else { align(center, drawn(light)) }
 }

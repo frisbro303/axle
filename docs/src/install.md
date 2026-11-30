@@ -1,6 +1,4 @@
-#import "@local/tdg:0.1.0": *
-#show: docs.doc.with("install", title: "Installation", order: 2,
-  description: "Adding Axle to a Lean project.")
+# Installation
 
 Add Axle to your `lakefile.lean`.
 
@@ -16,7 +14,7 @@ The plugin is built from the XLA commit JAX 0.12.1 uses, by Axle's Plugins workf
 Apple silicon and Linux on x86-64 and ARM64. On x86-64 it needs AVX2 and FMA, as JAX does. The build
 needs network access once, `curl`, `tar`, `sha256sum` or `shasum`, and a C compiler.
 
-= NVIDIA GPUs
+## NVIDIA GPUs
 
 On Linux with an NVIDIA GPU and CUDA 12, run functions on the GPU with JAX's CUDA plugin. `lake build
 pjrt_cuda` fetches it from the `jax-cuda12-pjrt` wheel of JAX 0.12.1, checks it against a pinned
@@ -31,7 +29,7 @@ The plugin needs CUDA 12's libraries, cuDNN among them, where the dynamic loader
 checks that the plugin loads and fits Axle's PJRT interface, on a machine without a GPU. Running on
 a GPU is not tested.
 
-= Other hardware
+## Other hardware
 
 For other hardware, point `AXLE_PJRT_PLUGIN` at its PJRT plugin.
 

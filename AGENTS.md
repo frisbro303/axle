@@ -4,20 +4,24 @@ Axle compiles ordinary Mathlib functions for OpenXLA and proves that what runs c
 user marks a function `@[jit]`. Axle builds a program from it, with a proof that Lean's kernel
 checks, compiles the program to StableHLO by a proven compiler, and runs it on XLA. What XLA computes
 rests on Axle's axioms (`Axle/Trusted/Axioms.lean`). The documentation is at
-<https://frisbro303.github.io/axle/>.
+<https://frisbro303.github.io/axle/>, and all of it follows below.
+
+This file is generated. `docs/agents.md` holds this guide, and `docs/build.sh` (or
+`lake env lean docs/generate.lean`) appends the documentation's pages, `docs/src/*.md`, and the
+reference. Edit those, not this file. CI fails if this file is out of date.
 
 ## Rules
 
 - Do not add any agent attribution to commits. This is not a place for advertisement.
-- Documentation belongs in docstrings and in `docs/*.typ`. Do not create or edit Markdown files
-  unless asked to.
+- Documentation belongs in docstrings and in the pages `docs/src/*.md`. Do not create or edit other
+  Markdown files unless asked to, and never `AGENTS.md`, which is generated.
 - Lean and C files have no plain comments (`--`, `/- -/`, `//`, `/* */`), only docstrings.
 - When a check fails, fix the code, not the check. Never weaken a statement pinned in
   `Tests/Statements.lean`, update a golden text in `Tests/Ops.lean` to match new output, or add an
   exception to a check unless asked to, and then declare it.
 - Declare changes in the commit message, with `Trusted: <what, and why it still matches StableHLO>` for
   `Axle/Trusted/` and golden texts, `Checks: <what, and why>` for checks, workflows, hooks,
-  `docs/generate.lean`, the toolchain, `CONTRIBUTING.md` and this file. CI rejects commits without.
+  `docs/generate.lean`, the toolchain, `CONTRIBUTING.md` and these rules (`docs/agents.md`). CI rejects commits without.
 - No `sorry`, `native_decide`, `axiom` outside `Axle/Trusted/Axioms.lean`, and no `unsafe`, `opaque`,
   `@[extern]` or `@[implemented_by]` outside `Axle/Trusted/Runtime/`.
 - Tests have no side effects. Only `lakefile.lean` and `docs/generate.lean` write files, and the
@@ -39,7 +43,7 @@ open scoped Matrix
   `Real.sqrt`, `|x|`, `x ^ 2`, numerals, `⊞ i j => e`, entries `x i`, `A[i, j]`, `T[i, j, k]` in
   any order, batched products and transposes such as `⊞ b => A b * B b`, batches of whole programs with
   `let`, loops or `∇` such as `⊞ b => ∇ (fun w => …) w` (compiled once and batched by `Expr.vmap`), `∑ i, e`, `let`, `f^[n] x`, `Fin.foldl`, `∇ f x`, and the user's own definitions.
-  Unsupported terms fail at the declaration, naming the term. `docs/functions.typ` has the table.
+  Unsupported terms fail at the declaration, naming the term. `docs/src/functions.md` has the table.
 - `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out), `f.stablehlo`,
   `f.program`, `f.run_computes` (the program is `f`, standard axioms only), `f.run_spec` (what
   `f.run` returns is `f`, from Axle's axioms) and `f.compiles` (`f.run` does not fail before
@@ -61,7 +65,7 @@ open scoped Matrix
 | `Axle/Program` | programs (`Expr`, `FOp`, `Program`), the compiler and `Expr.compile_spec`, the backward pass and `back_gradient`, `Program.run` and `Program.xla_eq` |
 | `Axle/Reify` | notation, the reifier (one rule per construct, `Reify.lean`, with lemmas in `Rules.lean`), gradients, `@[jit]` (`Command.lean`) |
 | `Tests` | golden texts (`Ops`), runs on XLA (`Run`, `Jit`), and the checks |
-| `docs` | the Typst pages, diagrams, and `generate.lean`, which writes the reference and the axioms page |
+| `docs` | the pages (`src/*.md`) of the mdBook site, its diagrams in Typst, `agents.md`, `build.sh`, and `generate.lean`, which writes the reference, the axioms and `AGENTS.md` |
 | `Bench` | benchmarks, and `render.py` for the README's table and the performance page |
 
 `Tests/Architecture.lean` holds the layers and what each may import. A new directory goes there.
@@ -74,7 +78,9 @@ open scoped Matrix
   committing.
 - `lake env lean file.lean` checks a scratch file but does not rebuild its imports. Build them first.
 - Generate many outputs in one Lean run, not one process each, since each run loads Mathlib.
-- `lake env lean docs/generate.lean` writes `docs/reference.typ` and `docs/axioms.typ`.
+- `docs/build.sh` builds the site into `site/` with mdBook, rendering the diagrams with Typst, after
+  `lake env lean docs/generate.lean`, which writes `docs/src/reference.md`, `docs/src/axioms.md` and
+  this file.
 - `lake env leanchecker <Module>` replays a module through the kernel, as CI does.
 
 ## Invariants
@@ -83,14 +89,1340 @@ The build and CI check soundness (only the standard axioms and Axle's, Axle's ax
 escape hatches, nothing that skips checking, kernel replay), the guarantee (pinned statements), the trusted base (each file
 states what is trusted, every operation is printed by a golden test), declared changes, layering,
 docstrings on every definition, no side effects in tests, and the documentation (complete
-reference, compiling examples). `docs/invariants.typ` lists each with what checks it.
+reference, compiling examples). `docs/src/invariants.md` lists each with what checks it.
 
 ## Common changes
 
 - A new construct for `@[jit]` needs a rule in `Axle/Reify/Reify.lean`, its lemma in `Rules.lean`, a test
-  in `Tests/Jit.lean`, a row in `docs/functions.typ`.
+  in `Tests/Jit.lean`, a row in `docs/src/functions.md`.
 - A new operation needs `FOp` and `FOp.meaning`, `FOp.emit` and its proof, the backward pass, and if the
   model lacks the StableHLO operation, `StableHLO.Op`, its meaning, its text and its axiom, a golden
   test, its pinned statement, its clause in `Tests/Consistency.lean`, a checked run in
   `Tests/Run.lean`, and its clause and cases in `Tests/Differential.lean`. `CONTRIBUTING.md` has the
   steps.
+
+# The documentation
+
+The documentation, as published at https://frisbro303.github.io/axle/.
+
+## Overview
+
+Axle compiles ordinary Mathlib functions for [OpenXLA](https://openxla.org), the compiler
+behind JAX, and proves that what runs computes them.
+
+```lean
+@[jit] def loss (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ :=
+  ‖X * w - y‖₂²
+
+@[jit] def descend (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ^[2] :=
+  w - (0.1 : ℝ) • ∇ (fun w => loss X w y) w
+
+theorem loss_nonneg (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : 0 ≤ loss X w y := by
+  simp only [loss, normSq_eq, dotProduct]
+  exact Finset.sum_nonneg fun _ _ => mul_self_nonneg _
+```
+
+`descend.run` runs on XLA. `loss_nonneg` is a Mathlib theorem about `loss` as written, and holds for
+what XLA computes, up to rounding. Running needs no proofs.
+
+- [Installation](https://frisbro303.github.io/axle/install.html) and the [quickstart](https://frisbro303.github.io/axle/quickstart.html) get you started.
+- [Writing functions](https://frisbro303.github.io/axle/functions.html) lists everything `@[jit]` compiles.
+- [Trust](https://frisbro303.github.io/axle/trust.html) explains why what runs is what you wrote, exactly what is assumed, and
+  where floats differ from real numbers.
+- [Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants.html) lists what the build checks.
+- The [reference](https://frisbro303.github.io/axle/reference.html) documents every definition you use.
+
+For coding agents, [`AGENTS.md`](https://github.com/frisbro303/axle/blob/main/AGENTS.md) is the
+complete guide for agents.
+
+Axle builds on [SciLean](https://github.com/lecopivo/SciLean), Tomáš Skřivan's library for
+scientific computing in Lean, which showed that numerical code can be ordinary Lean definitions. Like
+[JAX](https://github.com/jax-ml/jax), it reaches hardware through PJRT.
+
+## Installation
+
+Add Axle to your `lakefile.lean`.
+
+```
+require axle from git "https://github.com/frisbro303/axle" @ "main"
+```
+
+Use the Lean toolchain in Axle's `lean-toolchain`. `lake exe cache get` downloads Mathlib prebuilt,
+then `lake build` builds the rest. `import Axle` imports everything, Mathlib included.
+
+The first build fetches XLA's CPU plugin and the PJRT header, both checked against pinned SHA-256s.
+The plugin is built from the XLA commit JAX 0.12.1 uses, by Axle's Plugins workflow, for macOS on
+Apple silicon and Linux on x86-64 and ARM64. On x86-64 it needs AVX2 and FMA, as JAX does. The build
+needs network access once, `curl`, `tar`, `sha256sum` or `shasum`, and a C compiler.
+
+### NVIDIA GPUs
+
+On Linux with an NVIDIA GPU and CUDA 12, run functions on the GPU with JAX's CUDA plugin. `lake build
+pjrt_cuda` fetches it from the `jax-cuda12-pjrt` wheel of JAX 0.12.1, checks it against a pinned
+SHA-256, and puts it under `.lake/build/pjrt`. Then point `AXLE_PJRT_PLUGIN` at it.
+
+```
+lake build pjrt_cuda
+export AXLE_PJRT_PLUGIN=$(ls .lake/build/pjrt/cuda-*/xla_cuda_plugin.so)
+```
+
+The plugin needs CUDA 12's libraries, cuDNN among them, where the dynamic loader finds them. CI
+checks that the plugin loads and fits Axle's PJRT interface, on a machine without a GPU. Running on
+a GPU is not tested.
+
+### Other hardware
+
+For other hardware, point `AXLE_PJRT_PLUGIN` at its PJRT plugin.
+
+```
+export AXLE_PJRT_PLUGIN=/path/to/plugin.so
+```
+
+## Quickstart
+
+How far the columns of a 4 × 3 matrix are from orthonormal, as a function marked `@[jit]`.
+
+```lean
+@[jit] def defect (X : ℝ^[4, 3]) : ℝ :=
+  ∑ i, ∑ j, (Xᵀ * X - 1)[i, j] ^ 2
+```
+
+`ℝ^[4, 3]` is Mathlib's `Matrix (Fin 4) (Fin 3) ℝ`, and `Xᵀ`, `*` and `1` are Mathlib's transpose,
+product and identity. Write `open Axle` and `open scoped Matrix` at the top of the file.
+
+Run it on XLA.
+
+```
+#eval do
+  let X : Tensor [4, 3] := .fill 1
+  IO.println (repr (← defect.run X))
+```
+
+This prints `[123.000000]`. Tensors are `f32` unless they are `Tensor s .f64`.
+
+Prove something about it, in Mathlib.
+
+```lean
+theorem defect_nonneg (X : ℝ^[4, 3]) : 0 ≤ defect X :=
+  Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
+```
+
+The theorem holds for what XLA computes, up to rounding. `defect.run_spec` says what `defect.run`
+returns is `defect`.
+
+## Writing functions
+
+`@[jit] def f … := …` declares the Mathlib function `f` and compiles it. Sizes must be numbers, since
+XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
+
+| Declaration | What it is |
+|---|---|
+| `f.run` | `f` on XLA, from `Tensor`s to a `Tensor`, in `IO` |
+| `f.stablehlo` | the StableHLO `f.run` runs |
+| `f.program` | the program `@[jit]` built from `f` |
+| `f.run_computes` | `f.program` computes `f`, checked by Lean's kernel |
+| `f.run_spec` | what `f.run` returns is `f`, from Axle's [axioms](https://frisbro303.github.io/axle/trust.html) |
+| `f.compiles` | `f.program` compiles, so `f.run` reaches XLA, checked by Lean's kernel |
+
+`f.run` computes in `f32`, or in `f64` for `f64` tensors or with `f.run (ft := .f64)`.
+
+### Types
+
+| Write | Mathlib type |
+|---|---|
+| `ℝ` | `ℝ` |
+| `ℝ^[n]` | `Fin n → ℝ` |
+| `ℝ^[m, n]` | `Matrix (Fin m) (Fin n) ℝ` |
+| `ℝ^[a, b, c]`, and so on | `Fin a → Matrix (Fin b) (Fin c) ℝ` |
+
+### Constructs
+
+| Construct | Meaning |
+|---|---|
+| `x + y`, `x - y`, `-x`, `x * y`, `x / y` | arithmetic, entrywise on vectors |
+| `A * B`, `A * x`, `A *ᵥ x`, `Aᵀ`, `1` | matrix product, matrix times vector, transpose, identity |
+| `c • x` | a number times a tensor |
+| `⟪x, y⟫`, `x ⬝ᵥ y`, `‖x‖₂²` | dot product, squared length |
+| `Real.exp x`, `Real.sqrt x`, `\|x\|`, `x ^ 2` | entrywise functions |
+| `2`, `0.5`, `0` | numerals, exact rationals |
+| `⊞ i j => e`, `fun i j => e` | the tensor with entries `e` |
+| `⊞ b => A b * B b`, `⊞ b => (A b)ᵀ`, `⊞ b => ⟪x b, y b⟫` | one batched operation for all `b` |
+| `x i`, `A[i, j]`, `T[i, j, k]` | entries, at the indices of an enclosing `⊞` or `∑` |
+| `∑ i, e` | a sum over `Fin n` |
+| `let y := v; e` | `v` computed once |
+| `f^[n] x`, `Fin.foldl n (fun x i => e) x₀` | `n` steps, as one loop |
+| `∇ f x` | the gradient of `f` at `x`, for `x` a vector, a matrix or a tensor of any rank |
+| your own definitions | compiled where they are used |
+
+Indices can be read in any order, each at most once. Inside `⊞ i j k => …`, `T[k, i, j]`, `M[i, k]`
+and `v j` all work, as transposes and repeats of `T`, `M` and `v`. `v (i + 1)` and `M[i, i]` do not.
+
+The body of `⊞` can itself be a tensor. A product, a matrix times a vector, a transpose or a dot
+product of tensors that depend on the index of `⊞` is one batched operation over it, so
+`⊞ b => A b * B b` is a single `dot_general`, not one per `b`.
+
+A `⊞ b` whose body has a `let`, a loop or `∇` is compiled once, for one position, and then batched
+as a whole (`Expr.vmap`). So `⊞ b => ∇ (fun w => (⟪X b, w⟫ - y b) ^ 2) w` gives the gradient for each
+example as batched operations, and `⊞ b => f^[n] (x₀ b)` runs one loop over a batch of states. The
+body reads the batch through terms `T b`, with `b` last.
+
+### Gradients
+
+`∇ f x` is defined from Mathlib's derivative, and `0` where `f` has none. At each position of `x` it
+is the derivative of `f` along the tensor that is `1` there and `0` elsewhere, and for a vector
+`nabla_vector` says it is `fderiv ℝ f x (Pi.single j 1)` at `j`. `x` can be a vector, a matrix or a
+tensor of any rank, so `∇ (fun W => ‖W * x - y‖₂²) W` is the gradient of a loss with respect to
+weights `W`.
+
+`@[jit]` compiles `∇` by reverse-mode differentiation, proven to be Mathlib's gradient where every
+operation has a derivative. A `let` or a square inside the function is computed once and shared by
+the backward pass. The backward pass is simplified before it is compiled, so it adds no zeros
+and multiplies by no ones (`Expr.simp`, proven to compute the same function). It differentiates only functions without `|·|`, `Real.sqrt`, division by a
+non-constant, or loops, and rejects others.
+
+### Errors
+
+`@[jit]` fails at the declaration, naming the part it cannot compile and pointing to this page.
+`f` itself is still declared, as an ordinary Mathlib definition.
+
+The other error `@[jit]` can give says that it failed to build the proof that the program is your
+function. That is a bug in Axle, not in your definition. The reifier checks each step of the proof
+as it builds it, and names the lemma and the term where it went wrong. Please report it.
+
+### Limitations
+
+- Sizes must be numbers. Loops are limited to 2³¹ steps, since their counter is a 32-bit integer.
+- `f X w y` with real arguments cannot be evaluated in Lean. `f.run` is how it runs.
+- Results are exact in the theorems and rounded on XLA. [Trust](https://frisbro303.github.io/axle/trust.html) lists where they
+  differ.
+
+### Tensors
+
+`Tensor s ft` holds `f32` or `f64` numbers in row-major order. `Tensor.ofList`, `fill` and `ofFn`
+make one, and `repr`, `toList` and `get` read one. Results stay with XLA, so reading one and passing
+it to the next call copy nothing.
+
+## Architecture
+
+
+
+Each layer in the table below imports only the ones below it. `Tests/Architecture.lean` checks
+this.
+
+| Layer | What it holds |
+|---|---|
+| `Axle/Reify` | Notation, the reifier, and `@[jit]`. |
+| `Axle/Program` | Programs, the compiler and its proof, reverse-mode differentiation and its proof, and running. |
+| `Axle/Trusted/Runtime` | Running StableHLO on XLA through PJRT, and its C bridge. |
+| `Axle/Trusted/Axioms` | Axle's axioms. |
+| `Axle/Trusted/Print` | Programs as StableHLO text. Core Lean only. |
+| `Axle/Trusted/Semantics` | What StableHLO programs mean, over the real numbers. |
+| `Axle/Tensor` | Exact values of tensors, and their views as Mathlib's types. |
+| `Axle/Trusted/StableHLO` | A typed model of StableHLO, in which every program is well typed. Core Lean only. |
+
+Only the runtime may step outside Lean's logic, to call into C, and only `Axle/Trusted/Axioms` may
+declare axioms. No trusted layer depends on `Axle/Program` or `Axle/Reify`.
+
+### The reifier
+
+To reify is to turn something abstract into data. Lean elaborates a definition into a term built
+from Mathlib's functions, and that term cannot run. The reifier (`Axle/Reify/Reify.lean`) walks it
+and builds a program, an `Expr` that Axle can compile. Some constructs and what they become follow.
+
+| Mathlib term | Program |
+|---|---|
+| `X * w`, which is `Matrix.mulVec X w` | a contraction (`FOp.contract`) of the programs for `X` and `w` |
+| `a - b` on vectors | an entrywise subtraction of the programs for `a` and `b` |
+| `‖x‖₂²`, which is `x ⬝ᵥ x` | a contraction of the program for `x` with itself |
+| `Real.exp x` | an entrywise `exp` |
+| `⊞ i j => M j i` | a transposition of the program for `M` |
+| `X`, an argument | an input of the program |
+
+Each construct has one rule, and one lemma in `Axle/Reify/Rules.lean`, proven once, which says the
+rule's program computes the construct. For `X * w` the lemma says the contraction's meaning is
+`Matrix.mulVec`. As it builds the program, the reifier combines these lemmas into one proof for your
+function, `f.run_computes`, which Lean's kernel checks. So the reifier is not trusted, since a wrong
+rule gives a proof the kernel rejects.
+
+The reifier does not search and does not call `simp`. A construct either has its rule or is an
+error at the declaration, naming the term. Your own definitions are unfolded where they are used.
+Inside `⊞` and `∑`, a term depending on indices becomes a tensor over them. `M[i, j]` is `M`,
+`M[j, i]` its transpose, `v j` the vector repeated along `i`, and a term without indices a number
+repeated. A product or transpose of such tensors is one batched operation, with the indices as its
+batch dimensions.
+
+## Trust
+
+A function becomes a program, the program a StableHLO program, and that text XLA runs. Each form
+computes a function on exact real values, and each step keeps that function the same.
+
+
+
+- **Reifying**, proven per function. `@[jit]` builds the program with one rule per construct, each
+  with a lemma proven once, and assembles them into a proof for your function, `f.run_computes`,
+  which Lean's kernel checks when you declare it. The reifier is not trusted, since a wrong rule fails the
+  check. [The reifier](https://frisbro303.github.io/axle/architecture.html#the-reifier) explains how it works.
+- **Compiling**, proven for all programs. `Expr.compile_spec` says the StableHLO program computes what
+  the program does.
+- **Printing and running**, by the axioms below. They say XLA computes what the printed program
+  means, assuming every operation is exact. `f.run_spec` combines all three.
+
+`#print axioms f.run_spec` lists everything a function relies on, which is Lean's `propext`,
+`Classical.choice` and `Quot.sound`, the axioms about the operations its program has, and the two
+about modules and XLA. `@[jit]` proves `f.run_spec` from those axioms only, so for
+`‖X * w - y‖₂²` the list is `spec_dotGeneral`, `spec_subtract`, `spec_module` and
+`xla_implements_spec`.
+
+### Programs
+
+An expression (`Expr s`) is a tree of nine operations, namely constants, the identity, entrywise
+functions, broadcasting, batched contraction, batched transposition, sums and reshaping. It also has
+shared values, loops, and reads at a loop counter. Each operation has a meaning (`FOp.meaning`), the
+StableHLO it compiles to (`FOp.emit`), and a proof that they agree (`FOp.emit_spec`).
+
+Here is `f.stablehlo` for `M * x + b`.
+
+```
+func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tensor<2xf32>) -> (tensor<2xf32>) {
+  %0 = stablehlo.dot_general %arg0, %arg1, contracting_dims = [1] x [0] : (tensor<2x2xf32>, tensor<2xf32>) -> tensor<2xf32>
+  %1 = stablehlo.add %0, %arg2 : tensor<2xf32>
+  return %1 : tensor<2xf32>
+}
+```
+
+### Gradients
+
+`∇ f x` compiles to the backward pass of reverse-mode differentiation (`back`). `back_gradient`
+proves it computes Mathlib's gradient where every operation has a derivative. The proof takes the
+derivative along a family of environments in which several variables vary at once, so that a
+shared value, such as a `let`, is computed once and its cotangent flows back through it. `@[jit]`
+checks a decidable sufficient condition, `gradCheck`, inside `f.run_computes`.
+
+### Axle's axioms
+
+The axioms are in `Axle/Trusted/Axioms.lean`, in three parts.
+
+- **Each operation.** An operation written as StableHLO computes what the model says (`Op.meaning`).
+  Each is checked against its section of the
+  [StableHLO specification](https://openxla.org/stablehlo/spec).
+- **Programs.** A printed module computes its operations in order, its loops step by step, and returns
+  its results. Checked against the printer.
+- **XLA.** XLA computes what the specification says. A claim about XLA, not Axle.
+
+The axioms are about Axle's typed programs, not their text. `spec.op o` is what the specification
+says the operation `o` computes, as Axle prints it. That the printer prints each operation as its
+docstring says is part of the trusted base, below. Stated on programs, the axioms cannot contradict
+each other. Taking each opaque constant to be the meaning satisfies all of them, which
+`Tests/Consistency.lean` proves. Each axiom is also tested. `Tests/Run.lean` runs every operation on
+XLA and checks the result, and `Tests/Differential.lean` runs every operation on many generated
+shapes and inputs, comparing XLA with a floating-point evaluator of the meaning. The build fails if
+they disagree, or if an axiom is not tested.
+
+
+#### Each operation
+
+`stablehlo.constant`, as Axle prints it, is a tensor with every entry the literal `c`, read as an
+exact value. For a float that is the literal itself. Axle prints the nearest float, and rounding to
+it is outside the axioms like every other rounding ([specification](https://openxla.org/stablehlo/spec#constant)).
+
+```lean
+axiom Axle.StableHLO.spec_constant (t : TensorType) (c : t.elem.Lit) :
+  spec.op (Op.constant t c) = (Op.constant t c).meaning
+```
+
+`stablehlo.iota` along dimension `dim` is the `i32` tensor whose entry at each position is that
+position's coordinate along `dim` ([specification](https://openxla.org/stablehlo/spec#iota)).
+
+```lean
+axiom Axle.StableHLO.spec_iota (s : Shape) (dim : Fin (List.length s)) :
+  spec.op (Op.iota s dim) = (Op.iota s dim).meaning
+```
+
+`stablehlo.negate` computes `-x` at each position ([specification](https://openxla.org/stablehlo/spec#negate)).
+
+```lean
+axiom Axle.StableHLO.spec_negate (ft : FloatType) (s : Shape) :
+  spec.op (Op.unary UnaryFn.negate ft s) =
+    (Op.unary UnaryFn.negate ft s).meaning
+```
+
+`stablehlo.abs` computes `|x|` at each position ([specification](https://openxla.org/stablehlo/spec#abs)).
+
+```lean
+axiom Axle.StableHLO.spec_abs (ft : FloatType) (s : Shape) :
+  spec.op (Op.unary UnaryFn.abs ft s) = (Op.unary UnaryFn.abs ft s).meaning
+```
+
+`stablehlo.sqrt` computes `√x` at each position, for `x ≥ 0`. Where `x < 0` the specification
+says NaN and the model says `0`, and Axle's theorems say nothing about such inputs
+([specification](https://openxla.org/stablehlo/spec#sqrt)).
+
+```lean
+axiom Axle.StableHLO.spec_sqrt (ft : FloatType) (s : Shape) :
+  spec.op (Op.unary UnaryFn.sqrt ft s) = (Op.unary UnaryFn.sqrt ft s).meaning
+```
+
+`stablehlo.exponential` computes `exp x` at each position
+([specification](https://openxla.org/stablehlo/spec#exponential)).
+
+```lean
+axiom Axle.StableHLO.spec_exponential (ft : FloatType) (s : Shape) :
+  spec.op (Op.unary UnaryFn.exponential ft s) =
+    (Op.unary UnaryFn.exponential ft s).meaning
+```
+
+`stablehlo.sign` computes `-1`, `0` or `1` at each position, as `x` is negative, zero or positive
+([specification](https://openxla.org/stablehlo/spec#sign)).
+
+```lean
+axiom Axle.StableHLO.spec_sign (ft : FloatType) (s : Shape) :
+  spec.op (Op.unary UnaryFn.sign ft s) = (Op.unary UnaryFn.sign ft s).meaning
+```
+
+`stablehlo.add` computes `x + y` at each position ([specification](https://openxla.org/stablehlo/spec#add)).
+
+```lean
+axiom Axle.StableHLO.spec_add (ft : FloatType) (s : Shape) :
+  spec.op (Op.binary BinaryFn.add ft s) = (Op.binary BinaryFn.add ft s).meaning
+```
+
+`stablehlo.subtract` computes `x - y` at each position
+([specification](https://openxla.org/stablehlo/spec#subtract)).
+
+```lean
+axiom Axle.StableHLO.spec_subtract (ft : FloatType) (s : Shape) :
+  spec.op (Op.binary BinaryFn.subtract ft s) =
+    (Op.binary BinaryFn.subtract ft s).meaning
+```
+
+`stablehlo.multiply` computes `x · y` at each position
+([specification](https://openxla.org/stablehlo/spec#multiply)).
+
+```lean
+axiom Axle.StableHLO.spec_multiply (ft : FloatType) (s : Shape) :
+  spec.op (Op.binary BinaryFn.multiply ft s) =
+    (Op.binary BinaryFn.multiply ft s).meaning
+```
+
+`stablehlo.divide` computes `x / y` at each position, for `y ≠ 0`. Where `y = 0` the
+specification says infinity or NaN and the model says `0`, and Axle's theorems say nothing about
+such inputs ([specification](https://openxla.org/stablehlo/spec#divide)).
+
+```lean
+axiom Axle.StableHLO.spec_divide (ft : FloatType) (s : Shape) :
+  spec.op (Op.binary BinaryFn.divide ft s) =
+    (Op.binary BinaryFn.divide ft s).meaning
+```
+
+`stablehlo.compare` with `EQ` computes, at each position, whether `x = y`
+([specification](https://openxla.org/stablehlo/spec#compare)).
+
+```lean
+axiom Axle.StableHLO.spec_compare_eq (t : TensorType) :
+  spec.op (Op.compare CompareDir.eq t) = (Op.compare CompareDir.eq t).meaning
+```
+
+`stablehlo.select` computes, at each position, `y` where the predicate `p` is true and `z` where
+it is false ([specification](https://openxla.org/stablehlo/spec#select)).
+
+```lean
+axiom Axle.StableHLO.spec_select (t : TensorType) :
+  spec.op (Op.select t) = (Op.select t).meaning
+```
+
+`stablehlo.broadcast_in_dim` onto new leading dimensions `s` repeats a tensor of shape `t`. Entry
+`[i, j]` of the result, for positions `i` of `s` and `j` of `t`, is entry `[j]` of the operand
+([specification](https://openxla.org/stablehlo/spec#broadcast_in_dim)).
+
+```lean
+axiom Axle.StableHLO.spec_broadcast (e : ElemType) (s t : Shape) :
+  spec.op (Op.broadcast e s t) = (Op.broadcast e s t).meaning
+```
+
+`stablehlo.dot_general` with batch dimensions `b` and contracting dimensions `k` computes, for each
+batch position `p`, position `i` of `m` and position `j` of `n`, the sum over positions `l` of
+`k` of `x[p, i, l] · y[p, l, j]` ([specification](https://openxla.org/stablehlo/spec#dot_general)).
+
+```lean
+axiom Axle.StableHLO.spec_dotGeneral (ft : FloatType) (b m k n : Shape) :
+  spec.op (Op.dotGeneral ft b m k n) = (Op.dotGeneral ft b m k n).meaning
+```
+
+`stablehlo.transpose` keeping the leading dimensions `b` and swapping blocks `s` and `t` computes
+the tensor whose entry `[p, j, i]`, for positions `p` of `b`, `j` of `t` and `i` of `s`, is entry
+`[p, i, j]` of the operand ([specification](https://openxla.org/stablehlo/spec#transpose)).
+
+```lean
+axiom Axle.StableHLO.spec_transpose (e : ElemType) (b s t : Shape) :
+  spec.op (Op.transpose e b s t) = (Op.transpose e b s t).meaning
+```
+
+`stablehlo.dynamic_slice` of one entry along the leading dimension, at an `i32` start `k`, computes
+the slice `x[c]`, where `c` is `k` clamped to `0, …, n - 1`
+([specification](https://openxla.org/stablehlo/spec#dynamic_slice)).
+
+```lean
+axiom Axle.StableHLO.spec_dynamicSlice (e : ElemType) (n : ℕ) (s : Shape) :
+  spec.op (Op.dynamicSlice e n s) = (Op.dynamicSlice e n s).meaning
+```
+
+`stablehlo.reshape` computes a tensor of shape `s` with the same entries in row-major order. Entry
+number `q` of the result, counting in row-major order, is entry number `q` of the operand
+([specification](https://openxla.org/stablehlo/spec#reshape)).
+
+```lean
+axiom Axle.StableHLO.spec_reshape (t : TensorType) (s : Shape)
+  (h : t.shape.size = s.size) :
+  spec.op (Op.reshape t s h) = (Op.reshape t s h).meaning
+```
+
+#### Programs
+
+A module Axle prints computes what the specification says its `func.func @main` does. It applies
+each operation in order, names each value once and uses it later, runs the body of each
+`stablehlo.while` while its `i32` counter, from `0`, is below its bound, and gives its results with
+`return`. In Lean, that is the program's meaning with each operation meaning what the specification
+says it computes ([specification](https://openxla.org/stablehlo/spec#programs)).
+
+```lean
+axiom Axle.StableHLO.spec_module {ins out : List TensorType} (p : Prog ins out) :
+  spec.module p = Prog.meaningWith (fun {ins} {t} o => spec.op o) p
+```
+
+#### XLA
+
+XLA, running a module Axle prints, computes what the StableHLO specification says it computes,
+on exact values. This is the one claim about XLA rather than about Axle, that XLA implements the
+specification. That it does so in `f32` or `f64`, rounding each operation, is outside the axioms.
+
+```lean
+axiom Axle.StableHLO.xla_implements_spec {ins out : List TensorType}
+  (p : Prog ins out) : exec p = spec.module p
+```
+
+
+
+### Floats, and other things outside the axioms
+
+The axioms assume every operation is exact. That is an idealization. Read literally, they are false
+for floats, since in `f32` `10⁸ + 1` is `10⁸`. What they establish is that XLA runs the right
+computation, your function's operations in your function's arrangement. What XLA computes differs
+from that in these ways, which no theorem covers.
+
+- **Rounding.** XLA computes in `f32` or `f64` and rounds every operation. Axle does not bound the
+  difference, which can be large for ill-conditioned problems.
+- **Division by zero and square roots of negatives.** Mathlib defines `x / 0 = 0` and `Real.sqrt x = 0`
+  for negative `x`. XLA returns infinity or NaN, so there a theorem says nothing about XLA's result.
+- **Overflow.** `f32` overflows above about 3.4 × 10³⁸ and `f64` above about 1.8 × 10³⁰⁸. In `f32`,
+  `Real.exp` overflows at about 88.
+- **Numerals.** `0.1` is exactly one tenth in the function. XLA uses the nearest float.
+
+One more thing is assumed. The C bridge (`Axle/Trusted/Runtime/`) passes buffers to XLA and back
+unchanged, and the plugin is the pinned one, checked by SHA-256 and a build-provenance attestation.
+
+### The trusted base
+
+`Axle/Trusted/` holds what the axioms are about, which is the typed model of StableHLO, its meaning, the
+printer, the axioms, and the runtime. Each file says what is trusted about it, and every operation
+the printer prints is shown in a golden test. [Invariants](https://frisbro303.github.io/axle/invariants.html) lists every check.
+
+## Invariants and AI-assisted work
+
+Axle welcomes code written with AI. The contributor is responsible for it and must understand it.
+The codebase's correctness is helped by the invariants below, which the build and CI enforce. A
+check is never edited to make it pass. A change to one is declared with `Checks:`.
+
+| Invariant | Checked by | When |
+|---|---|---|
+| Every declaration depends only on `propext`, `Classical.choice` and `Quot.sound`, except `Program.xla_eq`, which also depends on Axle's axioms. | `Tests/Trust.lean` | build |
+| Only `Axle/Trusted/Axioms.lean` declares axioms and opaque constants, and its list of axioms is pinned. | `Tests/Trust.lean` | build |
+| Axle's axioms are consistent. They hold of a model built from the meaning, proven from Lean's standard axioms alone, and they are exactly what that model satisfies. | `Tests/Consistency.lean` | build |
+| Every axiom is run. A program applying its operation runs on XLA with its result checked, a module with a loop for `spec_module`. | `Tests/Run.lean` | build |
+| XLA agrees with the meaning. Every operation, on generated shapes, parameters and inputs, and programs with loops, run on XLA in `f32` and `f64`, match a floating-point evaluator that mirrors `Op.meaning` clause by clause. | `Tests/Differential.lean` | build |
+| No `unsafe`, `opaque` (so no `partial`), `@[extern]` or `@[implemented_by]` outside `Axle/Trusted/Runtime/`. | `Tests/Trust.lean`, `Tests/Hygiene.lean` | build |
+| Nothing skips checking. There is no `debug.skipKernelTC`, `maxHeartbeats`, disabled linter, `@[nolint]` or `#exit`. These leave no trace in the environment, so the source is read. | `Tests/Hygiene.lean` | build |
+| Lean's kernel accepts every module, replayed from scratch. | `leanchecker` | CI |
+| The statements of the guarantees are pinned. They are `Expr.compile_spec`, `Program.compile_meaning`, `Program.compile_isSome`, `back_gradient`, `view_gradientOf`, `grad_view`, `meaning_eq`, every axiom, `Program.xla_eq`, the definitions of `Program.meaning`, `Program.run` and `Program.xla`, and the theorems `@[jit]` declares. A failing proof is fixed, never its statement weakened. | `Tests/Statements.lean` | build |
+| Each guarantee uses only the axioms it should. | `Tests/Meaning.lean` | build |
+| The trusted base is exactly `Axle/Trusted/`, and no trusted layer depends on the rest. | `Tests/Architecture.lean` | build |
+| Each trusted file says what is trusted about it. | `Tests/Trust.lean` | build |
+| Every operation, entrywise function and comparison of the model, and every operation of programs, is printed by a golden test. An operation nothing uses is removed. | `Tests/Ops.lean` | build |
+| The plugin is the pinned one, by SHA-256 and attestation, and has the PJRT C API the runtime expects. | the build, and the runtime | build, run |
+| A commit that changes `Axle/Trusted/` or a golden text says what and why, in a line `Trusted:`. | `scripts/check_commits.py` | commit, CI |
+| A commit that changes a check, a workflow, a hook, the toolchain, `docs/generate.lean`, `CONTRIBUTING.md` or the rules for agents (`docs/agents.md`) says what and why, in a line `Checks:`. | `scripts/check_commits.py` | commit, CI |
+| No commit credits a coding agent. | `scripts/check_commits.py` | commit, CI |
+| Each layer imports only the layers below it. | `Tests/Architecture.lean` | build |
+| Lean and C files have no plain comments. | `Tests/NoComments.lean`, the pre-commit hook | build, commit |
+| Every definition has a docstring. | `Tests/Docs.lean` | build |
+| Tests have no side effects. No test writes, moves or removes a file. | `Tests/Hygiene.lean`, and a check that the working tree is unchanged after the tests | build, CI |
+| The reference lists every declaration users see. | `docs/generate.lean` | CI |
+| `AGENTS.md` is the documentation as generated, never edited by hand. | a check that generating it again changes nothing | CI |
+| The documentation's generator writes only `docs/`, `AGENTS.md`, `CONTRIBUTING.md` and `README.md`. | `docs/generate.lean`, and a check of what changed when it ran | CI |
+| The documentation's examples compile. | the Checks workflow | CI |
+
+_Build_ is `lake build Tests`, _CI_ the Checks workflow on every push, and _commit_ the
+`commit-msg` and `pre-commit` hooks. `git log --grep '^Trusted:'` is the history of the trusted
+base, and `CODEOWNERS` asks for review of the trusted base and the checks. `main` is protected.
+A pull request needs every check to pass and a code owner's review before it merges, and no one
+can force-push to `main` or delete it.
+
+### How the invariants guard AI-assisted work
+
+An agent pressed to make the build pass fails in recognisable ways, each leaving the proofs checking
+while the guarantee weakens. Each is caught.
+
+| An agent might | and then |
+|---|---|
+| prove an easier statement | it no longer matches the one pinned in `Tests/Statements.lean` |
+| edit a check until it passes | the commit needs a `Checks:` line saying why |
+| update a golden text to match new output | the commit needs a `Trusted:` line saying why |
+| add an axiom, `sorry`, `native_decide`, `unsafe` or `@[extern]` | the trust checks and the source scan find it |
+| skip checking with `debug.skipKernelTC`, `maxHeartbeats 0`, a disabled linter or `#exit` | the source scan finds it |
+| add an operation nothing tests | golden coverage fails |
+| break the layering, or leave a definition undocumented | the architecture or documentation check fails |
+| write a test with side effects | the source scan, or CI's check of the working tree, fails |
+
+Agents read the same rules in
+[`AGENTS.md`](https://github.com/frisbro303/axle/blob/main/AGENTS.md).
+
+## Performance
+
+Axle, NumPy and JAX on the same five programs and inputs, in `f32` on the CPU, measured on one
+machine with `Bench/run.sh`, on Apple M5, at commit `e2ba53f1ae47` (2026-11-30), with NumPy 2.5.5
+and JAX 0.12.1. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
+
+Each call starts and ends with arrays in host memory, so JAX's and Axle's times include moving data
+to XLA and back. NumPy runs each operation in turn, without a compiler.
+
+### Time per call
+
+Each program runs for at least a second after its first call, in 10 rounds, alternating
+between Axle and Python. The time is the median over rounds of each round's median call. The last
+column says whether the results agree to one part in 10⁴.
+
+| Program | NumPy (ms) | JAX (ms) | Axle (ms) | Same result |
+|---|---|---|---|---|
+| 512 × 512 matrix product | 0.175 | 0.204 | 0.209 | yes |
+| 2048 × 2048 matrix times a vector | 0.102 | 0.106 | 0.102 | yes |
+| `defect` of a 1024 × 256 matrix | 0.113 | 0.183 | 0.204 | yes |
+| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.671 | 0.226 | 0.228 | yes |
+| 1000 steps of explicit Euler, 64 × 64 | 1.217 | 0.132 | 0.148 | yes |
+
+### The first call
+
+The first call compiles the program, in JAX and Axle alike. The median over rounds.
+
+| Program | JAX (ms) | Axle (ms) |
+|---|---|---|
+| 512 × 512 matrix product | 17.383 | 63.856 |
+| 2048 × 2048 matrix times a vector | 9.591 | 27.942 |
+| `defect` of a 1024 × 256 matrix | 12.325 | 19.257 |
+| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 5.276 | 4.191 |
+| 1000 steps of explicit Euler, 64 × 64 | 16.807 | 19.809 |
+
+## Reference
+
+Everything you use, generated from Axle's docstrings. What `@[jit] def f` declares is in
+[writing functions](https://frisbro303.github.io/axle/functions.html).
+
+### Declaring functions
+
+A numerical function is a Mathlib definition marked `@[jit]`.
+
+#### `@[jit] def f (x : ℝ^[n]) … : … := …`
+
+`@[jit]` compiles a function of real numbers, vectors and matrices for XLA.
+
+### Notation
+
+Notation for Mathlib's own types and operations. `⟪x, y⟫` is `dotProduct x y`, with `open Axle`.
+
+#### `ℝ^[n]    ℝ^[m, n]    ℝ^[a, b, c, …]`
+
+`ℝ^[n]` is `Fin n → ℝ`, `ℝ^[m, n]` is `Matrix (Fin m) (Fin n) ℝ`, and `ℝ^[a, b, …]` is
+`Fin a → ℝ^[b, …]`, so that the last two dimensions of a tensor form matrices.
+
+#### `A[i, j]`
+
+`X[i, j]` is entry `i, j` of a matrix.
+
+#### `T[i, j, k, …]`
+
+`T[i, j, k, …]` is an entry of a tensor of rank three or more.
+
+#### `⊞ i => e    ⊞ i j => e`
+
+`⊞ i => b` is the vector with entry `b` at `i`, and `⊞ i j => b` the matrix.
+
+#### `‖x‖₂²`
+
+The squared Euclidean norm of a vector, `x ⬝ᵥ x`, written `‖x‖₂²`.
+
+#### `Axle.normSq`
+
+```lean
+Axle.normSq {n : ℕ} (x : Fin n → ℝ) : ℝ
+```
+
+The squared Euclidean norm of a vector, `x ⬝ᵥ x`, written `‖x‖₂²`.
+
+#### `Axle.normSq_eq`
+
+```lean
+Axle.normSq_eq {n : ℕ} (x : Fin n → ℝ) : Axle.normSq x = x ⬝ᵥ x
+```
+
+`‖x‖₂²` is the dot product of `x` with itself.
+
+#### `Axle.mul_vec_eq`
+
+```lean
+Axle.mul_vec_eq {m n : ℕ} (X : Matrix (Fin m) (Fin n) ℝ) (w : Fin n → ℝ) : X * w = X.mulVec w
+```
+
+`X * w` is Mathlib's matrix–vector product.
+
+#### `Axle.nabla`
+
+```lean
+Axle.nabla {α : Type} {s : Axle.Shape} [Axle.HasShape α s] (f : α → ℝ) (x : α) : α
+```
+
+`∇ f x` is the gradient of `f` at `x`, for `x` a vector, a matrix or a tensor of any rank: at
+each position, the derivative of `f` along the tensor that is `1` there and `0` elsewhere. Where `f`
+is not differentiable, Mathlib's derivative, and so the gradient, is `0`.
+
+#### `Axle.nabla_vector`
+
+```lean
+Axle.nabla_vector {n : ℕ} (f : (Fin n → ℝ) → ℝ) (x : Fin n → ℝ) :
+  ∇ f x = fun j => (fderiv ℝ f x) (Pi.single j 1)
+```
+
+On vectors, `∇ f x` at `j` is the derivative of `f` along the unit vector `j`, as Mathlib
+writes it.
+
+#### `Axle.gradView`
+
+```lean
+Axle.gradView {s : Axle.Shape} (f : Axle.View s → ℝ) (x : Axle.View s) : Axle.View s
+```
+
+The gradient of a function of a tensor of shape `s`, read as Mathlib's types: at each position,
+the derivative of `f` along the tensor that is `1` there and `0` elsewhere.
+
+#### `Axle.HasShape`
+
+```lean
+Axle.HasShape (α : Type) (s : outParam Axle.Shape) : Type
+```
+
+The types of tensors of shape `s`: real numbers, matrices, and functions of `Fin n` to them,
+such as vectors. Each is `View s`, by `toView` and `ofView`, which are the identity.
+
+### Tensors
+
+Arrays of floats in memory, which `f.run` takes and returns.
+
+#### `Axle.Tensor`
+
+```lean
+Axle.Tensor (s : Axle.Shape) (ft : Axle.StableHLO.FloatType := Axle.StableHLO.FloatType.f32) : Type
+```
+
+A tensor of floats of type `ft` (by default `f32`), in row-major order, held in host memory or
+by XLA after a program computed it.
+
+#### `Axle.Tensor.ofList`
+
+```lean
+Axle.Tensor.ofList {s : Axle.Shape} {ft : Axle.StableHLO.FloatType} (xs : List Float) :
+  Axle.Tensor s ft
+```
+
+The tensor with entries `xs` in row-major order (missing entries `0`).
+
+#### `Axle.Tensor.fill`
+
+```lean
+Axle.Tensor.fill {s : Axle.Shape} {ft : Axle.StableHLO.FloatType} (x : ft.Scalar) : Axle.Tensor s ft
+```
+
+The tensor with every entry `x`.
+
+#### `Axle.Tensor.ofFn`
+
+```lean
+Axle.Tensor.ofFn {s : Axle.Shape} {ft : Axle.StableHLO.FloatType} (f : Axle.Index s → ft.Scalar) :
+  Axle.Tensor s ft
+```
+
+The tensor with entries `f i` (`i` in row-major order).
+
+#### `Axle.Tensor.get`
+
+```lean
+Axle.Tensor.get {s : Axle.Shape} {ft : Axle.StableHLO.FloatType} (t : Axle.Tensor s ft)
+  (i : Axle.Index s) : ft.Scalar
+```
+
+The entry at position `i`.
+
+#### `Axle.Tensor.getFlat`
+
+```lean
+Axle.Tensor.getFlat {s : Axle.Shape} {ft : Axle.StableHLO.FloatType} (t : Axle.Tensor s ft)
+  (k : Fin s.size) : ft.Scalar
+```
+
+The entry at row-major position `k`.
+
+#### `Axle.Tensor.toList`
+
+```lean
+Axle.Tensor.toList {s : Axle.Shape} {ft : Axle.StableHLO.FloatType} (t : Axle.Tensor s ft) :
+  List Float
+```
+
+All entries in row-major order, as `Float`s.
+
+#### `Axle.Tensor.rows`
+
+```lean
+Axle.Tensor.rows {ft : Axle.StableHLO.FloatType} {m n : ℕ} (t : Axle.Tensor [m, n] ft) :
+  List (List Float)
+```
+
+A matrix as its list of rows, as `Float`s.
+
+#### `Axle.StableHLO.FloatType`
+
+```lean
+Axle.StableHLO.FloatType : Type
+```
+
+The floating-point types.
+
+#### `Axle.RunsIn`
+
+```lean
+Axle.RunsIn (ft : Axle.StableHLO.FloatType) : Prop
+```
+
+The float types programs run in. `f32` is the default, chosen when nothing else fixes the float
+type.
+
+### Programs
+
+What `@[jit]` builds, `f.program`, which `f.run_computes` says computes `f`.
+
+#### `Axle.Program`
+
+```lean
+Axle.Program (ins : List Axle.Shape) (out : Axle.Shape) : Type
+```
+
+**A program**, with inputs of shapes `ins` and a result of shape `out`.
+
+#### `Axle.Program.meaning`
+
+```lean
+Axle.Program.meaning {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program ins out) :
+  Axle.ValueFn ins (Axle.Value out)
+```
+
+**What a program means**, the function of real tensors it computes, taking its inputs one by
+one.
+
+#### `Axle.Program.compile`
+
+```lean
+Axle.Program.compile {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.StableHLO.FloatType)
+  (P : Axle.Program ins out) :
+  Option (Axle.StableHLO.Prog (List.map (Axle.StableHLO.ty ft) ins) [Axle.StableHLO.ty ft out])
+```
+
+**The StableHLO program** `P` compiles to, computing in `ft`, or `none` if `P` reads a name it
+never bound or has a loop of `2³¹` steps or more. `Program.compile_isSome` proves it compiles
+otherwise (`Program.Bound`), and `@[jit]` proves that for every program it builds (`f.compiles`).
+
+#### `Axle.Program.compile_meaning`
+
+```lean
+Axle.Program.compile_meaning {ins : List Axle.Shape} {out : Axle.Shape}
+  (ft : Axle.StableHLO.FloatType) (P : Axle.Program ins out)
+  {p : Axle.StableHLO.Prog (List.map (Axle.StableHLO.ty ft) ins) [Axle.StableHLO.ty ft out]}
+  (h : Axle.Program.compile ft P = some p) (xs : Axle.Values ins) :
+  p.meaning (Axle.toVals ft xs) = Axle.StableHLO.Vals.single (Axle.ValueFn.uncurry ins P.meaning xs)
+```
+
+**What runs is what the program means.** The StableHLO program `P` compiles to, the one
+`P.run` runs, computes `P.meaning` on every input.
+
+#### `Axle.Program.Bound`
+
+```lean
+Axle.Program.Bound {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program ins out) : Bool
+```
+
+**`P` compiles** when every name it reads is bound, an input or a variable of `share` or `loop`
+in scope, and every loop has fewer than `2³¹` steps.
+
+#### `Axle.Program.compile_isSome`
+
+```lean
+Axle.Program.compile_isSome {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program ins out)
+  (h : P.Bound = true) (ft : Axle.StableHLO.FloatType) : (Axle.Program.compile ft P).isSome = true
+```
+
+**Bound programs compile**, in every float type.
+
+#### `Axle.Program.run`
+
+```lean
+Axle.Program.run {ins : List Axle.Shape} {out : Axle.Shape} {ft : Axle.StableHLO.FloatType}
+  [Axle.RunsIn ft] {G : Type} [Axle.Curry ft ins (IO (Axle.Tensor out ft)) G]
+  (P : Axle.Program ins out) : G
+```
+
+**Run a program on XLA**, in the float type of its tensors (`f32` by default). It runs the
+StableHLO the program compiles to (`Program.compile_meaning`), compiled by XLA once and cached.
+
+#### `Axle.Program.stablehlo`
+
+```lean
+Axle.Program.stablehlo {ins : List Axle.Shape} {out : Axle.Shape} {ft : Axle.StableHLO.FloatType}
+  [Axle.RunsIn ft] (P : Axle.Program ins out) : String
+```
+
+The StableHLO module `P.run` runs, in `ft`.
+
+#### `Axle.Program.xla`
+
+```lean
+Axle.Program.xla {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.StableHLO.FloatType)
+  (P : Axle.Program ins out) : Axle.ValueFn ins (Axle.Value out)
+```
+
+**What `P.run` returns**, on exact values, when it returns. That is what XLA computes
+(`StableHLO.exec`) running the StableHLO `P` compiles to, in `ft`. If `P` does not compile, `P.run`
+fails instead of returning, and this is `P.meaning`.
+
+#### `Axle.Program.xla_eq`
+
+```lean
+Axle.Program.xla_eq {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.StableHLO.FloatType)
+  (P : Axle.Program ins out) : Axle.Program.xla ft P = P.meaning
+```
+
+**What runs computes the program.** What `P.run` returns, when it returns, is `P.meaning`. This
+follows from `StableHLO.xla_computes`, which rests on Axle's axioms, that XLA computes the meaning of
+the StableHLO Axle prints.
+
+### Inside programs
+
+Expressions, their operations, and the proofs that compiling and differentiating them are correct.
+
+#### `Axle.Expr`
+
+```lean
+Axle.Expr : Axle.Shape → Type
+```
+
+**Expressions**, the expression of a program for a tensor of shape `s`.
+
+#### `Axle.FOp`
+
+```lean
+Axle.FOp : List Axle.Shape → Axle.Shape → Type
+```
+
+**The operations of programs**, on tensors of real numbers, with the shapes of their
+inputs and of their result. Each compiles to one StableHLO operation, or a few.
+
+#### `Axle.FOp.meaning`
+
+```lean
+Axle.FOp.meaning {ins : List Axle.Shape} {s : Axle.Shape} :
+  Axle.FOp ins s → Axle.Values ins → Axle.Value s
+```
+
+**What an operation means**, its exact result on exact inputs.
+
+#### `Axle.FOp.emit`
+
+```lean
+Axle.FOp.emit (ft : Axle.StableHLO.FloatType) {Δ : Axle.StableHLO.Scope}
+  {r : List Axle.StableHLO.TensorType} {ins : List Axle.Shape} {s : Axle.Shape} :
+  Axle.FOp ins s →
+    Axle.StableHLO.Args Δ (List.map (Axle.StableHLO.ty ft) ins) →
+      Axle.Cont Δ (Axle.StableHLO.ty ft s) r → Option (Axle.StableHLO.Prog Δ r)
+```
+
+The StableHLO of an operation, applied to `xs`, then `K`.
+
+#### `Axle.FOp.emit_spec`
+
+```lean
+Axle.FOp.emit_spec {ft : Axle.StableHLO.FloatType} {Δ : Axle.StableHLO.Scope}
+  {r : List Axle.StableHLO.TensorType} {ins : List Axle.Shape} {s : Axle.Shape} (o : Axle.FOp ins s)
+  (xs : Axle.StableHLO.Args Δ (List.map (Axle.StableHLO.ty ft) ins))
+  (K : Axle.Cont Δ (Axle.StableHLO.ty ft s) r) (ρ : Axle.StableHLO.Vals Δ)
+  (Φ : Axle.Value s → Axle.StableHLO.Vals r) {p : Axle.StableHLO.Prog Δ r} :
+  Axle.ContSpec K ρ Φ →
+    Axle.FOp.emit ft o xs K = some p →
+      p.meaning ρ = Φ (o.meaning (Axle.ofVals ft (Axle.StableHLO.Args.get ρ xs)))
+```
+
+
+
+#### `Axle.Expr.compile_spec`
+
+```lean
+Axle.Expr.compile_spec {ft : Axle.StableHLO.FloatType} {r : List Axle.StableHLO.TensorType}
+  {s : Axle.Shape} (e : Axle.Expr s) (Γ : Axle.StableHLO.Scope) (σ : Axle.NameMap ft Γ)
+  (K : Axle.Cont Γ (Axle.StableHLO.ty ft s) r) (ρN : Axle.NEnv) (ρ : Axle.StableHLO.Vals Γ)
+  (Φ : Axle.Value s → Axle.StableHLO.Vals r) {p : Axle.StableHLO.Prog Γ r} :
+  σ.Consistent ρN ρ →
+    Axle.ContSpec K ρ Φ →
+      Axle.Expr.compile ft e Γ σ K = some p → p.meaning ρ = Φ (Axle.Expr.eval ρN e)
+```
+
+
+
+#### `Axle.back`
+
+```lean
+Axle.back (x : Axle.Ident) (sx : Axle.Shape) {t : Axle.Shape} :
+  Axle.Expr t → Axle.Expr t → Axle.Expr sx
+```
+
+**The backward pass**, the cotangent of `x : sx`, given the cotangent `ct` of `e`. Programs
+that are not made of operations alone (`Supported`) get `0`, and the compiler rejects their
+gradient.
+
+#### `Axle.back_gradient`
+
+```lean
+Axle.back_gradient {x : Axle.Ident} {sx : Axle.Shape} {ρ : Axle.NEnv} {v : Axle.Value sx}
+  (e : Axle.Expr []) (hs : Axle.Supported e = true) (hw : Axle.WellBound e = true)
+  (hx : (sx, x) ∉ e.binders) (hm : Axle.Smooth (ρ.set sx x v) e) :
+  Axle.Expr.eval (ρ.set sx x v) (Axle.back x sx e (Axle.Expr.cst [] 1)) =
+    Axle.gradientOf (fun w => Axle.Expr.eval (ρ.set sx x w) e ()) v
+```
+
+**The backward pass computes the gradient** of a scalar program made of operations and shared
+values that are differentiable at their inputs, whose shared variables are bound once and not read
+outside their binder, other than `x`.
+
+#### `Axle.Gradable`
+
+```lean
+Axle.Gradable {t : Axle.Shape} : Axle.Expr t → Bool
+```
+
+A program whose gradient the reifier compiles, made of operations and shared values, with no
+absolute value, square root or sign, and dividing only by nonzero constants.
+
+#### `Axle.StableHLO.Op.meaning`
+
+```lean
+Axle.StableHLO.Op.meaning {ins : List Axle.StableHLO.TensorType} {t : Axle.StableHLO.TensorType} :
+  Axle.StableHLO.Op ins t → Axle.StableHLO.Vals ins → t.Val
+```
+
+**What an operation means**, its exact result on exact operands. Each clause is the
+specification's description of the operation, read over the real numbers, and is reviewed against
+its section, linked below.
+
+* `constant` ([spec](https://openxla.org/stablehlo/spec#constant)) has every entry the literal `c`.
+* `iota` ([spec](https://openxla.org/stablehlo/spec#iota)) has at each position its coordinate along `dim`, counting from zero.
+* `unary` ([negate](https://openxla.org/stablehlo/spec#negate), [abs](https://openxla.org/stablehlo/spec#abs), [sqrt](https://openxla.org/stablehlo/spec#sqrt),
+  [exponential](https://openxla.org/stablehlo/spec#exponential), [sign](https://openxla.org/stablehlo/spec#sign)) applies the function at each position.
+* `binary` ([add](https://openxla.org/stablehlo/spec#add), [subtract](https://openxla.org/stablehlo/spec#subtract), [multiply](https://openxla.org/stablehlo/spec#multiply),
+  [divide](https://openxla.org/stablehlo/spec#divide)) applies the function to the two entries at each position.
+* `compare` ([spec](https://openxla.org/stablehlo/spec#compare)) says at each position whether the two entries compare as
+  `comparison_direction` says.
+* `select` ([spec](https://openxla.org/stablehlo/spec#select)) takes at each position the entry of `on_true` where `pred` is true
+  and of `on_false` where it is false.
+* `broadcast` ([spec](https://openxla.org/stablehlo/spec#broadcast_in_dim)) is `broadcast_in_dim` with `broadcast_dimensions` the
+  trailing dimensions, so entry `[i, j]` of the result, for `i` in the new leading dimensions `s`,
+  is entry `[j]` of the operand.
+* `dotGeneral` ([spec](https://openxla.org/stablehlo/spec#dot_general)), with batch dimensions `b` leading in both operands and
+  contracting dimensions `k`, has at `[p, i, j]` the sum over `l` of `x[p, i, l] · y[p, l, j]`.
+* `transpose` ([spec](https://openxla.org/stablehlo/spec#transpose)) is the permutation that keeps `b` and swaps the blocks `s` and
+  `t`, so entry `[p, j, i]` of the result is entry `[p, i, j]` of the operand.
+* `dynamicSlice` ([spec](https://openxla.org/stablehlo/spec#dynamic_slice)) is one slice along the leading dimension, at the start
+  index clamped to `0, …, n - 1`, as the specification clamps start indices so that the slice fits.
+* `reshape` ([spec](https://openxla.org/stablehlo/spec#reshape)) keeps the entries in row-major order, as the specification does.
+
+### The assumptions
+
+Axle's axioms, in `Axle/Trusted/Axioms.lean`, and what follows from them.
+
+#### `Axle.StableHLO.exec`
+
+```lean
+Axle.StableHLO.exec {ins out : List Axle.StableHLO.TensorType} (p : Axle.StableHLO.Prog ins out) :
+  Axle.StableHLO.Vals ins → Axle.StableHLO.Vals out
+```
+
+What XLA computes, running the module Axle prints for `p` (`Prog.toModule`), as `Program.run`
+does, on inputs of types `ins`, as results of types `out`, on exact values.
+
+#### `Axle.StableHLO.spec.op`
+
+```lean
+Axle.StableHLO.spec.op {ins : List Axle.StableHLO.TensorType} {t : Axle.StableHLO.TensorType}
+  (o : Axle.StableHLO.Op ins t) : Axle.StableHLO.Vals ins → t.Val
+```
+
+What the StableHLO specification says the operation `o`, as Axle prints it (`Op.mlir`), computes
+from operands of types `ins`, as a value of type `t`, on exact values.
+
+#### `Axle.StableHLO.spec.module`
+
+```lean
+Axle.StableHLO.spec.module {ins out : List Axle.StableHLO.TensorType}
+  (p : Axle.StableHLO.Prog ins out) : Axle.StableHLO.Vals ins → Axle.StableHLO.Vals out
+```
+
+What the StableHLO specification says the module Axle prints for `p` (`Prog.toModule`) computes
+from inputs of types `ins`, as results of types `out`, on exact values.
+
+#### `Axle.StableHLO.spec_constant`
+
+```lean
+Axle.StableHLO.spec_constant (t : Axle.StableHLO.TensorType) (c : t.elem.Lit) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.constant t c) = (Axle.StableHLO.Op.constant t c).meaning
+```
+
+`stablehlo.constant`, as Axle prints it, is a tensor with every entry the literal `c`, read as an
+exact value. For a float that is the literal itself. Axle prints the nearest float, and rounding to
+it is outside the axioms like every other rounding ([specification](https://openxla.org/stablehlo/spec#constant)).
+
+#### `Axle.StableHLO.spec_iota`
+
+```lean
+Axle.StableHLO.spec_iota (s : Axle.Shape) (dim : Fin (List.length s)) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.iota s dim) = (Axle.StableHLO.Op.iota s dim).meaning
+```
+
+`stablehlo.iota` along dimension `dim` is the `i32` tensor whose entry at each position is that
+position's coordinate along `dim` ([specification](https://openxla.org/stablehlo/spec#iota)).
+
+#### `Axle.StableHLO.spec_negate`
+
+```lean
+Axle.StableHLO.spec_negate (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.negate ft s) =
+    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.negate ft s).meaning
+```
+
+`stablehlo.negate` computes `-x` at each position ([specification](https://openxla.org/stablehlo/spec#negate)).
+
+#### `Axle.StableHLO.spec_abs`
+
+```lean
+Axle.StableHLO.spec_abs (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.abs ft s) =
+    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.abs ft s).meaning
+```
+
+`stablehlo.abs` computes `|x|` at each position ([specification](https://openxla.org/stablehlo/spec#abs)).
+
+#### `Axle.StableHLO.spec_sqrt`
+
+```lean
+Axle.StableHLO.spec_sqrt (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sqrt ft s) =
+    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sqrt ft s).meaning
+```
+
+`stablehlo.sqrt` computes `√x` at each position, for `x ≥ 0`. Where `x < 0` the specification
+says NaN and the model says `0`, and Axle's theorems say nothing about such inputs
+([specification](https://openxla.org/stablehlo/spec#sqrt)).
+
+#### `Axle.StableHLO.spec_exponential`
+
+```lean
+Axle.StableHLO.spec_exponential (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.exponential ft s) =
+    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.exponential ft s).meaning
+```
+
+`stablehlo.exponential` computes `exp x` at each position
+([specification](https://openxla.org/stablehlo/spec#exponential)).
+
+#### `Axle.StableHLO.spec_sign`
+
+```lean
+Axle.StableHLO.spec_sign (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sign ft s) =
+    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sign ft s).meaning
+```
+
+`stablehlo.sign` computes `-1`, `0` or `1` at each position, as `x` is negative, zero or positive
+([specification](https://openxla.org/stablehlo/spec#sign)).
+
+#### `Axle.StableHLO.spec_add`
+
+```lean
+Axle.StableHLO.spec_add (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.add ft s) =
+    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.add ft s).meaning
+```
+
+`stablehlo.add` computes `x + y` at each position ([specification](https://openxla.org/stablehlo/spec#add)).
+
+#### `Axle.StableHLO.spec_subtract`
+
+```lean
+Axle.StableHLO.spec_subtract (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.subtract ft s) =
+    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.subtract ft s).meaning
+```
+
+`stablehlo.subtract` computes `x - y` at each position
+([specification](https://openxla.org/stablehlo/spec#subtract)).
+
+#### `Axle.StableHLO.spec_multiply`
+
+```lean
+Axle.StableHLO.spec_multiply (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.multiply ft s) =
+    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.multiply ft s).meaning
+```
+
+`stablehlo.multiply` computes `x · y` at each position
+([specification](https://openxla.org/stablehlo/spec#multiply)).
+
+#### `Axle.StableHLO.spec_divide`
+
+```lean
+Axle.StableHLO.spec_divide (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.divide ft s) =
+    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.divide ft s).meaning
+```
+
+`stablehlo.divide` computes `x / y` at each position, for `y ≠ 0`. Where `y = 0` the
+specification says infinity or NaN and the model says `0`, and Axle's theorems say nothing about
+such inputs ([specification](https://openxla.org/stablehlo/spec#divide)).
+
+#### `Axle.StableHLO.spec_compare_eq`
+
+```lean
+Axle.StableHLO.spec_compare_eq (t : Axle.StableHLO.TensorType) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.compare Axle.StableHLO.CompareDir.eq t) =
+    (Axle.StableHLO.Op.compare Axle.StableHLO.CompareDir.eq t).meaning
+```
+
+`stablehlo.compare` with `EQ` computes, at each position, whether `x = y`
+([specification](https://openxla.org/stablehlo/spec#compare)).
+
+#### `Axle.StableHLO.spec_select`
+
+```lean
+Axle.StableHLO.spec_select (t : Axle.StableHLO.TensorType) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.select t) = (Axle.StableHLO.Op.select t).meaning
+```
+
+`stablehlo.select` computes, at each position, `y` where the predicate `p` is true and `z` where
+it is false ([specification](https://openxla.org/stablehlo/spec#select)).
+
+#### `Axle.StableHLO.spec_broadcast`
+
+```lean
+Axle.StableHLO.spec_broadcast (e : Axle.StableHLO.ElemType) (s t : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.broadcast e s t) =
+    (Axle.StableHLO.Op.broadcast e s t).meaning
+```
+
+`stablehlo.broadcast_in_dim` onto new leading dimensions `s` repeats a tensor of shape `t`. Entry
+`[i, j]` of the result, for positions `i` of `s` and `j` of `t`, is entry `[j]` of the operand
+([specification](https://openxla.org/stablehlo/spec#broadcast_in_dim)).
+
+#### `Axle.StableHLO.spec_dotGeneral`
+
+```lean
+Axle.StableHLO.spec_dotGeneral (ft : Axle.StableHLO.FloatType) (b m k n : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.dotGeneral ft b m k n) =
+    (Axle.StableHLO.Op.dotGeneral ft b m k n).meaning
+```
+
+`stablehlo.dot_general` with batch dimensions `b` and contracting dimensions `k` computes, for each
+batch position `p`, position `i` of `m` and position `j` of `n`, the sum over positions `l` of
+`k` of `x[p, i, l] · y[p, l, j]` ([specification](https://openxla.org/stablehlo/spec#dot_general)).
+
+#### `Axle.StableHLO.spec_transpose`
+
+```lean
+Axle.StableHLO.spec_transpose (e : Axle.StableHLO.ElemType) (b s t : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.transpose e b s t) =
+    (Axle.StableHLO.Op.transpose e b s t).meaning
+```
+
+`stablehlo.transpose` keeping the leading dimensions `b` and swapping blocks `s` and `t` computes
+the tensor whose entry `[p, j, i]`, for positions `p` of `b`, `j` of `t` and `i` of `s`, is entry
+`[p, i, j]` of the operand ([specification](https://openxla.org/stablehlo/spec#transpose)).
+
+#### `Axle.StableHLO.spec_dynamicSlice`
+
+```lean
+Axle.StableHLO.spec_dynamicSlice (e : Axle.StableHLO.ElemType) (n : ℕ) (s : Axle.Shape) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.dynamicSlice e n s) =
+    (Axle.StableHLO.Op.dynamicSlice e n s).meaning
+```
+
+`stablehlo.dynamic_slice` of one entry along the leading dimension, at an `i32` start `k`, computes
+the slice `x[c]`, where `c` is `k` clamped to `0, …, n - 1`
+([specification](https://openxla.org/stablehlo/spec#dynamic_slice)).
+
+#### `Axle.StableHLO.spec_reshape`
+
+```lean
+Axle.StableHLO.spec_reshape (t : Axle.StableHLO.TensorType) (s : Axle.Shape)
+  (h : t.shape.size = s.size) :
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.reshape t s h) =
+    (Axle.StableHLO.Op.reshape t s h).meaning
+```
+
+`stablehlo.reshape` computes a tensor of shape `s` with the same entries in row-major order. Entry
+number `q` of the result, counting in row-major order, is entry number `q` of the operand
+([specification](https://openxla.org/stablehlo/spec#reshape)).
+
+#### `Axle.StableHLO.spec_module`
+
+```lean
+Axle.StableHLO.spec_module {ins out : List Axle.StableHLO.TensorType}
+  (p : Axle.StableHLO.Prog ins out) :
+  Axle.StableHLO.spec.module p =
+    Axle.StableHLO.Prog.meaningWith (fun {ins} {t} o => Axle.StableHLO.spec.op o) p
+```
+
+A module Axle prints computes what the specification says its `func.func @main` does. It applies
+each operation in order, names each value once and uses it later, runs the body of each
+`stablehlo.while` while its `i32` counter, from `0`, is below its bound, and gives its results with
+`return`. In Lean, that is the program's meaning with each operation meaning what the specification
+says it computes ([specification](https://openxla.org/stablehlo/spec#programs)).
+
+#### `Axle.StableHLO.xla_implements_spec`
+
+```lean
+Axle.StableHLO.xla_implements_spec {ins out : List Axle.StableHLO.TensorType}
+  (p : Axle.StableHLO.Prog ins out) : Axle.StableHLO.exec p = Axle.StableHLO.spec.module p
+```
+
+XLA, running a module Axle prints, computes what the StableHLO specification says it computes,
+on exact values. This is the one claim about XLA rather than about Axle, that XLA implements the
+specification. That it does so in `f32` or `f64`, rounding each operation, is outside the axioms.
+
+#### `Axle.StableHLO.xla_computes`
+
+```lean
+Axle.StableHLO.xla_computes {ins out : List Axle.StableHLO.TensorType}
+  (p : Axle.StableHLO.Prog ins out) : Axle.StableHLO.exec p = p.meaning
+```
+
+**XLA computes what a program means.** Running the StableHLO Axle prints for a program computes,
+on exact values, the program's meaning.

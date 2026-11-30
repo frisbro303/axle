@@ -3,11 +3,13 @@ import Lean.Meta.Instances
 
 /-! # Generating the reference and the list of axioms
 
-`lake env lean docs/generate.lean` writes `docs/reference.typ`, the reference of everything users
-work with, each declaration's signature and docstring in sections, and `docs/axioms.typ`, Axle's
-axioms as the page on trust lists them. It fails if a documented declaration of a module users work
-with is missing from the reference. The Documentation workflow runs it before building the site,
-and the Checks workflow runs it to check the reference is complete. -/
+`lake env lean docs/generate.lean` writes, in Markdown, `docs/src/reference.md`, the reference of
+everything users work with, each declaration's signature and docstring in sections,
+`docs/src/axioms.md`, Axle's axioms as the page on trust lists them, and `AGENTS.md`, the guide for
+coding agents with the whole documentation. It fails if a documented declaration of a module users
+work with is missing from the reference. `docs/build.sh` runs it before building the site with
+mdBook, and the Checks workflow runs it to check the reference is complete and `AGENTS.md` up to
+date. -/
 
 open Lean Meta
 
@@ -88,60 +90,20 @@ def userFacing : CoreM (Array Name) := do
     out := out.push n
   return out.qsort (·.toString < ·.toString)
 
-/-- Plain text escaped for Typst, with Markdown's `**bold**` as Typst's `*bold*`. -/
-def typstPlain (t : String) : String :=
-  let t := t.replace "\\" "\\\\"
-  let t := ["#", "$", "@", "<", "_", "~"].foldl (fun t c => t.replace c ("\\" ++ c)) t
-  t.replace "**" "*"
-
-/-- Text outside code as Typst, with Markdown's links `[text](url)` as Typst's links: `done` is
-what is converted, `cs` what is left. -/
-partial def typstLinks (done : String) (cs : List Char) : String :=
-  match cs with
-  | [] => done
-  | '[' :: rest =>
-    let text := rest.takeWhile (· ≠ ']')
-    match rest.drop text.length with
-    | ']' :: '(' :: more =>
-      let url := more.takeWhile (· ≠ ')')
-      match more.drop url.length with
-      | ')' :: after =>
-        typstLinks (done ++ s!"#link(\"{String.ofList url}\")[{typstPlain (String.ofList text)}]") after
-      | _ => typstLinks (done ++ "\\[") rest
-    | _ => typstLinks (done ++ "\\[") rest
-  | c :: rest =>
-    let plain := (c :: rest).takeWhile (· ≠ '[')
-    let plain := if plain.isEmpty then [c] else plain
-    typstLinks (done ++ typstPlain (String.ofList plain)) ((c :: rest).drop plain.length)
-
-/-- Text outside code, as Typst. -/
-def typstText (t : String) : String := typstLinks "" t.toList
-
-/-- A docstring, written in Markdown, as Typst: code is kept as it is, the text between is
-escaped, and Markdown's list items `* ` are Typst's `- `. -/
-def typstDoc (doc : String) : String :=
-  let blocks := doc.splitOn "```"
-  String.intercalate "```" <| blocks.mapIdx fun i b =>
-    if i % 2 == 1 then b
-    else
-      let b := "\n".intercalate ((b.splitOn "\n").map fun l =>
-        if l.startsWith "* " then "- " ++ (l.drop 2).toString else l)
-      String.intercalate "`" <| (b.splitOn "`").mapIdx fun j t => if j % 2 == 1 then t else typstText t
-
-/-- One entry as Typst. -/
+/-- One entry, in Markdown. -/
 def entry (e : Entry) : MetaM String := do
-  let doc := (typstDoc ((← findDocString? (← getEnv) e.name).getD "")).trimAscii.toString
+  let doc := ((← findDocString? (← getEnv) e.name).getD "").trimAscii.toString
   match e.form with
-  | some f => return s!"== `{f}` <code:{e.name}>\n\n{doc}\n"
+  | some f => return s!"### `{f}`\n\n{doc}\n"
   | none =>
     let sig := (← PrettyPrinter.ppSignature e.name).fmt.pretty 100
-    return s!"== `{e.name}` <code:{e.name}>\n\n```lean\n{sig}\n```\n\n{doc}\n"
+    return s!"### `{e.name}`\n\n```lean\n{sig}\n```\n\n{doc}\n"
 
-/-- The reference as a page of the documentation. -/
+/-- The reference, a page of the documentation. -/
 def render : MetaM String := do
-  let mut out := "#import \"@local/tdg:0.1.0\": *\n#show: docs.doc.with(\"reference\", title: \"Reference\", order: 9,\n  description: \"Everything you use to write and run numerical functions, from Axle's docstrings.\")\n\nEverything you use, generated from Axle's docstrings. What `@[jit] def f` declares is in\n#link(\"/functions/\")[writing functions].\n"
+  let mut out := "# Reference\n\nEverything you use, generated from Axle's docstrings. What `@[jit] def f` declares is in\n[writing functions](functions.md).\n"
   for (title, intro, entries) in sections do
-    out := out ++ s!"\n= {title}\n\n{typstDoc intro}\n"
+    out := out ++ s!"\n## {title}\n\n{intro}\n"
     for e in entries do
       out := out ++ "\n" ++ (← entry e)
   return out
@@ -163,14 +125,49 @@ def axiomParts : List (String × List Name) :=
 def renderAxioms : MetaM String := do
   let mut out := ""
   for (title, names) in axiomParts do
-    out := out ++ s!"== {title}\n"
+    out := out ++ s!"### {title}\n"
     for n in names do
-      let doc := (typstDoc ((← findDocString? (← getEnv) n).getD "")).trimAscii.toString
+      let doc := ((← findDocString? (← getEnv) n).getD "").trimAscii.toString
       let sig ← withTheReader Core.Context (fun ctx => { ctx with
           openDecls := [.simple `Axle [], .simple `Axle.StableHLO []] }) do
         return (← PrettyPrinter.ppSignature n).fmt.pretty 80
       out := out ++ s!"\n{doc}\n\n```lean\naxiom {sig}\n```\n"
     out := out ++ "\n"
+  return out
+
+/-- Where the site is published. -/
+def siteUrl : String := "https://frisbro303.github.io/axle/"
+
+/-- The pages of the documentation, in the order of its table of contents (`docs/src/SUMMARY.md`). -/
+def pages (summary : String) : List String :=
+  (summary.splitOn "\n").filterMap fun l =>
+    match (l.splitOn "](").drop 1 with
+    | rest :: _ => some ((rest.splitOn ")").headD "")
+    | [] => none
+
+/-- A page as part of `AGENTS.md`: its headings one level down, the axioms in place of their
+include, no images, and links to other pages as links to the site. -/
+def forAgents (page axioms : String) (names : List String) : String := Id.run do
+  let page := page.replace "{{#include axioms.md}}" axioms
+  let page := names.foldl (fun t n =>
+    t.replace s!"]({n}" s!"]({siteUrl}{(n.dropEnd 3).toString}.html") page
+  let mut out := #[]
+  let mut code := false
+  for l in page.splitOn "\n" do
+    if l.startsWith "```" then code := !code
+    if !code && (l.startsWith "<img" || l.startsWith "<p class=\"caption\">") then continue
+    out := out.push (if !code && l.startsWith "#" then "#" ++ l else l)
+  return "\n".intercalate out.toList
+
+/-- `AGENTS.md`, the guide for coding agents, `docs/agents.md`, then every page of the
+documentation and the reference, in Markdown. -/
+def agents (axioms reference : String) : IO String := do
+  let names := pages (← IO.FS.readFile "docs/src/SUMMARY.md")
+  let mut out := (← IO.FS.readFile "docs/agents.md").trimAscii.toString ++
+    "\n\n# The documentation\n\nThe documentation, as published at " ++ siteUrl ++ ".\n"
+  for n in names do
+    let text ← if n == "reference.md" then pure reference else IO.FS.readFile s!"docs/src/{n}"
+    out := out ++ "\n" ++ (forAgents text.trimAscii.toString axioms names) ++ "\n"
   return out
 
 /-- The documented user-facing declarations the reference does not list. -/
@@ -195,5 +192,8 @@ end Axle.Docs
   let missing ← Axle.Docs.missing
   unless missing.isEmpty do
     throwError m!"documented declarations missing from the reference: {missing}"
-  Axle.Docs.write "docs/reference.typ" (← Axle.Docs.render)
-  Axle.Docs.write "docs/axioms.typ" (← Axle.Docs.renderAxioms)
+  let reference ← Axle.Docs.render
+  let axioms ← Axle.Docs.renderAxioms
+  Axle.Docs.write "docs/src/reference.md" reference
+  Axle.Docs.write "docs/src/axioms.md" axioms
+  Axle.Docs.write "AGENTS.md" (← Axle.Docs.agents axioms reference)

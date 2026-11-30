@@ -1,0 +1,13 @@
+.diagram-light, .diagram-dark {
+  display: block;
+  margin: 1.5em auto 0.5em;
+  max-width: 100%;
+}
+.diagram-dark { display: none; }
+html.navy .diagram-light, html.coal .diagram-light, html.ayu .diagram-light { display: none; }
+html.navy .diagram-dark, html.coal .diagram-dark, html.ayu .diagram-dark { display: block; }
+p.caption {
+  text-align: center;
+  font-size: 0.9em;
+  opacity: 0.75;
+}

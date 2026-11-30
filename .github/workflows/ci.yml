@@ -76,7 +76,7 @@ jobs:
             exit 1
           fi
 
-      - name: Check that the reference is complete, and the generator wrote only the documentation
+      - name: Check that the reference is complete, the generator wrote only the documentation, and AGENTS.md is up to date
         run: |
           state() { git status --porcelain --ignored --untracked-files=all | sort; }
           before=$(state)
@@ -89,6 +89,10 @@ jobs:
             echo "$outside"
             exit 1
           fi
+          if ! git diff --exit-code --stat AGENTS.md; then
+            echo "AGENTS.md is out of date. Run lake env lean docs/generate.lean and commit it."
+            exit 1
+          fi
 
       - name: Compile the documentation's Lean examples
         shell: python3 {0}
@@ -97,8 +101,8 @@ jobs:
           out = pathlib.Path(".lake/doc-examples")
           out.mkdir(parents=True, exist_ok=True)
           failed = False
-          for page in sorted(pathlib.Path("docs").glob("*.typ")):
-              if page.name in ("reference.typ", "axioms.typ", "site.typ"):
+          for page in sorted(pathlib.Path("docs/src").glob("*.md")):
+              if page.name in ("reference.md", "axioms.md", "SUMMARY.md"):
                   continue
               blocks = re.findall(r"^```lean\n(.*?)^```", page.read_text(), re.M | re.S)
               if not blocks:

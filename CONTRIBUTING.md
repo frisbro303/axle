@@ -1,7 +1,7 @@
 # Contributing to Axle
 
 Coding agents also read [`AGENTS.md`](AGENTS.md).
-[Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants/) lists every check
+[Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants.html) lists every check
 and how to change each on purpose.
 
 ## Before a pull request
@@ -22,7 +22,7 @@ CI checks every commit's message.
   `Trusted: <what changed, and why it still matches StableHLO>`.
 - A commit that changes a check has a line `Checks: <what changed, and why>`. The checks are the
   workflows, the hooks, `scripts/check_commits.py`, `docs/generate.lean`, the tests listed in
-  `scripts/check_commits.py`, the toolchain and dependencies, this file and `AGENTS.md`.
+  `scripts/check_commits.py`, the toolchain and dependencies, this file and `docs/agents.md`, the rules of `AGENTS.md`.
 - No commit credits a coding agent.
 
 A failing check is fixed in the code. A weaker statement or a golden text updated to match new
@@ -42,7 +42,7 @@ functionality compiles to existing operations and touches neither the trusted ba
 
 1. Prove the lemma that the expression the rule builds, viewed as Mathlib's types, is the construct.
 2. Add the rule. It must be decided by the shape of the term, without search.
-3. Add a function using it to `Tests/Jit.lean`, run on XLA, and a row to `docs/functions.typ`.
+3. Add a function using it to `Tests/Jit.lean`, run on XLA, and a row to `docs/src/functions.md`.
 
 The kernel checks what the reifier assembles, so a wrong rule fails rather than miscompiles.
 

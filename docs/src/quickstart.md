@@ -1,6 +1,4 @@
-#import "@local/tdg:0.1.0": *
-#show: docs.doc.with("quickstart", title: "Quickstart", order: 3,
-  description: "One function, written, run on XLA, and proved about.")
+# Quickstart
 
 How far the columns of a 4 × 3 matrix are from orthonormal, as a function marked `@[jit]`.
 

@@ -2,5 +2,6 @@
 .DS_Store
 site/
 /results/
-docs/reference.typ
-docs/axioms.typ
+docs/src/reference.md
+docs/src/axioms.md
+docs/src/diagrams/

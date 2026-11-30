@@ -1,0 +1,31 @@
+[book]
+title = "Axle"
+description = "Fast Verified Numerics: Mathlib functions compiled for XLA, with a proof that what runs is what you wrote."
+language = "en"
+src = "src"
+
+[build]
+build-dir = "../site"
+create-missing = false
+
+[output.html]
+site-url = "/axle/"
+git-repository-url = "https://github.com/frisbro303/axle"
+edit-url-template = "https://github.com/frisbro303/axle/edit/main/docs/{path}"
+additional-css = ["theme/axle.css"]
+default-theme = "light"
+preferred-dark-theme = "navy"
+no-section-label = true
+
+[output.html.search]
+enable = true
+
+[output.html.redirect]
+"/install/index.html" = "../install.html"
+"/quickstart/index.html" = "../quickstart.html"
+"/functions/index.html" = "../functions.html"
+"/architecture/index.html" = "../architecture.html"
+"/trust/index.html" = "../trust.html"
+"/invariants/index.html" = "../invariants.html"
+"/performance/index.html" = "../performance.html"
+"/reference/index.html" = "../reference.html"

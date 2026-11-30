@@ -92,7 +92,7 @@ noncomputable def sq (v : ℝ^[3]) : ℝ := ⟪v, v⟫
 error: Axle can differentiate only functions without `|·|`, `Real.sqrt`, division by a non-constant, or loops:
   ∇ (fun x => ∑ i, |x i|) x
 
-`@[jit]` compiles the constructs listed at https://frisbro303.github.io/axle/functions/
+`@[jit]` compiles the constructs listed at https://frisbro303.github.io/axle/functions.html
 -/
 #guard_msgs in @[jit] def dabs (x : ℝ^[3]) : ℝ^[3] := ∇ (fun x => ∑ i, |x i|) x
 
@@ -102,7 +102,7 @@ error: Axle can differentiate only functions without `|·|`, `Real.sqrt`, divisi
 error: Axle cannot compile
   Real.log (x 0)
 
-`@[jit]` compiles the constructs listed at https://frisbro303.github.io/axle/functions/
+`@[jit]` compiles the constructs listed at https://frisbro303.github.io/axle/functions.html
 -/
 #guard_msgs in @[jit] def logFirst (x : ℝ^[3]) : ℝ := Real.log (x 0)
 

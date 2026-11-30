@@ -39,30 +39,28 @@ jobs:
           restore-keys: |
             lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.lean') }}-
 
-      - name: Generate the reference and the list of axioms
+      - name: Fetch prebuilt Mathlib, and build Axle
         run: |
           lake exe cache get
           lake build Axle
-          lake env lean docs/generate.lean
 
       - uses: typst-community/setup-typst@v5
         with:
           typst-version: 0.15.0
 
-      - name: Install tdg
+      - name: Install mdBook
         run: |
-          git clone --quiet https://github.com/frisbro303/tdg "$RUNNER_TEMP/tdg"
-          git -C "$RUNNER_TEMP/tdg" checkout --quiet 156ebd1aec01af95cd135664e6718bb1dd9157ff
-          mkdir -p ~/.local/share/typst/packages/local/tdg
-          cp -R "$RUNNER_TEMP/tdg/typst" ~/.local/share/typst/packages/local/tdg/0.1.0
+          curl -sSfL -o "$RUNNER_TEMP/mdbook.tar.gz" \
+            https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-unknown-linux-gnu.tar.gz
+          echo "3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7  $RUNNER_TEMP/mdbook.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/mdbook.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
       - name: Install the diagrams' font
         run: sudo apt-get install --yes --no-install-recommends fonts-inter
 
       - name: Build the documentation
-        run: |
-          typst compile --features html,bundle --format bundle docs/site.typ site
-
+        run: docs/build.sh
 
       - uses: actions/configure-pages@v6
 
