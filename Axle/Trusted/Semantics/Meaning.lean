@@ -75,10 +75,6 @@ noncomputable def BinaryFn.eval : BinaryFn → ℝ → ℝ → ℝ
   | .multiply, x, y => x * y
   | .divide, x, y => x / y
 
-/-- What a reduction computes, from the initial value `z`. -/
-noncomputable def ReduceFn.eval {ι : Type} [Fintype ι] : ReduceFn → ℝ → (ι → ℝ) → ℝ
-  | .add, z, f => z + ∑ j, f j
-
 /-- A comparison in a linear order. -/
 noncomputable def CompareDir.evalIn {α : Type} [LinearOrder α] : CompareDir → α → α → Bool
   | .eq, a, b => decide (a = b)
@@ -114,8 +110,6 @@ its section:
   contracting dimensions `k`, entry `[p, i, j]` is the sum over `l` of `x[p, i, l] · y[p, l, j]`.
 * `transpose` ([spec](https://openxla.org/stablehlo/spec#transpose)): the permutation that keeps `b` and swaps the blocks `s` and
   `t`, so entry `[p, j, i]` of the result is entry `[p, i, j]` of the operand.
-* `reduce` ([spec](https://openxla.org/stablehlo/spec#reduce)): with `stablehlo.add` as the body, over the trailing dimensions
-  `t`, entry `[i]` is the initial value plus the sum over `j` of `x[i, j]`.
 * `dynamicSlice` ([spec](https://openxla.org/stablehlo/spec#dynamic_slice)): one slice along the leading dimension, at the start
   index clamped to `0, …, n - 1`, as the specification clamps start indices so that the slice fits.
 * `reshape` ([spec](https://openxla.org/stablehlo/spec#reshape)): the same entries in row-major order, which the specification
@@ -136,7 +130,6 @@ noncomputable def Op.meaning : {ins : List TensorType} → {t : TensorType} → 
   | _, _, .transpose _ _ s t, v => fun i =>
     let r := Index.snd (t ++ s) i
     v.1 (Index.append (s ++ t) (Index.fst (t ++ s) i) (Index.append t (Index.snd s r) (Index.fst s r)))
-  | _, _, .reduce f _ _ t, v => fun i => f.eval (v.2.1 ()) fun j : Index t => v.1 (Index.append t i j)
   | _, _, .dynamicSlice e n _, v => fun i =>
     if h : 0 < n then v.1 (clampIndex n h (v.2.1 ()), i.2) else e.zero
   | _, _, .reshape t s h, v => fun i =>

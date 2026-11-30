@@ -202,9 +202,10 @@ info: func.func @main(%arg0: tensor<2x3xf32>) -> (tensor<3x2xf32>) {
 
 /--
 info: func.func @main(%arg0: tensor<2x3xf32>) -> (tensor<f32>) {
-  %0 = stablehlo.constant dense<0x00000000> : tensor<f32>
-  %1 = stablehlo.reduce(%arg0 init: %0) applies stablehlo.add across dimensions = [0, 1] : (tensor<2x3xf32>, tensor<f32>) -> tensor<f32>
-  return %1 : tensor<f32>
+  %0 = stablehlo.constant dense<0x3f800000> : tensor<2x3xf32>
+  %1 = stablehlo.dot_general %arg0, %0, contracting_dims = [0, 1] x [0, 1] : (tensor<2x3xf32>, tensor<2x3xf32>) -> tensor<f32>
+  %2 = stablehlo.reshape %1 : (tensor<f32>) -> tensor<f32>
+  return %2 : tensor<f32>
 }
 -/
 #guard_msgs in #eval IO.println (opSum.stablehlo (ft := .f32))
@@ -258,9 +259,10 @@ info: func.func @main() -> (tensor<2x2xf64>) {
 
 /--
 info: func.func @main(%arg0: tensor<2x3xf64>) -> (tensor<f64>) {
-  %0 = stablehlo.constant dense<0x0000000000000000> : tensor<f64>
-  %1 = stablehlo.reduce(%arg0 init: %0) applies stablehlo.add across dimensions = [0, 1] : (tensor<2x3xf64>, tensor<f64>) -> tensor<f64>
-  return %1 : tensor<f64>
+  %0 = stablehlo.constant dense<0x3ff0000000000000> : tensor<2x3xf64>
+  %1 = stablehlo.dot_general %arg0, %0, contracting_dims = [0, 1] x [0, 1] : (tensor<2x3xf64>, tensor<2x3xf64>) -> tensor<f64>
+  %2 = stablehlo.reshape %1 : (tensor<f64>) -> tensor<f64>
+  return %2 : tensor<f64>
 }
 -/
 #guard_msgs in #eval IO.println (opSum.stablehlo (ft := .f64))
@@ -324,11 +326,12 @@ info: func.func @main(%arg0: tensor<5xf32>, %arg1: tensor<f32>) -> (tensor<f32>)
 /--
 info: func.func @main(%arg0: tensor<3xf32>) -> (tensor<f32>) {
   %0 = stablehlo.multiply %arg0, %arg0 : tensor<3xf32>
-  %1 = stablehlo.constant dense<0x00000000> : tensor<f32>
-  %2 = stablehlo.reduce(%0 init: %1) applies stablehlo.add across dimensions = [0] : (tensor<3xf32>, tensor<f32>) -> tensor<f32>
-  %3 = stablehlo.dot_general %0, %0, contracting_dims = [0] x [0] : (tensor<3xf32>, tensor<3xf32>) -> tensor<f32>
-  %4 = stablehlo.add %2, %3 : tensor<f32>
-  return %4 : tensor<f32>
+  %1 = stablehlo.constant dense<0x3f800000> : tensor<3xf32>
+  %2 = stablehlo.dot_general %0, %1, contracting_dims = [0] x [0] : (tensor<3xf32>, tensor<3xf32>) -> tensor<f32>
+  %3 = stablehlo.reshape %2 : (tensor<f32>) -> tensor<f32>
+  %4 = stablehlo.dot_general %0, %0, contracting_dims = [0] x [0] : (tensor<3xf32>, tensor<3xf32>) -> tensor<f32>
+  %5 = stablehlo.add %3, %4 : tensor<f32>
+  return %5 : tensor<f32>
 }
 -/
 #guard_msgs in #eval IO.println (shared.stablehlo (ft := .f32))
@@ -373,7 +376,6 @@ def opKind {ins : List TensorType} {t : TensorType} : Op ins t → String
   | .broadcast .. => "broadcast"
   | .dotGeneral .. => "dotGeneral"
   | .transpose .. => "transpose"
-  | .reduce f .. => s!"reduce {reprStr f}"
   | .dynamicSlice .. => "dynamicSlice"
   | .reshape .. => "reshape"
 
@@ -440,7 +442,7 @@ def unprinted : CoreM (List String) := do
     return out
   let ops ← named ``Op fun c => match c with
     | "unary" => fns c ``UnaryFn | "binary" => fns c ``BinaryFn
-    | "compare" => fns c ``CompareDir | "reduce" => fns c ``ReduceFn | _ => return [c]
+    | "compare" => fns c ``CompareDir | _ => return [c]
   let fops ← named ``FOp fun c => match c with
     | "unary" => fns c ``UnaryFn | "binary" => fns c ``BinaryFn | _ => return [c]
   let exprs := ["index", "share", "loop"]

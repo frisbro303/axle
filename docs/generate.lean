@@ -57,7 +57,7 @@ def sections : List (String × String × List Entry) :=
         ``Axle.StableHLO.spec_multiply, ``Axle.StableHLO.spec_divide,
         ``Axle.StableHLO.spec_compare_eq, ``Axle.StableHLO.spec_select,
         ``Axle.StableHLO.spec_broadcast, ``Axle.StableHLO.spec_dotGeneral,
-        ``Axle.StableHLO.spec_transpose, ``Axle.StableHLO.spec_reduce_add,
+        ``Axle.StableHLO.spec_transpose,
         ``Axle.StableHLO.spec_dynamicSlice, ``Axle.StableHLO.spec_reshape,
         ``Axle.StableHLO.spec_module, ``Axle.StableHLO.xla_implements_spec,
         ``Axle.StableHLO.xla_computes].map fun n => ⟨n, none⟩)) ]
@@ -114,13 +114,16 @@ partial def typstLinks (done : String) (cs : List Char) : String :=
 /-- Text outside code, as Typst. -/
 def typstText (t : String) : String := typstLinks "" t.toList
 
-/-- A docstring, written in Markdown, as Typst: code is kept as it is, and the text between is
-escaped. -/
+/-- A docstring, written in Markdown, as Typst: code is kept as it is, the text between is
+escaped, and Markdown's list items `* ` are Typst's `- `. -/
 def typstDoc (doc : String) : String :=
   let blocks := doc.splitOn "```"
   String.intercalate "```" <| blocks.mapIdx fun i b =>
     if i % 2 == 1 then b
-    else String.intercalate "`" <| (b.splitOn "`").mapIdx fun j t => if j % 2 == 1 then t else typstText t
+    else
+      let b := "\n".intercalate ((b.splitOn "\n").map fun l =>
+        if l.startsWith "* " then "- " ++ (l.drop 2).toString else l)
+      String.intercalate "`" <| (b.splitOn "`").mapIdx fun j t => if j % 2 == 1 then t else typstText t
 
 /-- One entry as Typst. -/
 def entry (e : Entry) : MetaM String := do
@@ -148,7 +151,7 @@ def axiomParts : List (String × List Name) :=
       ``Axle.StableHLO.spec_subtract, ``Axle.StableHLO.spec_multiply, ``Axle.StableHLO.spec_divide,
       ``Axle.StableHLO.spec_compare_eq, ``Axle.StableHLO.spec_select,
       ``Axle.StableHLO.spec_broadcast, ``Axle.StableHLO.spec_dotGeneral,
-      ``Axle.StableHLO.spec_transpose, ``Axle.StableHLO.spec_reduce_add,
+      ``Axle.StableHLO.spec_transpose,
       ``Axle.StableHLO.spec_dynamicSlice, ``Axle.StableHLO.spec_reshape]),
     ("Programs", [``Axle.StableHLO.spec_module]),
     ("XLA", [``Axle.StableHLO.xla_implements_spec]) ]

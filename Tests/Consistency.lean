@@ -45,7 +45,6 @@ def Model.Axioms (M : Model) : Prop :=
   (∀ (ft : FloatType) (b m k n : Shape),
     M.op (Op.dotGeneral ft b m k n) = (Op.dotGeneral ft b m k n).meaning) ∧
   (∀ (e : ElemType) (b s t : Shape), M.op (Op.transpose e b s t) = (Op.transpose e b s t).meaning) ∧
-  (∀ (ft : FloatType) (s t : Shape), M.op (Op.reduce .add ft s t) = (Op.reduce .add ft s t).meaning) ∧
   (∀ (e : ElemType) (n : Nat) (s : Shape),
     M.op (Op.dynamicSlice e n s) = (Op.dynamicSlice e n s).meaning) ∧
   (∀ (t : TensorType) (s : Shape) (h : t.shape.size = s.size),
@@ -60,7 +59,7 @@ noncomputable def axle : Model := ⟨spec.op, spec.module, exec⟩
 theorem axioms_hold : axle.Axioms :=
   ⟨spec_constant, spec_iota, spec_negate, spec_abs, spec_sqrt, spec_exponential, spec_sign,
     spec_add, spec_subtract, spec_multiply, spec_divide, spec_compare_eq, spec_select,
-    spec_broadcast, spec_dotGeneral, spec_transpose, spec_reduce_add, spec_dynamicSlice,
+    spec_broadcast, spec_dotGeneral, spec_transpose, spec_dynamicSlice,
     spec_reshape, spec_module, xla_implements_spec⟩
 
 /-- The model in which every constant is the meaning. -/
@@ -71,7 +70,7 @@ theorem consistent : meanings.Axioms :=
   ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
     fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
     fun _ _ => rfl, fun _ => rfl, fun _ => rfl, fun _ _ _ => rfl, fun _ _ _ _ _ => rfl,
-    fun _ _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl,
+    fun _ _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl,
     fun p => (Prog.meaningWith_meaning p).symm, fun _ => rfl⟩
 
 /--
@@ -91,7 +90,6 @@ info: 'Axle.Tests.Consistency.axioms_hold' depends on axioms: [propext,
  spec_module,
  spec_multiply,
  spec_negate,
- spec_reduce_add,
  spec_reshape,
  spec_select,
  spec_sign,

@@ -9,7 +9,7 @@ result in its type. So a value of `Prog Γ r` is a well-typed StableHLO program 
 operands have the types their operation expects, and only values in scope are used.
 
 Where StableHLO's operations take attributes that fix how dimensions line up (`dot_general`,
-`transpose`, `reduce`, `broadcast_in_dim`), the model takes the shapes in blocks instead and derives
+`transpose`, `broadcast_in_dim`), the model takes the shapes in blocks instead and derives
 the attributes when printing, so that no invalid combination can be written. Loops are counted:
 `loop n` runs its step `n` times, and prints as a `stablehlo.while` with an `i32` counter.
 
@@ -64,12 +64,6 @@ inductive BinaryFn where
   | divide
   deriving DecidableEq, Repr
 
-/-- The reductions of `stablehlo.reduce`. -/
-inductive ReduceFn where
-  /-- Sum, with `stablehlo.add`. -/
-  | add
-  deriving DecidableEq, Repr
-
 /-- The comparisons of `stablehlo.compare`. -/
 inductive CompareDir where
   /-- `=`. -/
@@ -103,10 +97,6 @@ inductive Op : List TensorType → TensorType → Type
   /-- `stablehlo.transpose` keeping the leading dimensions `b` and swapping the dimensions `s` after
   them with the trailing ones `t`. -/
   | transpose (e : ElemType) (b s t : Shape) : Op [⟨b ++ (s ++ t), e⟩] ⟨b ++ (t ++ s), e⟩
-  /-- `stablehlo.reduce` of the trailing dimensions `t` with `f`, from the initial value given by
-  the second operand. -/
-  | reduce (f : ReduceFn) (ft : FloatType) (s t : Shape) :
-      Op [⟨s ++ t, .float ft⟩, .scalar (.float ft)] ⟨s, .float ft⟩
   /-- `stablehlo.dynamic_slice` of one entry along the leading dimension: the slice of shape
   `1 :: s` that starts at the indices given by the other operands, one per dimension. As in
   StableHLO, start indices are clamped so that the slice fits. -/

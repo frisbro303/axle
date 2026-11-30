@@ -8,7 +8,7 @@ states it as Lean axioms, in three parts that are checked against different sour
 
 * **Each operation** (`spec_constant`, …, `spec_reshape`): an operation, as Axle prints it
   (`Op.mlir`), computes what the StableHLO specification says, which is `Op.meaning`. One axiom per
-  operation, entrywise function, comparison and reduction, each checked against its section of the
+  operation, entrywise function and comparison, each checked against its section of the
   specification.
 * **Programs** (`spec_module`): a module Axle prints, `Prog.toModule`, computes its operations in
   order, its loops step by step, and returns its results, as the specification says modules do.
@@ -142,12 +142,6 @@ the tensor whose entry `[p, j, i]`, for positions `p` of `b`, `j` of `t` and `i`
 `[p, i, j]` of the operand ([specification](https://openxla.org/stablehlo/spec#transpose)). -/
 axiom spec_transpose (e : ElemType) (b s t : Shape) :
     spec.op (Op.transpose e b s t) = (Op.transpose e b s t).meaning
-
-/-- `stablehlo.reduce` with `stablehlo.add` over the trailing dimensions `t` computes, at each position
-`i` of `s`, the initial value plus the sum over positions `j` of `t` of `x[i, j]`
-([specification](https://openxla.org/stablehlo/spec#reduce)). -/
-axiom spec_reduce_add (ft : FloatType) (s t : Shape) :
-    spec.op (Op.reduce .add ft s t) = (Op.reduce .add ft s t).meaning
 
 /-- `stablehlo.dynamic_slice` of one entry along the leading dimension, at an `i32` start `k`, computes
 the slice `x[c]`, where `c` is `k` clamped to `0, …, n - 1`

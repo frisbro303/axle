@@ -58,8 +58,10 @@ The axioms are about Axle's typed programs, not their text: `spec.op o` is what 
 says the operation `o` computes, as Axle prints it. That the printer prints each operation as its
 docstring says is part of the trusted base, below. Stated on programs, the axioms cannot contradict
 each other: taking each opaque constant to be the meaning satisfies all of them, which
-`Tests/Consistency.lean` proves. Each axiom is also run: `Tests/Run.lean` runs every operation on
-XLA and checks the result, and fails the build if an axiom has no such run.
+`Tests/Consistency.lean` proves. Each axiom is also tested: `Tests/Run.lean` runs every operation on
+XLA and checks the result, and `Tests/Differential.lean` runs every operation on many generated
+shapes and inputs, comparing XLA with a floating-point evaluator of the meaning. The build fails if
+they disagree, or if an axiom is not tested.
 
 #include "axioms.typ"
 

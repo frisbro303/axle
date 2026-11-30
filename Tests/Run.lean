@@ -209,7 +209,6 @@ def evidence : List (Lean.Name × String) :=
     (``spec_broadcast, opKind (Op.broadcast (.float .f32) [] [])),
     (``spec_dotGeneral, opKind (Op.dotGeneral .f32 [] [] [] [])),
     (``spec_transpose, opKind (Op.transpose (.float .f32) [] [] [])),
-    (``spec_reduce_add, opKind (Op.reduce .add .f32 [] [])),
     (``spec_dynamicSlice, opKind (Op.dynamicSlice (.float .f32) 1 [])),
     (``spec_reshape, opKind (Op.reshape (.scalar (.float .f32)) [] rfl)),
     (``spec_module, "while"),

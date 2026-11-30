@@ -55,8 +55,9 @@ When StableHLO has something existing operations cannot express, or express fast
    text, and its axiom to `Axle/Trusted/Axioms.lean`. This is a `Trusted:` change.
 4. Give its backward pass in `back` and prove its case, or leave it out of `Supported`.
 5. Add a golden test to `Tests/Ops.lean`, pin the new axiom in `Tests/Statements.lean`, add it to
-   `Model.Axioms` in `Tests/Consistency.lean`, which proves the axioms have a model, and run the
-   operation on XLA in `Tests/Run.lean`, with its result checked and the axiom in `evidence`.
+   `Model.Axioms` in `Tests/Consistency.lean`, which proves the axioms have a model, run the
+   operation on XLA in `Tests/Run.lean`, with its result checked and the axiom in `evidence`, and
+   add its clause to `opF` and generated cases to `Tests/Differential.lean`.
 
 Each `match` is total, so the build fails until every part is given.
 

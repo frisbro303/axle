@@ -60,10 +60,6 @@ def BinaryFn.mlir : BinaryFn → String
   | .multiply => "multiply"
   | .divide => "divide"
 
-/-- The StableHLO operation a reduction applies. -/
-def ReduceFn.mlir : ReduceFn → String
-  | .add => "add"
-
 /-- The `comparison_direction` of a comparison. -/
 def CompareDir.mlir : CompareDir → String
   | .eq => "EQ"
@@ -101,8 +97,6 @@ def Op.mlir {ins : List TensorType} {out : TensorType} (o : Op ins out) (a : Lis
     s!"stablehlo.dot_general {x}, {y}, {batching}contracting_dims = {dimsMlir (dimRange (b.length + m.length) k.length)} x {dimsMlir (dimRange b.length k.length)} : {sig}"
   | .transpose _ b s t =>
     s!"stablehlo.transpose {x}, dims = {dimsMlir (dimRange 0 b.length ++ dimRange (b.length + s.length) t.length ++ dimRange b.length s.length)} : {sig}"
-  | .reduce f _ s t =>
-    s!"stablehlo.reduce({x} init: {y}) applies stablehlo.{f.mlir} across dimensions = {dimsMlir (dimRange s.length t.length)} : {sig}"
   | .dynamicSlice _ _ s =>
     s!"stablehlo.dynamic_slice {", ".intercalate a}, sizes = {dimsMlir (1 :: s)} : {sig}"
   | .reshape .. => s!"stablehlo.reshape {x} : {sig}"

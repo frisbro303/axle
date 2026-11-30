@@ -171,7 +171,6 @@ Axle.StableHLO.spec_iota
 Axle.StableHLO.spec_module
 Axle.StableHLO.spec_multiply
 Axle.StableHLO.spec_negate
-Axle.StableHLO.spec_reduce_add
 Axle.StableHLO.spec_reshape
 Axle.StableHLO.spec_select
 Axle.StableHLO.spec_sign

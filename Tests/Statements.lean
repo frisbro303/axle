@@ -213,13 +213,6 @@ info: Axle.StableHLO.spec_transpose : ∀ (e : Axle.StableHLO.ElemType) (b s t :
 #guard_msgs in #check @Axle.StableHLO.spec_transpose
 
 /--
-info: Axle.StableHLO.spec_reduce_add : ∀ (ft : Axle.StableHLO.FloatType) (s t : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.reduce Axle.StableHLO.ReduceFn.add ft s t) =
-    (Axle.StableHLO.Op.reduce Axle.StableHLO.ReduceFn.add ft s t).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_reduce_add
-
-/--
 info: Axle.StableHLO.spec_dynamicSlice : ∀ (e : Axle.StableHLO.ElemType) (n : ℕ) (s : Axle.Shape),
   Axle.StableHLO.spec.op (Axle.StableHLO.Op.dynamicSlice e n s) = (Axle.StableHLO.Op.dynamicSlice e n s).meaning
 -/

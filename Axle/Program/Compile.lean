@@ -77,9 +77,11 @@ def FOp.emit (ft : FloatType) {Δ : Scope} {r : List TensorType} :
   | _, _, .contract b m k n, xs, K => op1 (.dotGeneral ft b m k n) xs K
   | _, _, .transpose b s t, xs, K => op1 (.transpose (.float ft) b s t) xs K
   | _, _, .sum s t, .cons x .nil, K =>
-    (K (ty ft s :: ty ft [] :: Δ) (fun w => .there (.there w)) .here).map fun body =>
-      .op (.constant (ty ft []) ⟨0, 1⟩) .nil <|
-      .op (.reduce .add ft s t) (.cons (.there x) (.cons .here .nil)) body
+    (K (ty ft s :: ty ft (s ++ []) :: ty ft (t ++ []) :: Δ) (fun w => .there (.there (.there w)))
+        .here).map fun body =>
+      .op (.constant (ty ft (t ++ [])) ⟨1, 1⟩) .nil <|
+      .op (.dotGeneral ft [] s t []) (.cons (.there x) (.cons .here .nil)) <|
+      .op (.reshape (ty ft (s ++ [])) s (by simp [Shape.size])) (.cons .here .nil) body
   | _, _, .reshape s t h, xs, K => op1 (.reshape (ty ft s) t h) xs K
 
 /-- Entry `k` (a counter) of the array `x`, then `K`. -/

@@ -30,6 +30,26 @@ theorem Index.equivFin_cons_zero_val (s : Shape) (j : Index s) :
     Fin.val_cast, finProdFinEquiv_apply_val]
   simp
 
+theorem Index.equivFin_append_nil_val : (s : Shape) → (i : Index s) →
+    (Index.equivFin (s ++ []) (Index.append [] i ())).val = (Index.equivFin s i).val
+  | [], () => rfl
+  | n :: s, (a, i) => by
+    have ih := Index.equivFin_append_nil_val s i
+    show ((((Equiv.refl (Fin n)).prodCongr (Index.equivFin (s ++ []))).trans
+        (finProdFinEquiv.trans (finCongr (List.prod_cons).symm))) (a, Index.append [] i ())).val =
+      ((((Equiv.refl (Fin n)).prodCongr (Index.equivFin s)).trans
+        (finProdFinEquiv.trans (finCongr (List.prod_cons).symm))) (a, i)).val
+    simp only [Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply, Prod.map, finCongr_apply,
+      Fin.val_cast, finProdFinEquiv_apply_val, ih]
+    simp [Shape.size]
+
+theorem Index.equivFin_append_nil_symm (s : Shape) (h : Shape.size (s ++ []) = s.size)
+    (i : Index s) :
+    (Index.equivFin (s ++ [])).symm (Fin.cast h.symm (Index.equivFin s i)) = Index.append [] i () := by
+  apply (Index.equivFin (s ++ [])).injective
+  rw [Equiv.apply_symm_apply]
+  exact Fin.ext (Index.equivFin_append_nil_val s i).symm
+
 theorem Index.equivFin_one_val (s : Shape) (q : Index (1 :: s)) :
     (Index.equivFin (1 :: s) q).val = (Index.equivFin s q.2).val := by
   rcases q with ⟨a, j⟩
@@ -75,10 +95,13 @@ theorem FOp.emit_spec {Δ : Scope} {r : List TensorType} : {ins : List Shape} �
   | _, _, .sum s t, .cons x .nil, _, ρ, Φ, _, hK, h => by
     obtain ⟨body, hb, rfl⟩ := Option.map_eq_some_iff.mp h
     refine (hK _ _ _ _ body (fun _ => rfl) hb).trans (congrArg Φ ?_)
-    show (fun i => FloatLit.val ⟨0, 1⟩ + ∑ j : Index t, x.get ρ (Index.append t i j)) =
-      fun i => sumIdx fun j : Index t => x.get ρ (Index.append t i j)
     funext i
-    simp [FloatLit.val]
+    change (∑ j : Index t, x.get ρ (Index.append t (Index.fst [] ((Index.equivFin (s ++ [])).symm
+        (Fin.cast (by simp [Shape.size]) (Index.equivFin s i)))) j) * FloatLit.val ⟨1, 1⟩) =
+      sumIdx fun j : Index t => x.get ρ (Index.append t i j)
+    rw [Index.equivFin_append_nil_symm s (by simp [Shape.size]), sumIdx_eq]
+    have hf : Index.fst (s := s) [] (Index.append [] i ()) = i := Index.fst_append [] i ()
+    simp [hf, FloatLit.val]
   | _, _, .reshape _ _ _, _, _, _, _, _, hK, h => op1_spec hK h
 
 theorem emitIndex_spec {Δ : Scope} {r : List TensorType} (n : ℕ) (s : Shape)
