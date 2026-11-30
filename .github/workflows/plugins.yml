@@ -38,7 +38,9 @@ jobs:
           - platform: darwin-amd64
             runner: macos-15-intel
             lib: libpjrt_cpu.dylib
-            copts: --copt=-march=haswell --host_copt=-march=haswell
+            copts: >-
+              --copt=-march=haswell --host_copt=-march=haswell
+              --define=tensorflow_mkldnn_contraction_kernel=0
     steps:
       - name: Check out OpenXLA
         uses: actions/checkout@v7
