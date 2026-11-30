@@ -27,8 +27,8 @@ what XLA computes, up to rounding. Running needs no proofs.
 - #link("/invariants/")[Invariants and AI-assisted work] lists what the build checks.
 - The #link("/reference/")[reference] documents every definition you use.
 
-Coding agents: #link("https://frisbro303.github.io/axle/llms.txt")[llms.txt] is
-#link("https://github.com/frisbro303/axle/blob/main/AGENTS.md")[`AGENTS.md`], the guide for agents.
+Coding agents: #link("https://github.com/frisbro303/axle/blob/main/AGENTS.md")[`AGENTS.md`] is the
+complete guide for agents.
 
 Axle builds on #link("https://github.com/lecopivo/SciLean")[SciLean], Tomáš Skřivan's library for
 scientific computing in Lean, which showed that numerical code can be ordinary Lean definitions. Like

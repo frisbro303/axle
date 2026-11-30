@@ -1,5 +1,6 @@
 import Tests.Check
 import Tests.Ops
+import Tests.Trust
 
 /-! # Running programs on XLA
 
@@ -54,6 +55,29 @@ open Axle Axle.Tests
 
 /-- info: [0.500000, 4.000000] -/
 #guard_msgs in #eval do IO.println (repr (← opDiv.run (.ofList [1, 8]) (.ofList [2, 2])))
+
+/-! Each entrywise function, alone. -/
+
+/-- info: [-1.000000, 2.000000] -/
+#guard_msgs in #eval do IO.println (repr (← opNeg.run (.ofList [1, -2])))
+
+/-- info: [1.000000, 2.000000] -/
+#guard_msgs in #eval do IO.println (repr (← opAbs.run (.ofList [-1, 2])))
+
+/-- info: [2.000000, 3.000000] -/
+#guard_msgs in #eval do IO.println (repr (← opSqrt.run (.ofList [4, 9])))
+
+/-- info: [1.000000, 2.718282] -/
+#guard_msgs in #eval do IO.println (repr (← opExp.run (.ofList [0, 1])))
+
+/-- info: [-1.000000, 1.000000] -/
+#guard_msgs in #eval do IO.println (repr (← opSign.run (.ofList [-3, 2])))
+
+/-- info: [-2.000000, 3.000000] -/
+#guard_msgs in #eval do IO.println (repr (← opSub.run (.ofList [1, 5]) (.ofList [3, 2])))
+
+/-- info: [3.000000, -8.000000] -/
+#guard_msgs in #eval do IO.println (repr (← opMul.run (.ofList [1, 4]) (.ofList [3, -2])))
 
 /-! The same program in `f32` and `f64`: `1/3` is the nearest float of each type. -/
 
@@ -135,3 +159,73 @@ def doubleBig : Program [[1000000]] [1000000] := ⟨.bin .add (x 0) (x 0)⟩
   let expected := (List.finRange 5).flatMap fun p => (List.finRange 3).flatMap fun i =>
     (List.finRange 2).map fun j => a.get (p, j, i, ())
   expect "batched transpose" (r.toList == expected)
+
+/-! ## Every axiom is run
+
+Each of Axle's axioms is evidenced by a run whose result is checked above: an operation's axiom
+by a program that applies the operation, `spec_module` by one with a loop, and
+`xla_implements_spec` by any. The build fails if an axiom has no evidence, or its evidence is
+in no program run above. -/
+
+namespace Axle.Tests
+
+open StableHLO
+
+/-- Whether a StableHLO program has a loop. -/
+def hasLoop {Γ : Scope} {r : List TensorType} : Prog Γ r → Bool
+  | .ret _ => false
+  | .op _ _ body => hasLoop body
+  | .loop .. => true
+
+/-- What a program run above exercises: its operations, compiled, and `"while"` if it loops. -/
+def runKinds {ins : List Shape} {out : Shape} (P : Program ins out) : List String :=
+  match P.compile .f32 with
+  | some p => progKinds p ++ (if hasLoop p then ["while"] else []) ++ ["run"]
+  | none => []
+
+/-- Every program whose results are checked above. -/
+def checkedRuns : List String :=
+  [runKinds affine, runKinds opNeg, runKinds opAbs, runKinds opSqrt, runKinds opExp,
+    runKinds opSign, runKinds opSub, runKinds opMul, runKinds opDiv, runKinds opScale,
+    runKinds opBatchMatmul, runKinds opTranspose, runKinds opBatchTranspose, runKinds opSum,
+    runKinds opReshape, runKinds rowSum, runKinds runningSum, runKinds shared, runKinds opEye,
+    runKinds opConst, runKinds third, runKinds twice].flatten
+
+/-- What each axiom needs a run of. -/
+def evidence : List (Lean.Name × String) :=
+  [ (``spec_constant, opKind (Op.constant (.scalar (.float .f32)) ⟨0, 1⟩)),
+    (``spec_iota, opKind (Op.iota [1] ⟨0, by decide⟩)),
+    (``spec_negate, opKind (Op.unary .negate .f32 [])),
+    (``spec_abs, opKind (Op.unary .abs .f32 [])),
+    (``spec_sqrt, opKind (Op.unary .sqrt .f32 [])),
+    (``spec_exponential, opKind (Op.unary .exponential .f32 [])),
+    (``spec_sign, opKind (Op.unary .sign .f32 [])),
+    (``spec_add, opKind (Op.binary .add .f32 [])),
+    (``spec_subtract, opKind (Op.binary .subtract .f32 [])),
+    (``spec_multiply, opKind (Op.binary .multiply .f32 [])),
+    (``spec_divide, opKind (Op.binary .divide .f32 [])),
+    (``spec_compare_eq, opKind (Op.compare .eq (.scalar .i32))),
+    (``spec_select, opKind (Op.select (.scalar (.float .f32)))),
+    (``spec_broadcast, opKind (Op.broadcast (.float .f32) [] [])),
+    (``spec_dotGeneral, opKind (Op.dotGeneral .f32 [] [] [] [])),
+    (``spec_transpose, opKind (Op.transpose (.float .f32) [] [] [])),
+    (``spec_reduce_add, opKind (Op.reduce .add .f32 [] [])),
+    (``spec_dynamicSlice, opKind (Op.dynamicSlice (.float .f32) 1 [])),
+    (``spec_reshape, opKind (Op.reshape (.scalar (.float .f32)) [] rfl)),
+    (``spec_module, "while"),
+    (``xla_implements_spec, "run") ]
+
+open Lean in
+/-- Axle's axioms without evidence, or whose evidence no checked run has. -/
+def unrun : CoreM (List String) := do
+  let mut out := []
+  for ax in (axleAxioms (← getEnv)).qsort (·.toString < ·.toString) do
+    match evidence.lookup ax with
+    | none => out := out ++ [s!"{ax}: no evidence named"]
+    | some k => unless checkedRuns.contains k do out := out ++ [s!"{ax}: no run applies {k}"]
+  return out
+
+/-- info: [] -/
+#guard_msgs in #eval unrun
+
+end Axle.Tests

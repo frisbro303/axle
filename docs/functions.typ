@@ -63,7 +63,7 @@ non-constant, or loops, and rejects others.
 
 `@[jit]` fails at the declaration, naming the part it cannot compile. `f` itself is still declared.
 
-= Limits
+= Limitations
 
 - Sizes must be numbers. Loops are limited to 2³¹ steps, since their counter is a 32-bit integer.
 - `f X w y` with real arguments cannot be evaluated in Lean. `f.run` is how it runs.

@@ -90,5 +90,6 @@ reference, compiling examples). `docs/invariants.typ` lists each with what check
   in `Tests/Jit.lean`, a row in `docs/functions.typ`.
 - A new operation: `FOp` and `FOp.meaning`, `FOp.emit` and its proof, the backward pass, and if the
   model lacks the StableHLO operation, `StableHLO.Op`, its meaning, its text and its axiom, a golden
-  test, its pinned statement and its clause in `Tests/Consistency.lean`. `CONTRIBUTING.md` has the
+  test, its pinned statement, its clause in `Tests/Consistency.lean`, and a checked run in
+  `Tests/Run.lean`. `CONTRIBUTING.md` has the
   steps.

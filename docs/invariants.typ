@@ -12,6 +12,7 @@ check is never edited to make it pass: a change to one is declared with `Checks:
   [Every declaration depends only on `propext`, `Classical.choice` and `Quot.sound`, except `Program.xla_eq`, which also depends on Axle's axioms.], [`Tests/Trust.lean`], [build],
   [Only `Axle/Trusted/Axioms.lean` declares axioms and opaque constants, and its list of axioms is pinned.], [`Tests/Trust.lean`], [build],
   [Axle's axioms are consistent: they hold of a model built from the meaning, proven from Lean's standard axioms alone, and they are exactly what that model satisfies.], [`Tests/Consistency.lean`], [build],
+  [Every axiom is run: a program applying its operation runs on XLA with its result checked, a module with a loop for `spec_module`.], [`Tests/Run.lean`], [build],
   [No `unsafe`, `opaque` (so no `partial`), `@[extern]` or `@[implemented_by]` outside `Axle/Trusted/Runtime/`.], [`Tests/Trust.lean`, `Tests/Hygiene.lean`], [build],
   [Nothing skips checking: no `debug.skipKernelTC`, `maxHeartbeats`, disabled linter, `@[nolint]` or `#exit`. These leave no trace in the environment, so the source is read.], [`Tests/Hygiene.lean`], [build],
   [Lean's kernel accepts every module, replayed from scratch.], [`leanchecker`], [CI],
