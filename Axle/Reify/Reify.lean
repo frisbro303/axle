@@ -35,9 +35,6 @@ structure Ctx where
   ρ : Lean.Expr
   /-- The names in scope. -/
   leaves : Array Leaf
-  /-- Whether to inline `let` and squares rather than share them, as inside `∇`, whose backward
-  pass is proven for programs without shared values. -/
-  inline : Bool := false
   /-- The loop counters in scope: the variable, its name, and the number of steps. -/
   counters : Array (Lean.Expr × Lean.Expr × Nat) := #[]
 
@@ -238,10 +235,6 @@ def reify (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := 
   if b.isAppOfArity ``HPow.hPow 6 then
     if (← evalNat (b.getArg! 5) |>.run) == some 2 then
       let r ← reify fuel Γ (b.getArg! 4)
-      if (← read).inline then
-        let e := mkApp4 (mkConst ``bin) (shapeE ds) (mkConst ``StableHLO.BinaryFn.multiply) r.e r.e
-        let pf ← mkAppM ``square_dup_view #[(← read).ρ, r.e, ← lam Γ (b.getArg! 4), r.pf]
-        return ⟨ds, e, ← restate ds e pf target⟩
       let k ← freshName
       let e := mkApp3 (mkConst ``sq) (shapeE ds) k r.e
       let pf ← mkAppM ``square_view #[(← read).ρ, k, r.e, ← lam Γ (b.getArg! 4), r.pf]
@@ -524,10 +517,6 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
     let rule := if isFold then ``loop_view else ``iterate_view
     let pf := mkAppN (mkConst rule) #[ρ, s, mkNatLit n, k, r0.e, step, x0, f, r0.pf, hstep]
     return some ⟨r0.dims, e, ← restate r0.dims e pf t⟩
-  if let .letE _ _ v body _ := t then
-    if ctx.inline then
-      let r ← reifyClosed fuel (body.instantiate1 v)
-      return some ⟨r.dims, r.e, ← restate r.dims r.e r.pf t⟩
   if let .letE n ty v body _ := t then
     let rv ← reifyClosed fuel v
     let name ← freshName
@@ -555,14 +544,14 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
       let w := mkApp2 (mkConst ``Value.view) (shapeE sx) u
       let ρu := mkApp4 (mkConst ``NEnv.set) ρ (shapeE sx) k u
       let leaf : Leaf := ⟨w, k, ← mkEqRefl w⟩
-      let rb ← withReader (fun c => { c with ρ := ρu, leaves := c.leaves.push leaf, inline := true })
+      let rb ← withReader (fun c => { c with ρ := ρu, leaves := c.leaves.push leaf })
         (reifyClosed fuel (mkApp φ w).headBeta)
       unless rb.dims.isEmpty do
         unsupported m!"Axle supports `∇` of functions to real numbers only:{indentExpr t}"
       if rb.e.containsFVar u.fvarId! then
         unsupported m!"Axle cannot differentiate{indentExpr t}"
       return (rb.e, ← mkLambdaFVars #[u] rb.pf)
-    let gradable := mkApp2 (mkConst ``Gradable) (shapeE []) b
+    let gradable := mkApp3 (mkConst ``gradCheck) (shapeE sx) k b
     let gv ← withTransparency .all <| whnf gradable
     unless gv.isConstOf ``Bool.true do
       unsupported m!"Axle can differentiate only functions without `|·|`, `Real.sqrt`, division by a non-constant, or loops:{indentExpr t}"

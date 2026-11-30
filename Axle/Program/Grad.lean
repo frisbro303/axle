@@ -1,4 +1,4 @@
-import Axle.Program.Expr
+import Axle.Program.Reads
 
 /-! # Reverse-mode differentiation
 
@@ -8,7 +8,7 @@ with `ct` the constant `1`, it is the gradient with respect to `x`. Each operati
 pullback, the transpose of its derivative, and the backward pass applies them from the result back
 to the inputs.
 
-The backward pass is defined for programs made of operations (`Supported`), and the
+The backward pass is defined for programs made of operations and shared values (`Supported`), and the
 theorem `back_gradient` (`Axle/Program/GradCorrect.lean`) proves that it computes the gradient
 wherever every operation is differentiable at its inputs (`Smooth`). -/
 
@@ -48,7 +48,9 @@ def back (x : Ident) (sx : Shape) : {t : Shape} → Expr t → Expr t → Expr s
   | t, .arg n, ct => if h : t = sx ∧ n = x then h.1 ▸ ct else .cst sx 0
   | _, .op o args, ct => backOp x sx o args ct
   | _, .index .., _ => .cst sx 0
-  | _, .share .., _ => .cst sx 0
+  | _, .share (t := t) b v body, ct =>
+    if t = sx ∧ b = x then .cst sx 0
+    else .share b v (.bin .add (back x sx body ct) (back x sx v (back b t body ct)))
   | _, .loop .., _ => .cst sx 0
 
 /-- The backward pass through one operation applied to `args`. -/
@@ -81,7 +83,7 @@ def Supported : {t : Shape} → Expr t → Bool
   | _, .arg _ => true
   | _, .op _ args => SupportedArgs args
   | _, .index .. => false
-  | _, .share .. => false
+  | _, .share _ v body => Supported v && Supported body
   | _, .loop .. => false
 
 /-- Several supported programs. -/
@@ -99,7 +101,7 @@ def Smooth (ρ : NEnv) : {t : Shape} → Expr t → Prop
   | _, .arg _ => True
   | _, .op o args => SmoothOp ρ o args
   | _, .index .. => False
-  | _, .share .. => False
+  | _, .share (t := t) b v body => Smooth ρ v ∧ Smooth (ρ.set t b (v.eval ρ)) body
   | _, .loop .. => False
 
 /-- One operation applied to `args` is differentiable at them, and so are the arguments. -/
@@ -117,6 +119,28 @@ def SmoothOp (ρ : NEnv) : {ins : List Shape} → {t : Shape} → FOp ins t → 
   | _, _, .reshape .., .cons a .nil => Smooth ρ a
 
 end
+
+mutual
+
+/-- The variables `e` binds, with `share` or `loop`. -/
+def Expr.binders : {s : Shape} → Expr s → List (Shape × Ident)
+  | _, .arg _ => []
+  | _, .op _ args => Exprs.binders args
+  | _, .index a _ => a.binders
+  | _, .share (t := t) b v body => (t, b) :: (v.binders ++ body.binders)
+  | s, .loop _ x init step => (s, x) :: (init.binders ++ step.binders)
+
+/-- The variables several expressions bind. -/
+def Exprs.binders : {ss : List Shape} → Exprs ss → List (Shape × Ident)
+  | _, .nil => []
+  | _, .cons e es => e.binders ++ Exprs.binders es
+
+end
+
+/-- `e` binds each variable once, and reads none of them outside the `share` that binds it, as the
+programs the reifier builds do with their fresh names. The backward pass of `share` relies on it. -/
+def WellBound {s : Shape} (e : Expr s) : Bool :=
+  e.binders.Nodup && e.binders.all fun q => !e.reads q.1 q.2
 
 /-- The gradient of a function of tensors to a number: the partial derivative along each
 position. -/

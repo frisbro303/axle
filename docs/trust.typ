@@ -40,8 +40,10 @@ func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tensor<2xf3
 = Gradients
 
 `∇ f x` compiles to the backward pass of reverse-mode differentiation (`back`). `back_gradient`
-proves it computes Mathlib's gradient where every operation has a derivative. `@[jit]` checks a
-decidable sufficient condition, `Gradable`, inside `f.run_computes`.
+proves it computes Mathlib's gradient where every operation has a derivative. The proof takes the
+derivative along a family of environments in which several variables vary at once, so that a
+shared value, such as a `let`, is computed once and its cotangent flows back through it. `@[jit]`
+checks a decidable sufficient condition, `gradCheck`, inside `f.run_computes`.
 
 = Axle's axioms
 

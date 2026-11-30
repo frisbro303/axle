@@ -66,8 +66,9 @@ tensor of any rank, so `∇ (fun W => ‖W * x - y‖₂²) W` is the gradient o
 weights `W`.
 
 `@[jit]` compiles `∇` by reverse-mode differentiation, proven to be Mathlib's gradient where every
-operation has a derivative. So it differentiates only functions without `|·|`, `Real.sqrt`, division
-by a non-constant, or loops, and rejects others.
+operation has a derivative. A `let` or a square inside the function is computed once and shared by
+the backward pass. It differentiates only functions without `|·|`, `Real.sqrt`, division by a
+non-constant, or loops, and rejects others.
 
 = Errors
 

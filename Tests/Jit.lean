@@ -317,4 +317,19 @@ info: [1.000000, 2.000000, 3.000000, 4.000000, 1.000000, 2.000000, 3.000000, 4.0
   IO.println (repr (← trainStep.run (ft := .f64) (.ofList [1, 0, 0, 0, 1, 0]) (.ofList [1, 2, 3])
     (.ofList [0, 1])))
 
+/-! Shared values inside `∇` are computed once: the backward pass of `let` is the backward pass
+of a shared value. -/
+
+/-- The gradient of a loss whose residual is a `let`. -/
+@[jit] def dshared (W : ℝ^[2, 3]) (x : ℝ^[3]) (y : ℝ^[2]) : ℝ^[2, 3] :=
+  ∇ (fun W => let r := W * x - y; ⟪r, r⟫) W
+
+/-- info: [[2.000000, 4.000000, 6.000000], [2.000000, 4.000000, 6.000000]] -/
+#guard_msgs in #eval do
+  IO.println (repr (← dshared.run (ft := .f64) (.ofList [1, 0, 0, 0, 1, 0]) (.ofList [1, 2, 3])
+    (.ofList [0, 1])))
+
+/-! The residual's product `W * x` is computed once, not again by the backward pass. -/
+#guard ((dshared.stablehlo (ft := .f32)).splitOn "stablehlo.dot_general %arg0, %arg1").length == 2
+
 end Axle.Tests.Jit
