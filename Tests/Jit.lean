@@ -142,18 +142,18 @@ proof is built: here a proof that a constant is `1`, restated as one that it is 
 
 open Lean Meta Elab Term Axle.Reify in
 /--
-error: `@[jit]` failed to build the proof that the program is your function: the lemma `cst_one` proves a statement about another term than
+error: `@[jit]` failed to build the proof that the program is your function: the lemma `@cst_one` proves a statement about another term than
   2
 
 This is a bug in Axle, not in your definition. Please report it at https://github.com/frisbro303/axle/issues
 -/
 #guard_msgs in
 #eval show TermElabM Unit from do
-  let ρ ← elabTerm (← `((default : Axle.NEnv))) none
-  let e ← elabTerm (← `(Axle.Reify.cst 1)) none
-  let pf ← elabTerm (← `(@Axle.Reify.cst_one (default : Axle.NEnv))) none
+  let ρ ← elabTerm (← `((() : Axle.Env []))) none
+  let e ← elabTerm (← `(Axle.Reify.cst (Γ := []) 1)) none
+  let pf ← elabTerm (← `(@Axle.Reify.cst_one [] ())) none
   let X ← elabTerm (← `((2 : ℝ))) none
-  discard <| ((restate [] e pf X).run { ρ, leaves := #[] }).run' {}
+  discard <| ((restate [] e pf X).run { kinds := #[], ρ, leaves := #[] }).run' {}
 
 /-! Loops: `f^[n] x` and `Fin.foldl`, each one StableHLO loop however many steps it takes. -/
 

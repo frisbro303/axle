@@ -1,27 +1,26 @@
-import Axle.Program.Reads
+import Axle.Program.Expr
 
 /-! # Batching programs
 
-`Expr.vmap n B e` batches the program `e` over a new leading dimension of size `n`: the variables
-`B` hold a batch of values, one per position `b`, and the others one value for all. Each operation
+`Expr.vmap β e` batches the program `e` over a new leading dimension of size `n`: the variables
+`β` batches hold a batch of values, one per position `b`, and the others one value for all. Each operation
 becomes the same operation with the batch dimension in front, a shared value a batch of values, and
 a loop a loop over a batch of states with one counter.
 
 `Expr.vmap_eval`: entry `b` of the batched program is the program in the environment sliced at `b`
-(`NEnv.slice`). It holds when no variable the program binds is also read with the batch dimension in
-front of its shape (`VmapOK`), as for the programs the reifier builds. -/
+(`Batch.slice`). -/
 
 namespace Axle
 
 open StableHLO
 
 /-- A tensor of shape `s` at every position of a batch. -/
-def bcBatch (n : ℕ) {s : Shape} (a : Expr s) : Expr (n :: s) :=
+def bcBatch (n : ℕ) {Γ : Ctx} {s : Shape} (a : Expr Γ s) : Expr Γ (n :: s) :=
   .op (.broadcast [n] s) (.cons a .nil)
 
 /-- **An operation batched**, applied to batched arguments. -/
-def FOp.vmapE (n : ℕ) : {ins : List Shape} → {s : Shape} → FOp ins s →
-    Exprs (ins.map (n :: ·)) → Expr (n :: s)
+def FOp.vmapE (n : ℕ) {Γ : Ctx} : {ins : List Shape} → {s : Shape} → FOp ins s →
+    Exprs Γ (ins.map (n :: ·)) → Expr Γ (n :: s)
   | _, _, .const s c, .nil => .op (.const (n :: s) c) .nil
   | _, _, .eye m, .nil => bcBatch n (.op (.eye m) .nil)
   | _, _, .unary f s, xs => .op (.unary f (n :: s)) xs
@@ -33,48 +32,69 @@ def FOp.vmapE (n : ℕ) : {ins : List Shape} → {s : Shape} → FOp ins s →
   | _, _, .sum s t, xs => .op (.sum (n :: s) t) xs
   | _, _, .reshape s t h, xs => .op (.reshape (n :: s) (n :: t) (by simp [Shape.size, h])) xs
 
+/-- **Which variables are batched**, from the scope `Γ` of a program to the scope `Γ'` of its batch:
+each variable is kept, one value for all positions, or batched, a tensor of shape `s` becoming one
+of shape `n :: s`. -/
+inductive Batch (n : ℕ) : Ctx → Ctx → Type
+  /-- No variables. -/
+  | nil : Batch n [] []
+  /-- The innermost variable, one value for all positions. -/
+  | keep {Γ Γ' : Ctx} {k : Kind} : Batch n Γ Γ' → Batch n (k :: Γ) (k :: Γ')
+  /-- The innermost variable, one tensor per position. -/
+  | batch {Γ Γ' : Ctx} {s : Shape} : Batch n Γ Γ' → Batch n (.tensor s :: Γ) (.tensor (n :: s) :: Γ')
+
+/-- A variable of `k' :: Γ`: the innermost, of kind `k'`, or one of `Γ`. -/
+def Idx.split : {Γ : Ctx} → {k k' : Kind} → Idx (k' :: Γ) k → PSum (k' = k) (Idx Γ k)
+  | _, _, _, .here => .inl rfl
+  | _, _, _, .there y => .inr y
+
+/-- A variable holding a tensor, in the batch: a batch of tensors, or one tensor for all. -/
+def Batch.var {n : ℕ} : {Γ Γ' : Ctx} → Batch n Γ Γ' → {s : Shape} → Idx Γ (.tensor s) →
+    Expr Γ' (n :: s)
+  | _, _, .nil, _, x => nomatch x
+  | _, _, .keep (k := k) β, _, x => match x.split with
+    | .inl h => bcBatch n (.var (h ▸ (Idx.here : Idx (k :: _) k)))
+    | .inr y => (β.var y).weaken
+  | _, _, .batch (s := s0) β, _, x => match x.split with
+    | .inl h => (Kind.tensor.inj h) ▸ (Expr.var .here : Expr (.tensor (n :: s0) :: _) (n :: s0))
+    | .inr y => (β.var y).weaken
+
+/-- A loop counter, in the batch: the same counter. -/
+def Batch.ctr {n : ℕ} : {Γ Γ' : Ctx} → Batch n Γ Γ' → Idx Γ .counter → Idx Γ' .counter
+  | _, _, .nil, x => nomatch x
+  | _, _, .keep (k := k) β, x => match x.split with
+    | .inl h => h ▸ (Idx.here : Idx (k :: _) k)
+    | .inr y => .there (β.ctr y)
+  | _, _, .batch β, x => match x.split with
+    | .inl h => nomatch h
+    | .inr y => .there (β.ctr y)
+
 mutual
 
-/-- **A program batched** over a leading dimension of size `n`, with the variables `B` batched. -/
-def Expr.vmap (n : ℕ) (B : List (Shape × Ident)) : {s : Shape} → Expr s → Expr (n :: s)
-  | s, .arg x => if (s, x) ∈ B then .arg x else bcBatch n (.arg x)
-  | _, .op o args => o.vmapE n (Exprs.vmap n B args)
-  | _, .index (n := m) (s := s) a i =>
+/-- **A program batched** over a leading dimension of size `n`, with the variables `β` batches
+batched. -/
+def Expr.vmap {n : ℕ} : {Γ Γ' : Ctx} → Batch n Γ Γ' → {s : Shape} → Expr Γ s → Expr Γ' (n :: s)
+  | _, _, β, _, .var x => β.var x
+  | _, _, β, _, .op o args => o.vmapE n (Exprs.vmap β args)
+  | _, _, β, _, .index (n := m) (s := s) a i =>
     .op (.transpose [] s [n])
-      (.cons (.index (.op (.transpose [] [n] (m :: s)) (.cons (a.vmap n B) .nil)) i) .nil)
-  | _, .share (t := t) b v body => .share b (v.vmap n B) (body.vmap n ((t, b) :: B))
-  | s, .loop m x init step => .loop m x (init.vmap n B) (step.vmap n ((s, x) :: B))
+      (.cons (.index (.op (.transpose [] [n] (m :: s)) (.cons (a.vmap β) .nil)) (β.ctr i)) .nil)
+  | _, _, β, _, .share v body => .share (v.vmap β) (body.vmap β.batch)
+  | _, _, β, _, .loop m init step => .loop m (init.vmap β) (step.vmap β.batch.keep)
 
 /-- Several programs batched. -/
-def Exprs.vmap (n : ℕ) (B : List (Shape × Ident)) : {ss : List Shape} → Exprs ss →
-    Exprs (ss.map (n :: ·))
-  | _, .nil => .nil
-  | _, .cons e es => .cons (e.vmap n B) (Exprs.vmap n B es)
+def Exprs.vmap {n : ℕ} : {Γ Γ' : Ctx} → Batch n Γ Γ' → {ss : List Shape} → Exprs Γ ss →
+    Exprs Γ' (ss.map (n :: ·))
+  | _, _, _, _, .nil => .nil
+  | _, _, β, _, .cons e es => .cons (e.vmap β) (Exprs.vmap β es)
 
 end
 
-mutual
-
-/-- No variable `e` binds is read, in its scope, with the batch dimension `n` in front of its shape,
-so that binding its batch hides no other variable. -/
-def VmapOK (n : ℕ) : {s : Shape} → Expr s → Bool
-  | _, .arg _ => true
-  | _, .op _ args => VmapOKs n args
-  | _, .index a _ => VmapOK n a
-  | _, .share (t := t) c v body => VmapOK n v && VmapOK n body && !body.reads (n :: t) c
-  | s, .loop _ x init step => VmapOK n init && VmapOK n step && !step.reads (n :: s) x
-
-/-- `VmapOK` for several programs. -/
-def VmapOKs (n : ℕ) : {ss : List Shape} → Exprs ss → Bool
-  | _, .nil => true
-  | _, .cons e es => VmapOK n e && VmapOKs n es
-
-end
-
-/-- The environment of position `b` of a batch: the batched variables `B` sliced at `b`. -/
-noncomputable def NEnv.slice (ρ : NEnv) (n : ℕ) (B : List (Shape × Ident)) (b : Fin n) : NEnv where
-  val s x := if (s, x) ∈ B then fun i => ρ.val (n :: s) x (b, i) else ρ.val s x
-  ctr := ρ.ctr
+/-- The environment of position `b` of a batch: the batched variables sliced at `b`. -/
+def Batch.slice {n : ℕ} (b : Fin n) : {Γ Γ' : Ctx} → Batch n Γ Γ' → Env Γ' → Env Γ
+  | _, _, .nil, _ => ()
+  | _, _, .keep β, ρ => (ρ.1, β.slice b ρ.2)
+  | _, _, .batch β, ρ => (fun i => ρ.1 (b, i), β.slice b ρ.2)
 
 /-- Batched values sliced at `b`. -/
 def Values.slice (n : ℕ) (b : Fin n) : {ss : List Shape} → Values (ss.map (n :: ·)) → Values ss
@@ -102,8 +122,8 @@ theorem Index.reshape_cons (n : ℕ) (s t : Shape) (h : s.size = t.size)
     Fin.val_cast, h]
 
 /-- **A batched operation, at position `b` of the batch, is the operation on the slices at `b`.** -/
-theorem FOp.vmapE_eval (n : ℕ) (b : Fin n) (ρ : NEnv) : {ins : List Shape} → {s : Shape} →
-    (o : FOp ins s) → (xs : Exprs (ins.map (n :: ·))) → (i : Index s) →
+theorem FOp.vmapE_eval (n : ℕ) (b : Fin n) {Γ : Ctx} (ρ : Env Γ) : {ins : List Shape} → {s : Shape} →
+    (o : FOp ins s) → (xs : Exprs Γ (ins.map (n :: ·))) → (i : Index s) →
     (o.vmapE n xs).eval ρ (b, i) = o.meaning (Values.slice n b (Exprs.eval ρ xs)) i
   | _, _, .const .., .nil, _ => rfl
   | _, _, .eye _, .nil, _ => rfl
@@ -129,67 +149,47 @@ theorem FOp.vmapE_eval (n : ℕ) (b : Fin n) (ρ : NEnv) : {ins : List Shape} �
 
 /-! ## Batched programs compute the program on each slice -/
 
-theorem NEnv.slice_setCtr (ρ : NEnv) (n : ℕ) (B : List (Shape × Ident)) (b : Fin n) (x : Ident)
-    (k : ℕ) : (ρ.setCtr x k).slice n B b = (ρ.slice n B b).setCtr x k := rfl
+theorem Batch.var_eval {n : ℕ} (b : Fin n) : {Γ Γ' : Ctx} → (β : Batch n Γ Γ') → (ρ : Env Γ') →
+    {s : Shape} → (x : Idx Γ (.tensor s)) → ∀ i, (β.var x).eval ρ (b, i) = x.get (β.slice b ρ) i
+  | _, _, .keep _, _, _, .here, _ => rfl
+  | _, _, .batch _, _, _, .here, _ => rfl
+  | _, _, .keep β, ρ, _, .there x, i => by
+    show (β.var x).weaken.eval ρ (b, i) = _
+    rw [show ρ = (ρ.1, ρ.2) from rfl, Expr.eval_weaken]
+    exact Batch.var_eval b β ρ.2 x i
+  | _, _, .batch β, ρ, _, .there x, i => by
+    show (β.var x).weaken.eval ρ (b, i) = _
+    rw [show ρ = (ρ.1, ρ.2) from rfl, Expr.eval_weaken]
+    exact Batch.var_eval b β ρ.2 x i
 
-/-- Slicing an environment in which a batched variable `c` was just set is the sliced environment with
-`c` set to its slice, except for the variable `c` of the batched shape, which nothing reads. -/
-theorem NEnv.slice_set (ρ : NEnv) (n : ℕ) (B : List (Shape × Ident)) (b : Fin n) (t : Shape)
-    (c : Ident) (V : Value (n :: t)) :
-    (ρ.set (n :: t) c V).slice n ((t, c) :: B) b =
-      ((ρ.slice n B b).set t c (fun i => V (b, i))).set (n :: t) c
-        (((ρ.set (n :: t) c V).slice n ((t, c) :: B) b).val (n :: t) c) := by
-  refine NEnv.ext' (fun s x => ?_) rfl
-  by_cases h1 : s = n :: t ∧ x = c
-  · obtain ⟨rfl, rfl⟩ := h1
-    rw [NEnv.set_val_same]
-  rw [NEnv.set_val_ne _ _ h1]
-  by_cases h2 : s = t ∧ x = c
-  · obtain ⟨rfl, rfl⟩ := h2
-    rw [NEnv.set_val_same]
-    show (if (s, x) ∈ (s, x) :: B then _ else _) = _
-    rw [ite_eq_left List.mem_cons_self]
-    funext i
-    rw [NEnv.set_val_same]
-  rw [NEnv.set_val_ne _ _ h2]
-  have h3 : ¬(n :: s = n :: t ∧ x = c) := fun h => h2 ⟨List.cons_injective h.1, h.2⟩
-  show (if (s, x) ∈ (t, c) :: B then _ else _) = (if (s, x) ∈ B then _ else _)
-  have hm : (s, x) ∈ (t, c) :: B ↔ (s, x) ∈ B := by
-    simp only [List.mem_cons, Prod.mk.injEq, h2, false_or]
-  by_cases h4 : (s, x) ∈ B
-  · rw [ite_eq_left (hm.2 h4), ite_eq_left h4]
-    funext i
-    rw [NEnv.set_val_ne _ _ h3]
-  · rw [ite_eq_right (fun h => h4 (hm.1 h)), ite_eq_right h4, NEnv.set_val_ne _ _ h1]
+theorem Batch.ctr_get {n : ℕ} (b : Fin n) : {Γ Γ' : Ctx} → (β : Batch n Γ Γ') → (ρ : Env Γ') →
+    (x : Idx Γ .counter) → (β.ctr x).get ρ = x.get (β.slice b ρ)
+  | _, _, .keep _, _, .here => rfl
+  | _, _, .keep β, ρ, .there x => Batch.ctr_get b β ρ.2 x
+  | _, _, .batch β, ρ, .there x => Batch.ctr_get b β ρ.2 x
 
 mutual
 
 /-- **Entry `b` of a batched program is the program on slice `b`.** -/
-theorem Expr.vmap_eval (n : ℕ) (b : Fin n) : (B : List (Shape × Ident)) → (ρ : NEnv) →
-    {s : Shape} → (e : Expr s) → VmapOK n e = true → ∀ i : Index s,
-    (e.vmap n B).eval ρ (b, i) = e.eval (ρ.slice n B b) i
-  | B, ρ, s, .arg x, _, i => by
-    by_cases h : (s, x) ∈ B
-    · simp only [Expr.vmap, h, ite_true]
-      show ρ.val (n :: s) x (b, i) = (ρ.slice n B b).val s x i
-      simp [NEnv.slice, h]
-    · simp only [Expr.vmap, h, ite_false]
-      show ρ.val s x i = (ρ.slice n B b).val s x i
-      simp [NEnv.slice, h]
-  | B, ρ, _, .op o args, hok, i => by
-    show (o.vmapE n (Exprs.vmap n B args)).eval ρ (b, i) = o.meaning (Exprs.eval _ args) i
-    rw [FOp.vmapE_eval, Exprs.vmap_eval n b B ρ args hok]
-  | B, ρ, _, .index (n := m) (s := s) a k, hok, i => by
-    have IH := Expr.vmap_eval n b B ρ a hok
-    let X : Expr (m :: (s ++ [n])) := .op (.transpose [] [n] (m :: s)) (.cons (a.vmap n B) .nil)
-    change (Expr.index X k).eval ρ (Index.append [n] i ((b, ()) : Index [n])) = _
-    change (if h : 0 < m then X.eval ρ (clampIndex m h (ρ.ctr k),
+theorem Expr.vmap_eval {n : ℕ} (b : Fin n) : {Γ Γ' : Ctx} → (β : Batch n Γ Γ') → (ρ : Env Γ') →
+    {s : Shape} → (e : Expr Γ s) → ∀ i : Index s, (e.vmap β).eval ρ (b, i) = e.eval (β.slice b ρ) i
+  | _, _, β, ρ, _, .var x, i => Batch.var_eval b β ρ x i
+  | _, _, β, ρ, _, .op o args, i => by
+    show (o.vmapE n (Exprs.vmap β args)).eval ρ (b, i) = o.meaning (Exprs.eval _ args) i
+    rw [FOp.vmapE_eval, Exprs.vmap_eval b β ρ args]
+  | _, _, β, ρ, _, .index (n := m) (s := s) a k, i => by
+    have IH := Expr.vmap_eval b β ρ a
+    let X : Expr _ (m :: (s ++ [n])) := .op (.transpose [] [n] (m :: s)) (.cons (a.vmap β) .nil)
+    change (Expr.index X (β.ctr k)).eval ρ (Index.append [n] i ((b, ()) : Index [n])) = _
+    change (if h : 0 < m then X.eval ρ (clampIndex m h ((β.ctr k).get ρ),
         Index.append [n] i ((b, ()) : Index [n])) else 0) =
-      (if h : 0 < m then a.eval (ρ.slice n B b) (clampIndex m h (ρ.ctr k), i) else 0)
+      (if h : 0 < m then a.eval (β.slice b ρ) (clampIndex m h (k.get (β.slice b ρ)), i) else 0)
+    rw [Batch.ctr_get b β ρ k]
     split
     · next h =>
-      change (a.vmap n B).eval ρ ((Index.snd [n] (Index.append [n] i ((b, ()) : Index [n]))).1,
-        (clampIndex m h (ρ.ctr k), Index.fst [n] (Index.append [n] i ((b, ()) : Index [n])))) = _
+      change (a.vmap β).eval ρ ((Index.snd [n] (Index.append [n] i ((b, ()) : Index [n]))).1,
+        (clampIndex m h (k.get (β.slice b ρ)),
+          Index.fst [n] (Index.append [n] i ((b, ()) : Index [n])))) = _
       have e1 : Index.snd [n] (Index.append [n] i ((b, ()) : Index [n])) = ((b, ()) : Index [n]) :=
         Index.snd_append [n] i _
       have e2 : Index.fst [n] (Index.append [n] i ((b, ()) : Index [n])) = i :=
@@ -197,45 +197,44 @@ theorem Expr.vmap_eval (n : ℕ) (b : Fin n) : (B : List (Shape × Ident)) → (
       rw [e1, e2]
       exact IH _
     · rfl
-  | B, ρ, _, .share (t := t) c v body, hok, i => by
-    simp only [VmapOK, Bool.and_eq_true, Bool.not_eq_true'] at hok
-    show (body.vmap n ((t, c) :: B)).eval (ρ.set (n :: t) c ((v.vmap n B).eval ρ)) (b, i) =
-      body.eval ((ρ.slice n B b).set t c (v.eval (ρ.slice n B b))) i
-    rw [Expr.vmap_eval n b ((t, c) :: B) _ body hok.1.2, NEnv.slice_set,
-      Expr.eval_set _ _ _ _ body hok.2]
+  | _, _, β, ρ, _, .share (t := t) v body, i => by
+    show (body.vmap β.batch).eval ((v.vmap β).eval ρ, ρ) (b, i) =
+      body.eval (v.eval (β.slice b ρ), β.slice b ρ) i
+    rw [Expr.vmap_eval b β.batch _ body i]
+    show body.eval ((fun j => (v.vmap β).eval ρ (b, j)), β.slice b ρ) i = _
     congr 3
     funext j
-    exact Expr.vmap_eval n b B ρ v hok.1.1 j
-  | B, ρ, s, .loop m x init step, hok, i => by
-    simp only [VmapOK, Bool.and_eq_true, Bool.not_eq_true'] at hok
-    show (foldLoop m (fun M k => (step.vmap n ((s, x) :: B)).eval ((ρ.setCtr x k).set (n :: s) x M))
-        ((init.vmap n B).eval ρ)) (b, i) =
-      foldLoop m (fun M k => step.eval (((ρ.slice n B b).setCtr x k).set s x M))
-        (init.eval (ρ.slice n B b)) i
-    have hinit : (fun j => (init.vmap n B).eval ρ (b, j)) = init.eval (ρ.slice n B b) :=
-      funext (Expr.vmap_eval n b B ρ init hok.1.1)
+    exact Expr.vmap_eval b β ρ v j
+  | _, _, β, ρ, s, .loop m init step, i => by
+    show (foldLoop m (fun M k => (step.vmap β.batch.keep).eval
+        (((k : ℕ), M, ρ) : Env (.counter :: .tensor (n :: s) :: _))) ((init.vmap β).eval ρ)) (b, i) =
+      foldLoop m (fun M k => step.eval (((k : ℕ), M, β.slice b ρ) : Env (.counter :: .tensor s :: _)))
+        (init.eval (β.slice b ρ)) i
+    have hinit : (fun j => (init.vmap β).eval ρ (b, j)) = init.eval (β.slice b ρ) :=
+      funext (Expr.vmap_eval b β ρ init)
     rw [foldLoop_eq, foldLoop_eq, ← hinit]
-    exact congrFun (foldl_hom (fun M : Value (n :: s) => fun j => M (b, j))
-      (fun M k => (step.vmap n ((s, x) :: B)).eval ((ρ.setCtr x k).set (n :: s) x M))
-      (fun M k => step.eval (((ρ.slice n B b).setCtr x k).set s x M))
-      (fun M k => funext fun j => by
-        rw [Expr.vmap_eval n b ((s, x) :: B) _ step hok.1.2, NEnv.slice_set,
-          NEnv.slice_setCtr, Expr.eval_set _ _ _ _ step hok.2])
-      ((init.vmap n B).eval ρ)) i
+    let G : Value (n :: s) → Fin m → Value (n :: s) := fun M k =>
+      (step.vmap β.batch.keep).eval (((k : ℕ), M, ρ) : Env (.counter :: .tensor (n :: s) :: _))
+    let F : Value s → Fin m → Value s := fun M k =>
+      step.eval (((k : ℕ), M, β.slice b ρ) : Env (.counter :: .tensor s :: _))
+    have hGF : ∀ (M : Value (n :: s)) (k : Fin m), (fun j => G M k (b, j)) = F (fun j => M (b, j)) k :=
+      fun M k => funext fun j =>
+        Expr.vmap_eval b β.batch.keep (((k : ℕ), M, ρ) : Env (.counter :: .tensor (n :: s) :: _)) step j
+    exact congrFun (foldl_hom (fun M : Value (n :: s) => fun j => M (b, j)) G F hGF
+      ((init.vmap β).eval ρ)) i
 
 /-- Several batched programs, sliced at `b`, are the programs on slice `b`. -/
-theorem Exprs.vmap_eval (n : ℕ) (b : Fin n) : (B : List (Shape × Ident)) → (ρ : NEnv) →
-    {ss : List Shape} → (es : Exprs ss) → VmapOKs n es = true →
-    Values.slice n b (Exprs.eval ρ (Exprs.vmap n B es)) = Exprs.eval (ρ.slice n B b) es
-  | _, _, _, .nil, _ => rfl
-  | B, ρ, _, .cons e es, hok => by
-    simp only [VmapOKs, Bool.and_eq_true] at hok
-    show (fun i => (e.vmap n B).eval ρ (b, i), Values.slice n b (Exprs.eval ρ (Exprs.vmap n B es))) =
-      (e.eval (ρ.slice n B b), Exprs.eval (ρ.slice n B b) es)
-    rw [Exprs.vmap_eval n b B ρ es hok.2]
+theorem Exprs.vmap_eval {n : ℕ} (b : Fin n) : {Γ Γ' : Ctx} → (β : Batch n Γ Γ') → (ρ : Env Γ') →
+    {ss : List Shape} → (es : Exprs Γ ss) →
+    Values.slice n b (Exprs.eval ρ (Exprs.vmap β es)) = Exprs.eval (β.slice b ρ) es
+  | _, _, _, _, _, .nil => rfl
+  | _, _, β, ρ, _, .cons e es => by
+    show (fun i => (e.vmap β).eval ρ (b, i), Values.slice n b (Exprs.eval ρ (Exprs.vmap β es))) =
+      (e.eval (β.slice b ρ), Exprs.eval (β.slice b ρ) es)
+    rw [Exprs.vmap_eval b β ρ es]
     congr 1
     funext i
-    exact Expr.vmap_eval n b B ρ e hok.1 i
+    exact Expr.vmap_eval b β ρ e i
 
 end
 

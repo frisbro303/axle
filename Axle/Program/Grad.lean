@@ -1,10 +1,12 @@
 import Mathlib.Analysis.Calculus.FDeriv.Basic
-import Axle.Program.Reads
+import Axle.Program.Expr
 
 /-! # Reverse-mode differentiation
 
-`back x sx e ct` is the backward pass of reverse-mode differentiation: from the cotangent `ct` of
-the program `e`, the cotangent of the variable `x` (of shape `sx`). For a scalar program,
+`back f x e ct` is the backward pass of reverse-mode differentiation: from the cotangent `ct` of
+the program `e`, the cotangent of the variable `x`. `e` has the variables `Γ` in scope, and `x` and
+`ct` the variables `Δ`, into which `f` renames `Γ`, so that the backward pass of a shared value
+continues under its binder. For a scalar program,
 with `ct` the constant `1`, it is the gradient with respect to `x`. Each operation contributes its
 pullback, the transpose of its derivative, and the backward pass applies them from the result back
 to the inputs.
@@ -19,7 +21,7 @@ open StableHLO
 
 /-- The pullback of an entrywise function of one tensor `a`, applied to the cotangent `ct`: `ct`
 times the derivative at `a`, entry by entry. -/
-def pullUnary {s : Shape} : UnaryFn → Expr s → Expr s → Expr s
+def pullUnary {Γ : Ctx} {s : Shape} : UnaryFn → Expr Γ s → Expr Γ s → Expr Γ s
   | .negate, _, ct => .un .negate ct
   | .abs, a, ct => .bin .multiply ct (.un .sign a)
   | .sqrt, a, ct => .bin .divide ct (.bin .multiply (.cst s 2) (.un .sqrt a))
@@ -27,70 +29,80 @@ def pullUnary {s : Shape} : UnaryFn → Expr s → Expr s → Expr s
   | .sign, _, _ => .cst s 0
 
 /-- The pullback of an entrywise function of two tensors to its first argument. -/
-def pullLeft {s : Shape} : BinaryFn → Expr s → Expr s → Expr s → Expr s
+def pullLeft {Γ : Ctx} {s : Shape} : BinaryFn → Expr Γ s → Expr Γ s → Expr Γ s → Expr Γ s
   | .add, _, _, ct => ct
   | .subtract, _, _, ct => ct
   | .multiply, _, b, ct => .bin .multiply ct b
   | .divide, _, b, ct => .bin .divide ct b
 
 /-- The pullback of an entrywise function of two tensors to its second argument. -/
-def pullRight {s : Shape} : BinaryFn → Expr s → Expr s → Expr s → Expr s
+def pullRight {Γ : Ctx} {s : Shape} : BinaryFn → Expr Γ s → Expr Γ s → Expr Γ s → Expr Γ s
   | .add, _, _, ct => ct
   | .subtract, _, _, ct => .un .negate ct
   | .multiply, a, _, ct => .bin .multiply ct a
   | .divide, a, b, ct => .un .negate (.bin .divide (.bin .multiply ct a) (.bin .multiply b b))
 
+/-- `c` if the variables `z` and `x` are the same, else `zero`: what a variable passes back to `x`. -/
+def Idx.pick {α : Shape → Type} (zero : (s : Shape) → α s) : {Δ : Ctx} → {t s : Shape} →
+    Idx Δ (.tensor t) → Idx Δ (.tensor s) → α t → α s
+  | _, _, _, .here, .here, c => c
+  | _, _, _, .there z, .there x, c => Idx.pick zero z x c
+  | _, _, s, .here, .there _, _ => zero s
+  | _, _, s, .there _, .here, _ => zero s
+
 mutual
 
-/-- **The backward pass**, the cotangent of `x : sx`, given the cotangent `ct` of `e`. Programs
-that are not made of operations alone (`Supported`) get `0`, and the compiler rejects their
-gradient. -/
-def back (x : Ident) (sx : Shape) : {t : Shape} → Expr t → Expr t → Expr sx
-  | t, .arg n, ct => if h : t = sx ∧ n = x then h.1 ▸ ct else .cst sx 0
-  | _, .op o args, ct => backOp x sx o args ct
+/-- **The backward pass**, the cotangent of `x`, given the cotangent `ct` of `e`, whose variables `f`
+renames into those of `x` and `ct`. Programs that are not made of operations alone (`Supported`)
+get `0`, and the compiler rejects their gradient. -/
+def back {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx)) :
+    {t : Shape} → Expr Γ t → Expr Δ t → Expr Δ sx
+  | _, .var y, ct => Idx.pick (fun s => Expr.cst s 0) (f y) x ct
+  | _, .op o args, ct => backOp f x o args ct
   | _, .index .., _ => .cst sx 0
-  | _, .share (t := t) b v body, ct =>
-    if t = sx ∧ b = x then .cst sx 0
-    else .share b v (.bin .add (back x sx body ct) (back x sx v (back b t body ct)))
+  | _, .share v body, ct =>
+    .share (v.rename f) (.bin .add (back (Rename.lift f) (.there x) body ct.weaken)
+      (back (fun y => .there (f y)) (.there x) v (back (Rename.lift f) .here body ct.weaken)))
   | _, .loop .., _ => .cst sx 0
 
 /-- The backward pass through one operation applied to `args`. -/
-def backOp (x : Ident) (sx : Shape) : {ins : List Shape} → {t : Shape} → FOp ins t → Exprs ins →
-    Expr t → Expr sx
+def backOp {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx)) :
+    {ins : List Shape} → {t : Shape} → FOp ins t → Exprs Γ ins → Expr Δ t → Expr Δ sx
   | _, _, .const .., _, _ => .cst sx 0
   | _, _, .eye _, _, _ => .cst sx 0
-  | _, _, .unary f _, .cons a .nil, ct => back x sx a (pullUnary f a ct)
-  | _, _, .binary f _, .cons a (.cons b .nil), ct =>
-    .bin .add (back x sx a (pullLeft f a b ct)) (back x sx b (pullRight f a b ct))
+  | _, _, .unary g _, .cons a .nil, ct => back f x a (pullUnary g (a.rename f) ct)
+  | _, _, .binary g _, .cons a (.cons b .nil), ct =>
+    .bin .add (back f x a (pullLeft g (a.rename f) (b.rename f) ct))
+      (back f x b (pullRight g (a.rename f) (b.rename f) ct))
   | _, _, .broadcast p t, .cons a .nil, ct =>
-    back x sx a (.op (.sum t p) (.cons (.op (.transpose [] p t) (.cons ct .nil)) .nil))
+    back f x a (.op (.sum t p) (.cons (.op (.transpose [] p t) (.cons ct .nil)) .nil))
   | _, _, .contract q m k n, .cons a (.cons b .nil), ct =>
     .bin .add
-      (back x sx a (.op (.contract q m n k)
-        (.cons ct (.cons (.op (.transpose q k n) (.cons b .nil)) .nil))))
-      (back x sx b (.op (.contract q k m n)
-        (.cons (.op (.transpose q m k) (.cons a .nil)) (.cons ct .nil))))
-  | _, _, .transpose q s t, .cons a .nil, ct => back x sx a (.op (.transpose q t s) (.cons ct .nil))
+      (back f x a (.op (.contract q m n k)
+        (.cons ct (.cons (.op (.transpose q k n) (.cons (b.rename f) .nil)) .nil))))
+      (back f x b (.op (.contract q k m n)
+        (.cons (.op (.transpose q m k) (.cons (a.rename f) .nil)) (.cons ct .nil))))
+  | _, _, .transpose q s t, .cons a .nil, ct => back f x a (.op (.transpose q t s) (.cons ct .nil))
   | _, _, .sum s t, .cons a .nil, ct =>
-    back x sx a (.op (.transpose [] t s) (.cons (.op (.broadcast t s) (.cons ct .nil)) .nil))
-  | _, _, .reshape s t h, .cons a .nil, ct => back x sx a (.op (.reshape t s h.symm) (.cons ct .nil))
+    back f x a (.op (.transpose [] t s) (.cons (.op (.broadcast t s) (.cons ct .nil)) .nil))
+  | _, _, .reshape s t h, .cons a .nil, ct => back f x a (.op (.reshape t s h.symm) (.cons ct .nil))
 
 end
 
 mutual
 
-/-- Programs made of operations on inputs, the ones `back` differentiates. -/
-def Supported : {t : Shape} → Expr t → Bool
-  | _, .arg _ => true
-  | _, .op _ args => SupportedArgs args
-  | _, .index .. => false
-  | _, .share _ v body => Supported v && Supported body
-  | _, .loop .. => false
+/-- Programs made of operations on their variables, the ones `back` differentiates. -/
+def Supported : {Γ : Ctx} → {t : Shape} → Expr Γ t → Bool
+  | _, _, .var _ => true
+  | _, _, .op _ args => SupportedArgs args
+  | _, _, .index .. => false
+  | _, _, .share v body => Supported v && Supported body
+  | _, _, .loop .. => false
 
 /-- Several supported programs. -/
-def SupportedArgs : {ss : List Shape} → Exprs ss → Bool
-  | _, .nil => true
-  | _, .cons e es => Supported e && SupportedArgs es
+def SupportedArgs : {Γ : Ctx} → {ss : List Shape} → Exprs Γ ss → Bool
+  | _, _, .nil => true
+  | _, _, .cons e es => Supported e && SupportedArgs es
 
 end
 
@@ -99,34 +111,29 @@ mutual
 /-- **Every operation of `e` is differentiable at its inputs**, in the environment `ρ`, as Mathlib
 defines it (`DifferentiableAt`). Only entrywise functions can fail to be, `|x|`, `Real.sqrt x` and
 `sign x` where `x = 0`, and `x / y` where `y = 0`. The others are differentiable everywhere. -/
-def DiffAt (ρ : NEnv) : {t : Shape} → Expr t → Prop
-  | _, .arg _ => True
-  | _, .op o args => DiffAtOp ρ o args
-  | _, .index .. => False
-  | _, .share (t := t) b v body => DiffAt ρ v ∧ DiffAt (ρ.set t b (v.eval ρ)) body
-  | _, .loop .. => False
+def DiffAt : {Γ : Ctx} → Env Γ → {t : Shape} → Expr Γ t → Prop
+  | _, _, _, .var _ => True
+  | _, ρ, _, .op o args => DiffAtOp ρ o args
+  | _, _, _, .index .. => False
+  | _, ρ, _, .share v body => DiffAt ρ v ∧ DiffAt (v.eval ρ, ρ) body
+  | _, _, _, .loop .. => False
 
 /-- One operation applied to `args` is differentiable at them, and so are the arguments. -/
-def DiffAtOp (ρ : NEnv) : {ins : List Shape} → {t : Shape} → FOp ins t → Exprs ins → Prop
-  | _, _, .const .., _ => True
-  | _, _, .eye _, _ => True
-  | _, _, .unary f _, .cons a .nil =>
+def DiffAtOp : {Γ : Ctx} → Env Γ → {ins : List Shape} → {t : Shape} → FOp ins t → Exprs Γ ins → Prop
+  | _, _, _, _, .const .., _ => True
+  | _, _, _, _, .eye _, _ => True
+  | _, ρ, _, _, .unary f _, .cons a .nil =>
     DiffAt ρ a ∧ ∀ i, DifferentiableAt ℝ f.eval (a.eval ρ i)
-  | _, _, .binary f _, .cons a (.cons b .nil) =>
+  | _, ρ, _, _, .binary f _, .cons a (.cons b .nil) =>
     DiffAt ρ a ∧ DiffAt ρ b ∧
       ∀ i, DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2) (a.eval ρ i, b.eval ρ i)
-  | _, _, .broadcast .., .cons a .nil => DiffAt ρ a
-  | _, _, .contract .., .cons a (.cons b .nil) => DiffAt ρ a ∧ DiffAt ρ b
-  | _, _, .transpose .., .cons a .nil => DiffAt ρ a
-  | _, _, .sum .., .cons a .nil => DiffAt ρ a
-  | _, _, .reshape .., .cons a .nil => DiffAt ρ a
+  | _, ρ, _, _, .broadcast .., .cons a .nil => DiffAt ρ a
+  | _, ρ, _, _, .contract .., .cons a (.cons b .nil) => DiffAt ρ a ∧ DiffAt ρ b
+  | _, ρ, _, _, .transpose .., .cons a .nil => DiffAt ρ a
+  | _, ρ, _, _, .sum .., .cons a .nil => DiffAt ρ a
+  | _, ρ, _, _, .reshape .., .cons a .nil => DiffAt ρ a
 
 end
-
-/-- `e` binds each variable once, and reads none of them outside the `share` that binds it, as the
-programs the reifier builds do with their fresh names. The backward pass of `share` relies on it. -/
-def WellBound {s : Shape} (e : Expr s) : Bool :=
-  e.binders.Nodup && e.binders.all fun q => !e.reads q.1 q.2
 
 /-- The gradient of a function of tensors to a number: the partial derivative along each
 position. -/

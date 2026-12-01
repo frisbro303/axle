@@ -50,49 +50,49 @@ namespace Reify
 /-! ## The expressions the reifier builds -/
 
 /-- An entrywise function of one tensor. -/
-def un (s : Shape) (f : UnaryFn) (a : Expr s) : Expr s := Expr.un f a
+def un {Γ : Ctx} (s : Shape) (f : UnaryFn) (a : Expr Γ s) : Expr Γ s := Expr.un f a
 /-- An entrywise function of two tensors. -/
-def bin (s : Shape) (f : BinaryFn) (a b : Expr s) : Expr s := Expr.bin f a b
+def bin {Γ : Ctx} (s : Shape) (f : BinaryFn) (a b : Expr Γ s) : Expr Γ s := Expr.bin f a b
 /-- The number `q`. -/
-def cst (q : ℚ) : Expr [] := Expr.cst [] q
+def cst {Γ : Ctx} (q : ℚ) : Expr Γ [] := Expr.cst [] q
 /-- A vector, as every column of a matrix. -/
-def cols (m n : ℕ) (a : Expr [m]) : Expr [m, n] :=
+def cols {Γ : Ctx} (m n : ℕ) (a : Expr Γ [m]) : Expr Γ [m, n] :=
   .op (.transpose [] [n] [m]) (.cons (.op (.broadcast [n] [m]) (.cons a .nil)) .nil)
 /-- The transpose of a matrix. -/
-def tr (m n : ℕ) (a : Expr [m, n]) : Expr [n, m] := .op (.transpose [] [m] [n]) (.cons a .nil)
+def tr {Γ : Ctx} (m n : ℕ) (a : Expr Γ [m, n]) : Expr Γ [n, m] := .op (.transpose [] [m] [n]) (.cons a .nil)
 /-- The matrix product. -/
-def mm (m k n : ℕ) (a : Expr [m, k]) (b : Expr [k, n]) : Expr [m, n] :=
+def mm {Γ : Ctx} (m k n : ℕ) (a : Expr Γ [m, k]) (b : Expr Γ [k, n]) : Expr Γ [m, n] :=
   .op (.contract [] [m] [k] [n]) (.cons a (.cons b .nil))
 /-- A matrix times a vector. -/
-def mv (m n : ℕ) (a : Expr [m, n]) (b : Expr [n]) : Expr [m] :=
+def mv {Γ : Ctx} (m n : ℕ) (a : Expr Γ [m, n]) (b : Expr Γ [n]) : Expr Γ [m] :=
   .op (.contract [] [m] [n] []) (.cons a (.cons b .nil))
 /-- The dot product. -/
-def dt (n : ℕ) (a b : Expr [n]) : Expr [] := .op (.contract [] [] [n] []) (.cons a (.cons b .nil))
+def dt {Γ : Ctx} (n : ℕ) (a b : Expr Γ [n]) : Expr Γ [] := .op (.contract [] [] [n] []) (.cons a (.cons b .nil))
 /-- The identity matrix. -/
-def eye (n : ℕ) : Expr [n, n] := .op (.eye n) .nil
-variable (ρ : NEnv)
+def eye {Γ : Ctx} (n : ℕ) : Expr Γ [n, n] := .op (.eye n) .nil
+variable {Γ : Ctx} (ρ : Env Γ)
 
 /-! ## Entrywise operations, at every shape -/
 
-theorem unary_view {s : Shape} (f : UnaryFn) (a : Expr s) (A : View s) (ha : (a.eval ρ).view = A) :
+theorem unary_view {s : Shape} (f : UnaryFn) (a : Expr Γ s) (A : View s) (ha : (a.eval ρ).view = A) :
     ((un s f a).eval ρ).view = View.map f.eval A := by
   rw [← ha]; exact view_map f.eval (a.eval ρ)
 
-theorem binary_view {s : Shape} (f : BinaryFn) (a b : Expr s) (A B : View s)
+theorem binary_view {s : Shape} (f : BinaryFn) (a b : Expr Γ s) (A B : View s)
     (ha : (a.eval ρ).view = A) (hb : (b.eval ρ).view = B) :
     ((bin s f a b).eval ρ).view = View.zip f.eval A B := by
   rw [← ha, ← hb]; exact view_zip f.eval (a.eval ρ) (b.eval ρ)
 
-/-- `a ^ 2`: `a` computed once, named `k`, and multiplied by itself. -/
-def sq (s : Shape) (k : Ident) (a : Expr s) : Expr s :=
-  Expr.share k a (bin s .multiply (Expr.arg k) (Expr.arg k))
+/-- `a ^ 2`: `a` computed once, as the innermost variable, and multiplied by itself. -/
+def sq {Γ : Ctx} (s : Shape) (a : Expr Γ s) : Expr Γ s :=
+  Expr.share a (bin s .multiply (Expr.var .here) (Expr.var .here))
 
-theorem square_view {s : Shape} (k : Ident) (a : Expr s) (A : View s) (ha : (a.eval ρ).view = A) :
-    ((sq s k a).eval ρ).view = View.map (· ^ 2) A := by
+theorem square_view {s : Shape} (a : Expr Γ s) (A : View s) (ha : (a.eval ρ).view = A) :
+    ((sq s a).eval ρ).view = View.map (· ^ 2) A := by
   rw [← ha]
-  have : (sq s k a).eval ρ = fun i => (a.eval ρ i) ^ 2 := by
+  have : (sq s a).eval ρ = fun i => (a.eval ρ i) ^ 2 := by
     funext i
-    simp [sq, bin, Expr.bin, Expr.eval, Exprs.eval, FOp.meaning, BinaryFn.eval, NEnv.set, _root_.sq]
+    simp [sq, bin, Expr.bin, Expr.eval, Exprs.eval, FOp.meaning, BinaryFn.eval, Idx.get, _root_.sq]
   rw [this]; exact view_map (· ^ 2) (a.eval ρ)
 
 theorem cst_zero : ((cst 0).eval ρ).view = (0 : ℝ) := by
@@ -111,7 +111,7 @@ theorem cst_sci (m : ℕ) (b : Bool) (e : ℕ) :
 
 /-! ## Broadcasting into index contexts -/
 
-theorem cols_view {m n : ℕ} (a : Expr [m]) (V : Fin m → ℝ) (ha : (a.eval ρ).view = V) :
+theorem cols_view {m n : ℕ} (a : Expr Γ [m]) (V : Fin m → ℝ) (ha : (a.eval ρ).view = V) :
     ((cols m n a).eval ρ).view =
       fun (i : Fin m) (_ : Fin n) => V i := by
   rw [← ha]; rfl
@@ -129,13 +129,13 @@ def View.sumLast (k : ℕ) : {ds : Shape} → View (ds ++ [k]) → View ds
   | _ :: _, F => fun i => View.sumLast k (F i)
 
 /-- A number at every position of a tensor of shape `ds`. -/
-def bcAll (ds : Shape) (a : Expr []) : Expr (ds ++ []) := .op (.broadcast ds []) (.cons a .nil)
+def bcAll {Γ : Ctx} (ds : Shape) (a : Expr Γ []) : Expr Γ (ds ++ []) := .op (.broadcast ds []) (.cons a .nil)
 
 /-- A tensor repeated over new leading dimensions `p`. -/
-def liftAll (p : Shape) {t : Shape} (a : Expr t) : Expr (p ++ t) := .op (.broadcast p t) (.cons a .nil)
+def liftAll {Γ : Ctx} (p : Shape) {t : Shape} (a : Expr Γ t) : Expr Γ (p ++ t) := .op (.broadcast p t) (.cons a .nil)
 
 /-- The sum over the last index of a tensor of shape `ds ++ [k]`. -/
-def sumAll (ds : Shape) (k : ℕ) (a : Expr (ds ++ [k])) : Expr ds := .op (.sum ds [k]) (.cons a .nil)
+def sumAll {Γ : Ctx} (ds : Shape) (k : ℕ) (a : Expr Γ (ds ++ [k])) : Expr Γ ds := .op (.sum ds [k]) (.cons a .nil)
 
 theorem view_lift {t : Shape} : (p : Shape) → (v : Value t) →
     Value.view (fun i : Index (p ++ t) => v (Index.snd t i)) = View.lift p (Value.view v)
@@ -148,29 +148,29 @@ theorem view_sumLast (k : ℕ) : {ds : Shape} → (v : Value (ds ++ [k])) →
   | [], _ => (sumIdx_eq _).trans (Index.sum_vector _)
   | _ :: ds, v => funext fun i => view_sumLast k (ds := ds) fun is => v (i, is)
 
-theorem bcAll_view (ds : Shape) (a : Expr []) (x : ℝ) (ha : (a.eval ρ).view = x) :
+theorem bcAll_view (ds : Shape) (a : Expr Γ []) (x : ℝ) (ha : (a.eval ρ).view = x) :
     ((bcAll ds a).eval ρ).view = View.const x (ds ++ []) := by
   rw [← ha]
   exact view_const ((a.eval ρ) ()) (ds ++ [])
 
-theorem liftAll_view (p : Shape) {t : Shape} (a : Expr t) (A : View t) (ha : (a.eval ρ).view = A) :
+theorem liftAll_view (p : Shape) {t : Shape} (a : Expr Γ t) (A : View t) (ha : (a.eval ρ).view = A) :
     ((liftAll p a).eval ρ).view = View.lift p A := by
   rw [← ha]
   exact view_lift p (a.eval ρ)
 
-theorem sumAll_view (ds : Shape) (k : ℕ) (a : Expr (ds ++ [k])) (A : View (ds ++ [k]))
+theorem sumAll_view (ds : Shape) (k : ℕ) (a : Expr Γ (ds ++ [k])) (A : View (ds ++ [k]))
     (ha : (a.eval ρ).view = A) : ((sumAll ds k a).eval ρ).view = View.sumLast k A := by
   rw [← ha]
   exact view_sumLast k (a.eval ρ)
 
 /-! ## Matrices and vectors -/
 
-theorem transpose_view {m n : ℕ} (a : Expr [m, n]) (A : Matrix (Fin m) (Fin n) ℝ)
+theorem transpose_view {m n : ℕ} (a : Expr Γ [m, n]) (A : Matrix (Fin m) (Fin n) ℝ)
     (ha : (a.eval ρ).view = A) :
     ((tr m n a).eval ρ).view = Aᵀ := by
   rw [← ha]; rfl
 
-theorem matmul_view {m k n : ℕ} (a : Expr [m, k]) (b : Expr [k, n]) (A : Matrix (Fin m) (Fin k) ℝ)
+theorem matmul_view {m k n : ℕ} (a : Expr Γ [m, k]) (b : Expr Γ [k, n]) (A : Matrix (Fin m) (Fin k) ℝ)
     (B : Matrix (Fin k) (Fin n) ℝ) (ha : (a.eval ρ).view = A) (hb : (b.eval ρ).view = B) :
     ((mm m k n a b).eval ρ).view =
       A * B := by
@@ -178,7 +178,7 @@ theorem matmul_view {m k n : ℕ} (a : Expr [m, k]) (b : Expr [k, n]) (A : Matri
   funext i j
   exact (sumIdx_eq _).trans (Index.sum_vector _)
 
-theorem mulVec_view {m n : ℕ} (a : Expr [m, n]) (b : Expr [n]) (A : Matrix (Fin m) (Fin n) ℝ)
+theorem mulVec_view {m n : ℕ} (a : Expr Γ [m, n]) (b : Expr Γ [n]) (A : Matrix (Fin m) (Fin n) ℝ)
     (V : Fin n → ℝ) (ha : (a.eval ρ).view = A) (hb : (b.eval ρ).view = V) :
     ((mv m n a b).eval ρ).view =
       A.mulVec V := by
@@ -186,7 +186,7 @@ theorem mulVec_view {m n : ℕ} (a : Expr [m, n]) (b : Expr [n]) (A : Matrix (Fi
   funext i
   exact (sumIdx_eq _).trans (Index.sum_vector _)
 
-theorem dot_view {n : ℕ} (a b : Expr [n]) (V W : Fin n → ℝ) (ha : (a.eval ρ).view = V)
+theorem dot_view {n : ℕ} (a b : Expr Γ [n]) (V W : Fin n → ℝ) (ha : (a.eval ρ).view = V)
     (hb : (b.eval ρ).view = W) :
     ((dt n a b).eval ρ).view =
       dotProduct V W := by
@@ -235,23 +235,23 @@ theorem view_transpose_batch {s t : Shape} (F : View (s ++ t) → View (t ++ s))
   | _ :: b, v => funext fun i => view_transpose_batch F hF b (fun is => v (i, is))
 
 /-- A batch of matrix products. -/
-def bmm (b : Shape) (m k n : ℕ) (a : Expr (b ++ [m, k])) (c : Expr (b ++ [k, n])) :
-    Expr (b ++ [m, n]) :=
+def bmm {Γ : Ctx} (b : Shape) (m k n : ℕ) (a : Expr Γ (b ++ [m, k])) (c : Expr Γ (b ++ [k, n])) :
+    Expr Γ (b ++ [m, n]) :=
   .op (.contract b [m] [k] [n]) (.cons a (.cons c .nil))
 
 /-- A batch of matrices times vectors. -/
-def bmv (b : Shape) (m n : ℕ) (a : Expr (b ++ [m, n])) (c : Expr (b ++ [n])) : Expr (b ++ [m]) :=
+def bmv {Γ : Ctx} (b : Shape) (m n : ℕ) (a : Expr Γ (b ++ [m, n])) (c : Expr Γ (b ++ [n])) : Expr Γ (b ++ [m]) :=
   .op (.contract b [m] [n] []) (.cons a (.cons c .nil))
 
 /-- A batch of dot products. -/
-def bdt (b : Shape) (n : ℕ) (a c : Expr (b ++ [n])) : Expr (b ++ []) :=
+def bdt {Γ : Ctx} (b : Shape) (n : ℕ) (a c : Expr Γ (b ++ [n])) : Expr Γ (b ++ []) :=
   .op (.contract b [] [n] []) (.cons a (.cons c .nil))
 
 /-- A batch of transposed matrices. -/
-def btr (b : Shape) (m n : ℕ) (a : Expr (b ++ [m, n])) : Expr (b ++ [n, m]) :=
+def btr {Γ : Ctx} (b : Shape) (m n : ℕ) (a : Expr Γ (b ++ [m, n])) : Expr Γ (b ++ [n, m]) :=
   .op (.transpose b [m] [n]) (.cons a .nil)
 
-theorem bmm_view (b : Shape) {m k n : ℕ} (a : Expr (b ++ [m, k])) (c : Expr (b ++ [k, n]))
+theorem bmm_view (b : Shape) {m k n : ℕ} (a : Expr Γ (b ++ [m, k])) (c : Expr Γ (b ++ [k, n]))
     (A : View (b ++ [m, k])) (C : View (b ++ [k, n])) (ha : (a.eval ρ).view = A)
     (hc : (c.eval ρ).view = C) :
     ((bmm b m k n a c).eval ρ).view =
@@ -262,7 +262,7 @@ theorem bmm_view (b : Shape) {m k n : ℕ} (a : Expr (b ++ [m, k])) (c : Expr (b
   funext i j
   exact (sumIdx_eq _).trans (Index.sum_vector _)
 
-theorem bmv_view (b : Shape) {m n : ℕ} (a : Expr (b ++ [m, n])) (c : Expr (b ++ [n]))
+theorem bmv_view (b : Shape) {m n : ℕ} (a : Expr Γ (b ++ [m, n])) (c : Expr Γ (b ++ [n]))
     (A : View (b ++ [m, n])) (V : View (b ++ [n])) (ha : (a.eval ρ).view = A)
     (hc : (c.eval ρ).view = V) :
     ((bmv b m n a c).eval ρ).view =
@@ -273,7 +273,7 @@ theorem bmv_view (b : Shape) {m n : ℕ} (a : Expr (b ++ [m, n])) (c : Expr (b +
   funext i
   exact (sumIdx_eq _).trans (Index.sum_vector _)
 
-theorem bdt_view (b : Shape) {n : ℕ} (a c : Expr (b ++ [n])) (V W : View (b ++ [n]))
+theorem bdt_view (b : Shape) {n : ℕ} (a c : Expr Γ (b ++ [n])) (V W : View (b ++ [n]))
     (ha : (a.eval ρ).view = V) (hc : (c.eval ρ).view = W) :
     ((bdt b n a c).eval ρ).view =
       View.batch2 (s := [n]) (t := [n]) (u := []) (fun (x y : Fin n → ℝ) => dotProduct x y) b V W := by
@@ -281,7 +281,7 @@ theorem bdt_view (b : Shape) {n : ℕ} (a c : Expr (b ++ [n])) (V W : View (b ++
   refine view_contract_batch (m := []) (k := [n]) (n := []) _ (fun v w => ?_) b _ _
   exact (sumIdx_eq _).trans (Index.sum_vector _)
 
-theorem btr_view (b : Shape) {m n : ℕ} (a : Expr (b ++ [m, n])) (A : View (b ++ [m, n]))
+theorem btr_view (b : Shape) {m n : ℕ} (a : Expr Γ (b ++ [m, n])) (A : View (b ++ [m, n]))
     (ha : (a.eval ρ).view = A) :
     ((btr b m n a).eval ρ).view =
       View.batch1 (s := [m, n]) (u := [n, m])
@@ -301,10 +301,10 @@ theorem view_rot {x : ℕ} : (t : Shape) → (v : Value (x :: t)) →
   | _ :: t, v => funext fun j => view_rot t (fun p => v (p.1, (j, p.2)))
 
 /-- The dimension after `b` moved to the end. -/
-def mvl (b : Shape) (x : ℕ) (t : Shape) (a : Expr (b ++ (x :: t))) : Expr (b ++ (t ++ [x])) :=
+def mvl {Γ : Ctx} (b : Shape) (x : ℕ) (t : Shape) (a : Expr Γ (b ++ (x :: t))) : Expr Γ (b ++ (t ++ [x])) :=
   .op (.transpose b [x] t) (.cons a .nil)
 
-theorem mvl_view (b : Shape) (x : ℕ) (t : Shape) (a : Expr (b ++ (x :: t)))
+theorem mvl_view (b : Shape) (x : ℕ) (t : Shape) (a : Expr Γ (b ++ (x :: t)))
     (A : View (b ++ (x :: t))) (ha : (a.eval ρ).view = A) :
     ((mvl b x t a).eval ρ).view = View.batch1 (View.rot t) b A := by
   rw [← ha]
@@ -317,64 +317,71 @@ theorem foldl_iterate {β : Type} : (n : ℕ) → (f : β → β) → (x : β) �
   | 0, _, _ => rfl
   | n + 1, f, x => by rw [Fin.foldl_succ, foldl_iterate n, Function.iterate_succ_apply]
 
-theorem loop_view {s : Shape} (n : ℕ) (k : Ident) (init step : Expr s) (X : View s)
-    (F : View s → Fin n → View s) (hinit : (init.eval ρ).view = X)
-    (hstep : ∀ (u : Value s) (i : Fin n), (step.eval ((ρ.setCtr k i).set s k u)).view = F u.view i) :
-    ((Expr.loop n k init step).eval ρ).view = Fin.foldl n F X := by
-  show (foldLoop n (fun M i => step.eval ((ρ.setCtr k i).set s k M)) (init.eval ρ)).view = _
+theorem loop_view {s : Shape} (n : ℕ) (init : Expr Γ s) (step : Expr (.counter :: .tensor s :: Γ) s)
+    (X : View s) (F : View s → Fin n → View s) (hinit : (init.eval ρ).view = X)
+    (hstep : ∀ (u : Value s) (i : Fin n),
+      (step.eval (((i : ℕ), u, ρ) : Env (.counter :: .tensor s :: Γ))).view = F u.view i) :
+    ((Expr.loop n init step).eval ρ).view = Fin.foldl n F X := by
+  show (foldLoop n (fun M i => step.eval (((i : ℕ), M, ρ) : Env (.counter :: .tensor s :: Γ)))
+    (init.eval ρ)).view = _
   rw [foldLoop_eq, ← hinit]
   exact foldl_hom Value.view _ _ hstep _
 
-theorem iterate_view {s : Shape} (n : ℕ) (k : Ident) (init step : Expr s) (X : View s)
-    (f : View s → View s) (hinit : (init.eval ρ).view = X)
-    (hstep : ∀ (u : Value s) (i : Fin n), (step.eval ((ρ.setCtr k i).set s k u)).view = f u.view) :
-    ((Expr.loop n k init step).eval ρ).view = f^[n] X := by
-  rw [loop_view ρ n k init step X (fun x _ => f x) hinit hstep, foldl_iterate]
+theorem iterate_view {s : Shape} (n : ℕ) (init : Expr Γ s) (step : Expr (.counter :: .tensor s :: Γ) s)
+    (X : View s) (f : View s → View s) (hinit : (init.eval ρ).view = X)
+    (hstep : ∀ (u : Value s) (i : Fin n),
+      (step.eval (((i : ℕ), u, ρ) : Env (.counter :: .tensor s :: Γ))).view = f u.view) :
+    ((Expr.loop n init step).eval ρ).view = f^[n] X := by
+  rw [loop_view ρ n init step X (fun x _ => f x) hinit hstep, foldl_iterate]
 
-theorem index_view {m : ℕ} {s : Shape} (a : Expr (m :: s)) (k : Ident) (A : Fin m → View s)
-    (i : Fin m) (ha : (a.eval ρ).view = A) (hk : ρ.ctr k = i) :
+theorem index_view {m : ℕ} {s : Shape} (a : Expr Γ (m :: s)) (k : Idx Γ .counter) (A : Fin m → View s)
+    (i : Fin m) (ha : (a.eval ρ).view = A) (hk : k.get ρ = i) :
     ((Expr.index a k).eval ρ).view = A i := by
   rw [← ha]
-  show Value.view (fun j => if h : 0 < m then a.eval ρ (clampIndex m h (ρ.ctr k), j) else 0) =
+  show Value.view (fun j => if h : 0 < m then a.eval ρ (clampIndex m h (k.get ρ), j) else 0) =
     Value.view (fun j => a.eval ρ (i, j))
   congr 1
   funext j
   rw [dite_eq_left_of_eq_true (eq_true (Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt)), hk, clampIndex_fin]
 
-/-! ## Names -/
+/-! ## Shared values -/
 
-theorem share_view {s t : Shape} (b : Ident) (v : Expr t) (body : Expr s) (X : View s)
-    (h : (body.eval (ρ.set t b (v.eval ρ))).view = X) : ((Expr.share b v body).eval ρ).view = X :=
+theorem share_view {s t : Shape} (v : Expr Γ t) (body : Expr (.tensor t :: Γ) s) (X : View s)
+    (h : (body.eval (v.eval ρ, ρ)).view = X) : ((Expr.share v body).eval ρ).view = X :=
   h
 
 /-! ## Batches of programs -/
 
 /-- A batched input, read in the environment of position `b` and viewed, is `T b`. -/
-theorem slice_leaf (n : ℕ) (B : List (Shape × Ident)) (s : Shape) (k : Ident) (V : Value (n :: s))
-    (hmem : (s, k) ∈ B) (hval : ρ.val (n :: s) k = V) (T : Fin n → View s)
-    (hT : Value.view V = T) (b : Fin n) : Value.view ((ρ.slice n B b).val s k) = T b := by
-  show Value.view (if (s, k) ∈ B then _ else _) = T b
-  rw [ite_eq_left hmem, hval, ← hT]
+theorem slice_leaf {n : ℕ} {Γb : Ctx} (β : Batch n Γb Γ) {s : Shape} (x : Idx Γb (.tensor s))
+    (x' : Idx Γ (.tensor (n :: s))) (hx : β.var x = Expr.var x') (V : Value (n :: s))
+    (hval : x'.get ρ = V) (T : Fin n → View s) (hT : Value.view V = T) (b : Fin n) :
+    Value.view (x.get (β.slice b ρ)) = T b := by
+  rw [← hT]
+  show Value.view (fun i => x.get (β.slice b ρ) i) = Value.view (fun i => V (b, i))
+  congr 1
+  funext i
+  rw [← Batch.var_eval b β ρ x i, hx, ← hval]
   rfl
 
 /-- **A batched program viewed is the function of the batch position** whose value at `b` is the
 program in the environment of `b`. -/
-theorem vmap_view (n : ℕ) (B : List (Shape × Ident)) {s : Shape} (e : Expr s)
-    (hok : VmapOK n e = true) (F : Fin n → View s)
-    (hF : ∀ b, (e.eval (ρ.slice n B b)).view = F b) : ((e.vmap n B).eval ρ).view = F := by
+theorem vmap_view {n : ℕ} {Γb : Ctx} (β : Batch n Γb Γ) {s : Shape} (e : Expr Γb s)
+    (F : Fin n → View s) (hF : ∀ b, (e.eval (β.slice b ρ)).view = F b) :
+    ((e.vmap β).eval ρ).view = F := by
   funext b
-  show Value.view (fun i => (e.vmap n B).eval ρ (b, i)) = F b
+  show Value.view (fun i => (e.vmap β).eval ρ (b, i)) = F b
   rw [← hF b]
   congr 1
   funext i
-  exact Expr.vmap_eval n b B ρ e hok i
+  exact Expr.vmap_eval b β ρ e i
 
 /-! ## The function a program is -/
 
 /-- From the reifier's proof, for every input `xs`, that the program's value viewed as Mathlib's
 types is `B xs`: the program means `B`. -/
 theorem meaning_eq {ins : List Shape} {out : Shape} (P : Program ins out)
-    (B : Values ins → View out) (h : ∀ xs, (P.body.eval (inputEnv ins 0 xs)).view = B xs) :
+    (B : Values ins → View out) (h : ∀ xs, (P.body.eval (inputEnv ins xs)).view = B xs) :
     P.meaning = ValueFn.curry ins fun xs => Value.ofView (B xs) := by
   unfold Program.meaning
   congr 1

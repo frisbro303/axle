@@ -405,9 +405,11 @@ about modules and XLA. `@[jit]` proves `f.run_spec` from those axioms only, so f
 
 ### Programs
 
-An expression (`Expr s`) is a tree of nine operations, namely constants, the identity, entrywise
+An expression (`Expr Γ s`) is a tree of nine operations, namely constants, the identity, entrywise
 functions, broadcasting, batched contraction, batched transposition, sums and reshaping. It also has
-shared values, loops, and reads at a loop counter. Each operation has a meaning (`FOp.meaning`), the
+shared values, loops, and reads at a loop counter. Its variables are positions in a typed scope `Γ`
+(`Idx`), the inputs and the values `let`, loops and `∇` bind, so an expression reads only variables
+in scope, at the shape they hold, by construction. Each operation has a meaning (`FOp.meaning`), the
 StableHLO it compiles to (`FOp.emit`), and a proof that they agree (`FOp.emit_spec`).
 
 Here is `f.stablehlo` for `M * x + b`.
@@ -980,9 +982,9 @@ Axle.Program.compile {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.Stabl
   Option (Axle.StableHLO.Prog (List.map (Axle.StableHLO.ty ft) ins) [Axle.StableHLO.ty ft out])
 ```
 
-**The StableHLO program** `P` compiles to, computing in `ft`, or `none` if `P` reads a name it
-never bound or has a loop of `2³¹` steps or more. `Program.compile_isSome` proves it compiles
-otherwise (`Program.Bound`), and `@[jit]` proves that for every program it builds (`f.compiles`).
+**The StableHLO program** `P` compiles to, computing in `ft`, or `none` if `P` has a loop of `2³¹`
+steps or more. `Program.compile_isSome` proves it compiles otherwise (`Program.Bound`), and `@[jit]`
+proves that for every program it builds (`f.compiles`).
 
 #### `Axle.Program.compile_meaning`
 
@@ -1003,8 +1005,7 @@ Axle.Program.compile_meaning {ins : List Axle.Shape} {out : Axle.Shape}
 Axle.Program.Bound {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program ins out) : Bool
 ```
 
-**`P` compiles** when every name it reads is bound, an input or a variable of `share` or `loop`
-in scope, and every loop has fewer than `2³¹` steps.
+**`P` compiles** when every loop has fewer than `2³¹` steps.
 
 #### `Axle.Program.compile_isSome`
 
@@ -1064,10 +1065,12 @@ Expressions, their operations, and the proofs that compiling and differentiating
 #### `Axle.Expr`
 
 ```lean
-Axle.Expr : Axle.Shape → Type
+Axle.Expr : Axle.Ctx → Axle.Shape → Type
 ```
 
-**Expressions**, the expression of a program for a tensor of shape `s`.
+**Expressions**, the expression of a program for a tensor of shape `s`, with the variables `Γ` in
+scope. A variable is a position in `Γ`, so every expression reads only variables in scope, at the
+kind they hold.
 
 #### `Axle.FOp`
 
@@ -1118,12 +1121,13 @@ Axle.FOp.emit_spec {ft : Axle.StableHLO.FloatType} {Δ : Axle.StableHLO.Scope}
 
 ```lean
 Axle.Expr.compile_spec {ft : Axle.StableHLO.FloatType} {r : List Axle.StableHLO.TensorType}
-  {s : Axle.Shape} (e : Axle.Expr s) (Γ : Axle.StableHLO.Scope) (σ : Axle.NameMap ft Γ)
-  (K : Axle.Cont Γ (Axle.StableHLO.ty ft s) r) (ρN : Axle.NEnv) (ρ : Axle.StableHLO.Vals Γ)
-  (Φ : Axle.Value s → Axle.StableHLO.Vals r) {p : Axle.StableHLO.Prog Γ r} :
-  σ.Consistent ρN ρ →
+  {Γc : Axle.Ctx} {s : Axle.Shape} (e : Axle.Expr Γc s) (Γ : Axle.StableHLO.Scope)
+  (σ : Axle.VarMap ft Γc Γ) (K : Axle.Cont Γ (Axle.StableHLO.ty ft s) r) (ρE : Axle.Env Γc)
+  (ρ : Axle.StableHLO.Vals Γ) (Φ : Axle.Value s → Axle.StableHLO.Vals r)
+  {p : Axle.StableHLO.Prog Γ r} :
+  σ.Agrees ρE ρ →
     Axle.ContSpec K ρ Φ →
-      Axle.Expr.compile ft e Γ σ K = some p → p.meaning ρ = Φ (Axle.Expr.eval ρN e)
+      Axle.Expr.compile ft e Γ (fun {k} => σ) K = some p → p.meaning ρ = Φ (Axle.Expr.eval ρE e)
 ```
 
 
@@ -1131,32 +1135,32 @@ Axle.Expr.compile_spec {ft : Axle.StableHLO.FloatType} {r : List Axle.StableHLO.
 #### `Axle.back`
 
 ```lean
-Axle.back (x : Axle.Ident) (sx : Axle.Shape) {t : Axle.Shape} :
-  Axle.Expr t → Axle.Expr t → Axle.Expr sx
+Axle.back {Γ Δ : Axle.Ctx} {sx : Axle.Shape} (f : Axle.Rename Γ Δ)
+  (x : Axle.Idx Δ (Axle.Kind.tensor sx)) {t : Axle.Shape} :
+  Axle.Expr Γ t → Axle.Expr Δ t → Axle.Expr Δ sx
 ```
 
-**The backward pass**, the cotangent of `x : sx`, given the cotangent `ct` of `e`. Programs
-that are not made of operations alone (`Supported`) get `0`, and the compiler rejects their
-gradient.
+**The backward pass**, the cotangent of `x`, given the cotangent `ct` of `e`, whose variables `f`
+renames into those of `x` and `ct`. Programs that are not made of operations alone (`Supported`)
+get `0`, and the compiler rejects their gradient.
 
 #### `Axle.back_gradient`
 
 ```lean
-Axle.back_gradient {x : Axle.Ident} {sx : Axle.Shape} {ρ : Axle.NEnv} {v : Axle.Value sx}
-  (e : Axle.Expr []) (hs : Axle.Supported e = true) (hw : Axle.WellBound e = true)
-  (hx : (sx, x) ∉ e.binders) (hm : Axle.DiffAt (ρ.set sx x v) e) :
-  Axle.Expr.eval (ρ.set sx x v) (Axle.back x sx e (Axle.Expr.cst [] 1)) =
-    Axle.gradientOf (fun w => Axle.Expr.eval (ρ.set sx x w) e ()) v
+Axle.back_gradient {Γ : Axle.Ctx} {sx : Axle.Shape} {ρ : Axle.Env Γ} {v : Axle.Value sx}
+  (e : Axle.Expr (Axle.Kind.tensor sx :: Γ) []) (hs : Axle.Supported e = true)
+  (hm : Axle.DiffAt (v, ρ) e) :
+  Axle.Expr.eval (v, ρ) (Axle.back (fun {k} y => y) Axle.Idx.here e (Axle.Expr.cst [] 1)) =
+    Axle.gradientOf (fun w => Axle.Expr.eval (w, ρ) e ()) v
 ```
 
 **The backward pass computes the gradient** of a scalar program made of operations and shared
-values that are differentiable at their inputs, whose shared variables are bound once and not read
-outside their binder, other than `x`.
+values that are differentiable at their inputs, with respect to its innermost variable.
 
 #### `Axle.DiffAt`
 
 ```lean
-Axle.DiffAt (ρ : Axle.NEnv) {t : Axle.Shape} : Axle.Expr t → Prop
+Axle.DiffAt {Γ : Axle.Ctx} : Axle.Env Γ → {t : Axle.Shape} → Axle.Expr Γ t → Prop
 ```
 
 **Every operation of `e` is differentiable at its inputs**, in the environment `ρ`, as Mathlib

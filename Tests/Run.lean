@@ -110,7 +110,7 @@ def third : Program [] [2] := ⟨.cst [2] (1 / 3)⟩
 /-! Results stay with XLA: they are read in place, and passed to the next program without
 copying, alone or together with tensors from the host. -/
 
-def twice : Program [[3], [3]] [3] := ⟨.bin .add (x 0) (x 1)⟩
+def twice : Program [[3], [3]] [3] := ⟨.bin .add v0 v1⟩
 
 #eval do
   let x : Tensor [3] := .ofList [1, 2, 3]
@@ -129,7 +129,7 @@ def twice : Program [[3], [3]] [3] := ⟨.bin .add (x 0) (x 1)⟩
   let z ← f y x
   expect "f64 results as inputs" (z.toList == [0.1 + 0.1 + 0.1, 0.2 + 0.2 + 0.2, 0.3 + 0.3 + 0.3])
 
-def doubleBig : Program [[1000000]] [1000000] := ⟨.bin .add (x 0) (x 0)⟩
+def doubleBig : Program [[1000000]] [1000000] := ⟨.bin .add v0 v0⟩
 
 #eval do
   let x : Tensor [1000000] := .ofFn fun i => ((Index.equivFin _ i).val % 7 : ℕ).toFloat32

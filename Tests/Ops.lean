@@ -12,57 +12,61 @@ open Axle StableHLO
 
 namespace Axle.Tests
 
-/-- Input `k` of a program. -/
-def x {s : Shape} (k : ℕ) : Expr s := .arg (.input k)
+/-- The innermost variable: input `0`, or the value `share` binds. -/
+def v0 {Γ : Ctx} {s : Shape} : Expr (.tensor s :: Γ) s := .var .here
 
-/-- The name a loop or a shared value binds. -/
-def y {s : Shape} : Expr s := .arg (.local 1)
+/-- The second variable: input `1`, or a loop's state. -/
+def v1 {Γ : Ctx} {k : Kind} {s : Shape} : Expr (k :: .tensor s :: Γ) s := .var (.there .here)
+
+/-- The third variable: input `2`, or input `0` in a loop's step. -/
+def v2 {Γ : Ctx} {k k' : Kind} {s : Shape} : Expr (k :: k' :: .tensor s :: Γ) s :=
+  .var (.there (.there .here))
 
 def opConst : Program [] [2] := ⟨.cst [2] (1 / 2)⟩
 def opEye : Program [] [2, 2] := ⟨.op (.eye 2) .nil⟩
-def opNeg : Program [[2]] [2] := ⟨.un .negate (x 0)⟩
-def opAbs : Program [[2]] [2] := ⟨.un .abs (x 0)⟩
-def opSqrt : Program [[2]] [2] := ⟨.un .sqrt (x 0)⟩
-def opExp : Program [[2]] [2] := ⟨.un .exponential (x 0)⟩
-def opSign : Program [[2]] [2] := ⟨.un .sign (x 0)⟩
-def opAdd : Program [[2], [2]] [2] := ⟨.bin .add (x 0) (x 1)⟩
-def opSub : Program [[2], [2]] [2] := ⟨.bin .subtract (x 0) (x 1)⟩
-def opMul : Program [[2], [2]] [2] := ⟨.bin .multiply (x 0) (x 1)⟩
-def opDiv : Program [[2], [2]] [2] := ⟨.bin .divide (x 0) (x 1)⟩
+def opNeg : Program [[2]] [2] := ⟨.un .negate v0⟩
+def opAbs : Program [[2]] [2] := ⟨.un .abs v0⟩
+def opSqrt : Program [[2]] [2] := ⟨.un .sqrt v0⟩
+def opExp : Program [[2]] [2] := ⟨.un .exponential v0⟩
+def opSign : Program [[2]] [2] := ⟨.un .sign v0⟩
+def opAdd : Program [[2], [2]] [2] := ⟨.bin .add v0 v1⟩
+def opSub : Program [[2], [2]] [2] := ⟨.bin .subtract v0 v1⟩
+def opMul : Program [[2], [2]] [2] := ⟨.bin .multiply v0 v1⟩
+def opDiv : Program [[2], [2]] [2] := ⟨.bin .divide v0 v1⟩
 def opScale : Program [[], [2]] [2] :=
-  ⟨.bin .multiply (.op (.broadcast [2] []) (.cons (x 0) .nil)) (x 1)⟩
+  ⟨.bin .multiply (.op (.broadcast [2] []) (.cons v0 .nil)) v1⟩
 def opMatmul : Program [[2, 3], [3, 4]] [2, 4] :=
-  ⟨.op (.contract [] [2] [3] [4]) (.cons (x 0) (.cons (x 1) .nil))⟩
+  ⟨.op (.contract [] [2] [3] [4]) (.cons v0 (.cons v1 .nil))⟩
 def opMulVec : Program [[2, 3], [3]] [2] :=
-  ⟨.op (.contract [] [2] [3] []) (.cons (x 0) (.cons (x 1) .nil))⟩
-def opDot : Program [[3], [3]] [] := ⟨.op (.contract [] [] [3] []) (.cons (x 0) (.cons (x 1) .nil))⟩
-def opTranspose : Program [[2, 3]] [3, 2] := ⟨.op (.transpose [] [2] [3]) (.cons (x 0) .nil)⟩
-def opSum : Program [[2, 3]] [] := ⟨.op (.sum [] [2, 3]) (.cons (x 0) .nil)⟩
-def opReshape : Program [[2, 3]] [6] := ⟨.op (.reshape [2, 3] [6] rfl) (.cons (x 0) .nil)⟩
+  ⟨.op (.contract [] [2] [3] []) (.cons v0 (.cons v1 .nil))⟩
+def opDot : Program [[3], [3]] [] := ⟨.op (.contract [] [] [3] []) (.cons v0 (.cons v1 .nil))⟩
+def opTranspose : Program [[2, 3]] [3, 2] := ⟨.op (.transpose [] [2] [3]) (.cons v0 .nil)⟩
+def opSum : Program [[2, 3]] [] := ⟨.op (.sum [] [2, 3]) (.cons v0 .nil)⟩
+def opReshape : Program [[2, 3]] [6] := ⟨.op (.reshape [2, 3] [6] rfl) (.cons v0 .nil)⟩
 
 /-- Matrix products of two batches of matrices, one per batch position. -/
 def opBatchMatmul : Program [[5, 2, 3], [5, 3, 4]] [5, 2, 4] :=
-  ⟨.op (.contract [5] [2] [3] [4]) (.cons (x 0) (.cons (x 1) .nil))⟩
+  ⟨.op (.contract [5] [2] [3] [4]) (.cons v0 (.cons v1 .nil))⟩
 
 /-- A batch of matrices, each transposed. -/
-def opBatchTranspose : Program [[5, 2, 3]] [5, 3, 2] := ⟨.op (.transpose [5] [2] [3]) (.cons (x 0) .nil)⟩
+def opBatchTranspose : Program [[5, 2, 3]] [5, 3, 2] := ⟨.op (.transpose [5] [2] [3]) (.cons v0 .nil)⟩
 
 /-- `M x + b`. -/
 def affine : Program [[2, 2], [2], [2]] [2] :=
-  ⟨.bin .add (.op (.contract [] [2] [2] []) (.cons (x 0) (.cons (x 1) .nil))) (x 2)⟩
+  ⟨.bin .add (.op (.contract [] [2] [2] []) (.cons v0 (.cons v1 .nil))) v2⟩
 
 /-- `y ← y + Xᵢ`: a loop over the rows of a matrix. -/
 def rowSum : Program [[3, 2]] [2] :=
-  ⟨.loop 3 (.local 1) (.cst [2] 0) (.bin .add y (.index (x (s := [3, 2]) 0) (.local 1)))⟩
+  ⟨.loop 3 (.cst [2] 0) (.bin .add v1 (.index (v2 (s := [3, 2])) .here))⟩
 
 /-- `y ← y + tᵢ`: a loop over the entries of a vector. -/
 def runningSum : Program [[5], []] [] :=
-  ⟨.loop 5 (.local 1) (x 1) (.bin .add y (.index (x (s := [5]) 0) (.local 1)))⟩
+  ⟨.loop 5 v1 (.bin .add v1 (.index (v2 (s := [5])) .here))⟩
 
 /-- `v ⊙ v` computed once and used twice. -/
 def shared : Program [[3]] [] :=
-  ⟨.share (t := [3]) (.local 1) (.bin .multiply (x 0) (x 0))
-    (.bin .add (.op (.sum [] [3]) (.cons y .nil)) (.op (.contract [] [] [3] []) (.cons y (.cons y .nil))))⟩
+  ⟨.share (t := [3]) (.bin .multiply v0 v0)
+    (.bin .add (.op (.sum [] [3]) (.cons v0 .nil)) (.op (.contract [] [] [3] []) (.cons v0 (.cons v0 .nil))))⟩
 
 /-! ## Each operation -/
 
@@ -400,15 +404,15 @@ def fopKind {ins : List Shape} {t : Shape} : FOp ins t → String
 mutual
 
 /-- The kinds of operations, loops, shared values and reads an expression has. -/
-def exprKinds {s : Shape} : Expr s → List String
-  | .arg _ => []
+def exprKinds {Γ : Ctx} {s : Shape} : Expr Γ s → List String
+  | .var _ => []
   | .op o args => fopKind o :: exprsKinds args
   | .index a _ => "index" :: exprKinds a
-  | .share _ v body => "share" :: exprKinds v ++ exprKinds body
-  | .loop _ _ init step => "loop" :: exprKinds init ++ exprKinds step
+  | .share v body => "share" :: exprKinds v ++ exprKinds body
+  | .loop _ init step => "loop" :: exprKinds init ++ exprKinds step
 
 /-- The kinds in several expressions. -/
-def exprsKinds {ss : List Shape} : Exprs ss → List String
+def exprsKinds {Γ : Ctx} {ss : List Shape} : Exprs Γ ss → List String
   | .nil => []
   | .cons e es => exprKinds e ++ exprsKinds es
 

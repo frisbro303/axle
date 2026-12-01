@@ -112,7 +112,8 @@ def jitDecl (stx : Syntax) (tactic : Option Syntax) : CommandElabM Unit := do
       let (ins, out, prog) := (pTy.getArg! 0, pTy.getArg! 1, Lean.mkConst (name `program))
       let xlaEq ← try
           let body := mkApp3 (Lean.mkConst ``Program.body) ins out prog
-          let kindsE := mkApp2 (Lean.mkConst ``Expr.kinds) out body
+          let ctx ← mkAppM ``List.map #[Lean.mkConst ``Kind.tensor, ins]
+          let kindsE := mkApp3 (Lean.mkConst ``Expr.kinds) ctx out body
           let red ← withTransparency .all <| Meta.reduce kindsE (skipTypes := true)
           let ks := (← listKinds 1000000 red).eraseDups
           let ksE ← mkListLit (Lean.mkConst ``StableHLO.OpKind) (ks.map Lean.mkConst)

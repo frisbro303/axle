@@ -24,11 +24,12 @@ must be fixed, not the statement made easier.
   and what follows from it. -/
 
 /--
-info: @Axle.Expr.compile_spec : ∀ {ft : Axle.StableHLO.FloatType} {r : List Axle.StableHLO.TensorType} {s : Axle.Shape}
-  (e : Axle.Expr s) (Γ : Axle.StableHLO.Scope) (σ : Axle.NameMap ft Γ) (K : Axle.Cont Γ (Axle.StableHLO.ty ft s) r)
-  (ρN : Axle.NEnv) (ρ : Axle.StableHLO.Vals Γ) (Φ : Axle.Value s → Axle.StableHLO.Vals r) {p : Axle.StableHLO.Prog Γ r},
-  σ.Consistent ρN ρ →
-    Axle.ContSpec K ρ Φ → Axle.Expr.compile ft e Γ σ K = some p → p.meaning ρ = Φ (Axle.Expr.eval ρN e)
+info: @Axle.Expr.compile_spec : ∀ {ft : Axle.StableHLO.FloatType} {r : List Axle.StableHLO.TensorType} {Γc : Axle.Ctx}
+  {s : Axle.Shape} (e : Axle.Expr Γc s) (Γ : Axle.StableHLO.Scope) (σ : Axle.VarMap ft Γc Γ)
+  (K : Axle.Cont Γ (Axle.StableHLO.ty ft s) r) (ρE : Axle.Env Γc) (ρ : Axle.StableHLO.Vals Γ)
+  (Φ : Axle.Value s → Axle.StableHLO.Vals r) {p : Axle.StableHLO.Prog Γ r},
+  σ.Agrees ρE ρ →
+    Axle.ContSpec K ρ Φ → Axle.Expr.compile ft e Γ (fun {k} => σ) K = some p → p.meaning ρ = Φ (Axle.Expr.eval ρE e)
 -/
 #guard_msgs in #check @Axle.Expr.compile_spec
 
@@ -44,7 +45,7 @@ info: @Axle.Program.compile_meaning : ∀ {ins : List Axle.Shape} {out : Axle.Sh
 /--
 info: def Axle.Program.meaning : {ins : List Axle.Shape} →
   {out : Axle.Shape} → Axle.Program ins out → Axle.ValueFn ins (Axle.Value out) :=
-fun {ins} {out} P => Axle.ValueFn.curry ins fun xs => Axle.Expr.eval (Axle.inputEnv ins 0 xs) P.body
+fun {ins} {out} P => Axle.ValueFn.curry ins fun xs => Axle.Expr.eval (Axle.inputEnv ins xs) P.body
 -/
 #guard_msgs in #print Axle.Program.meaning
 
@@ -68,13 +69,12 @@ fun {ins} {out} {ft} [Axle.RunsIn ft] {G} [Axle.Curry ft ins (IO (Axle.Tensor ou
 #guard_msgs in #print Axle.Program.run
 
 /--
-info: @Axle.back_gradient : ∀ {x : Axle.Ident} {sx : Axle.Shape} {ρ : Axle.NEnv} {v : Axle.Value sx} (e : Axle.Expr []),
+info: @Axle.back_gradient : ∀ {Γ : Axle.Ctx} {sx : Axle.Shape} {ρ : Axle.Env Γ} {v : Axle.Value sx}
+  (e : Axle.Expr (Axle.Kind.tensor sx :: Γ) []),
   Axle.Supported e = true →
-    Axle.WellBound e = true →
-      (sx, x) ∉ e.binders →
-        Axle.DiffAt (ρ.set sx x v) e →
-          Axle.Expr.eval (ρ.set sx x v) (Axle.back x sx e (Axle.Expr.cst [] 1)) =
-            Axle.gradientOf (fun w => Axle.Expr.eval (ρ.set sx x w) e ()) v
+    Axle.DiffAt (v, ρ) e →
+      Axle.Expr.eval (v, ρ) (Axle.back (fun {k} y => y) Axle.Idx.here e (Axle.Expr.cst [] 1)) =
+        Axle.gradientOf (fun w => Axle.Expr.eval (w, ρ) e ()) v
 -/
 #guard_msgs in #check @Axle.back_gradient
 
@@ -85,13 +85,12 @@ info: @Axle.view_gradientOf : ∀ {s : Axle.Shape} (φ : Axle.View s → ℝ) (v
 #guard_msgs in #check @Axle.view_gradientOf
 
 /--
-info: Axle.Reify.grad_view : ∀ (ρ : Axle.NEnv) (s : Axle.Shape) (k : Axle.Ident) (a : Axle.Expr s) (b : Axle.Expr [])
-  (X : Axle.View s) (φ : Axle.View s → ℝ),
+info: @Axle.Reify.grad_view : ∀ {Γ : Axle.Ctx} (ρ : Axle.Env Γ) (s : Axle.Shape) (a : Axle.Expr Γ s)
+  (b : Axle.Expr (Axle.Kind.tensor s :: Γ) []) (X : Axle.View s) (φ : Axle.View s → ℝ),
   (Axle.Expr.eval ρ a).view = X →
-    (∀ (u : Axle.Value s), (Axle.Expr.eval (ρ.set s k u) b).view = φ u.view) →
-      Axle.Reify.gradCheck s k b = true →
-        Axle.DiffAt (ρ.set s k (Axle.Expr.eval ρ a)) b →
-          (Axle.Expr.eval ρ (Axle.Reify.gradE s k a b)).view = Axle.gradView φ X
+    (∀ (u : Axle.Value s), (Axle.Expr.eval (u, ρ) b).view = φ u.view) →
+      Axle.Reify.gradCheck b = true →
+        Axle.DiffAt (Axle.Expr.eval ρ a, ρ) b → (Axle.Expr.eval ρ (Axle.Reify.gradE s a b)).view = Axle.gradView φ X
 -/
 #guard_msgs in #check @Axle.Reify.grad_view
 
@@ -101,22 +100,22 @@ info: @Axle.nabla_vector : ∀ {n : ℕ} (f : (Fin n → ℝ) → ℝ) (x : Fin 
 #guard_msgs in #check @Axle.nabla_vector
 
 /--
-info: Axle.Expr.vmap_eval : ∀ (n : ℕ) (b : Fin n) (B : List (Axle.Shape × Axle.Ident)) (ρ : Axle.NEnv) {s : Axle.Shape}
-  (e : Axle.Expr s),
-  Axle.VmapOK n e = true →
-    ∀ (i : Axle.Index s), Axle.Expr.eval ρ (Axle.Expr.vmap n B e) (b, i) = Axle.Expr.eval (ρ.slice n B b) e i
+info: @Axle.Expr.vmap_eval : ∀ {n : ℕ} (b : Fin n) {Γ Γ' : Axle.Ctx} (β : Axle.Batch n Γ Γ') (ρ : Axle.Env Γ')
+  {s : Axle.Shape} (e : Axle.Expr Γ s) (i : Axle.Index s),
+  Axle.Expr.eval ρ (Axle.Expr.vmap β e) (b, i) = Axle.Expr.eval (Axle.Batch.slice b β ρ) e i
 -/
 #guard_msgs in #check @Axle.Expr.vmap_eval
 
 /--
-info: Axle.Expr.simp_eval : ∀ (ρ : Axle.NEnv) {s : Axle.Shape} (e : Axle.Expr s), Axle.Expr.eval ρ e.simp = Axle.Expr.eval ρ e
+info: @Axle.Expr.simp_eval : ∀ {Γ : Axle.Ctx} (ρ : Axle.Env Γ) {s : Axle.Shape} (e : Axle.Expr Γ s),
+  Axle.Expr.eval ρ e.simp = Axle.Expr.eval ρ e
 -/
 #guard_msgs in #check @Axle.Expr.simp_eval
 
 /--
 info: @Axle.Reify.meaning_eq : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program ins out)
   (B : Axle.Values ins → Axle.View out),
-  (∀ (xs : Axle.Values ins), (Axle.Expr.eval (Axle.inputEnv ins 0 xs) P.body).view = B xs) →
+  (∀ (xs : Axle.Values ins), (Axle.Expr.eval (Axle.inputEnv ins xs) P.body).view = B xs) →
     P.meaning = Axle.ValueFn.curry ins fun xs => Axle.Value.ofView (B xs)
 -/
 #guard_msgs in #check @Axle.Reify.meaning_eq

@@ -25,9 +25,11 @@ about modules and XLA. `@[jit]` proves `f.run_spec` from those axioms only, so f
 
 ## Programs
 
-An expression (`Expr s`) is a tree of nine operations, namely constants, the identity, entrywise
+An expression (`Expr Γ s`) is a tree of nine operations, namely constants, the identity, entrywise
 functions, broadcasting, batched contraction, batched transposition, sums and reshaping. It also has
-shared values, loops, and reads at a loop counter. Each operation has a meaning (`FOp.meaning`), the
+shared values, loops, and reads at a loop counter. Its variables are positions in a typed scope `Γ`
+(`Idx`), the inputs and the values `let`, loops and `∇` bind, so an expression reads only variables
+in scope, at the shape they hold, by construction. Each operation has a meaning (`FOp.meaning`), the
 StableHLO it compiles to (`FOp.emit`), and a proof that they agree (`FOp.emit_spec`).
 
 Here is `f.stablehlo` for `M * x + b`.

@@ -17,19 +17,22 @@ viewed, is that term. -/
 structure Leaf where
   /-- The Mathlib term. -/
   term : Lean.Expr
-  /-- The name (an `Ident`). -/
-  name : Lean.Expr
-  /-- Its proof, for the environment it was bound in; it holds in every later one. -/
+  /-- The variable, by its depth: its position counting from the outermost variable in scope. -/
+  depth : Nat
+  /-- Its proof, for the environment it was bound in. It holds in every later one, since reading a
+  variable further out in a longer environment is, by definition, reading it in the shorter one. -/
   proof : Lean.Expr
 
-/-- Where the reifier is: the environment of the program's names, and the names in scope. -/
+/-- Where the reifier is: the variables in scope, their environment, and the names they stand for. -/
 structure Ctx where
-  /-- The environment (`NEnv`). -/
+  /-- What each variable in scope holds (`Kind`), outermost first. -/
+  kinds : Array Lean.Expr
+  /-- The environment (`Env`), of the variables in scope. -/
   ρ : Lean.Expr
   /-- The names in scope. -/
   leaves : Array Leaf
-  /-- The loop counters in scope: the variable, its name, and the number of steps. -/
-  counters : Array (Lean.Expr × Lean.Expr × Nat) := #[]
+  /-- The loop counters in scope: the variable, its depth, and the number of steps. -/
+  counters : Array (Lean.Expr × Nat × Nat) := #[]
   /-- Whether the term is inside `∇`, where `|·|`, `Real.sqrt` and division record what they need
   to be differentiable. -/
   inGrad : Bool := false
@@ -59,10 +62,8 @@ structure Cond where
   /-- A proof that `goal` implies the condition. -/
   imp : Lean.Expr
 
-/-- The reifier's state: the next free local name, and the conditions recorded inside `∇`. -/
+/-- The reifier's state: the conditions recorded inside `∇`. -/
 structure St where
-  /-- The next free local name. -/
-  next : Nat := 0
   /-- The conditions recorded inside `∇`. -/
   conds : Array Cond := #[]
 
@@ -106,10 +107,40 @@ def appWellTyped (e : Lean.Expr) : MetaM Bool := do
 /-- A shape as a term. -/
 def shapeE (ds : List Nat) : Lean.Expr := toExpr ds
 
+/-- The kind of a variable holding a tensor of dimensions `ds`. -/
+def kindT (ds : List Nat) : Lean.Expr := mkApp (mkConst ``Kind.tensor) (shapeE ds)
+
+/-- The context of the kinds `ks`, innermost first. -/
+def ctxOf : List Lean.Expr → Lean.Expr
+  | [] => mkApp (mkConst ``List.nil [Level.zero]) (mkConst ``Kind)
+  | k :: ks => mkApp3 (mkConst ``List.cons [Level.zero]) (mkConst ``Kind) k (ctxOf ks)
+
+/-- The context of the variables in scope. -/
+def ctxE : M Lean.Expr := return ctxOf (← read).kinds.toList.reverse
+
+/-- The variable at position `pos` of the context of the kinds `ks`, innermost first. -/
+def idxIn : List Lean.Expr → Nat → Lean.Expr
+  | k :: ks, 0 => mkApp2 (mkConst ``Idx.here) (ctxOf ks) k
+  | k :: ks, pos + 1 =>
+    mkApp4 (mkConst ``Idx.there) (ctxOf ks) (ks.getD pos (mkConst ``Kind.counter)) k (idxIn ks pos)
+  | [], _ => mkConst ``Idx.here
+
+/-- The variable at depth `d`, in the scope of the reifier. -/
+def idxAt (d : Nat) : M Lean.Expr := do
+  let ks := (← read).kinds.toList.reverse
+  return idxIn ks (ks.length - 1 - d)
+
+/-- Run `x` with one more variable in scope, of kind `k` and value `v`, at the depth it returns. -/
+def withVar {α : Type} (k v : Lean.Expr) (x : Nat → M α) : M α := do
+  let c ← read
+  let Γ ← ctxE
+  let ρ' := mkApp4 (mkConst ``Env.push) Γ k v c.ρ
+  withReader (fun c => { c with kinds := c.kinds.push k, ρ := ρ' }) (x c.kinds.size)
+
 /-- `view ((e.eval ρ)) = X`. -/
-def viewEq (ρ : Lean.Expr) (ds : List Nat) (e X : Lean.Expr) : MetaM Lean.Expr := do
+def viewEq (Γ ρ : Lean.Expr) (ds : List Nat) (e X : Lean.Expr) : MetaM Lean.Expr := do
   let s := shapeE ds
-  mkEq (mkApp2 (mkConst ``Value.view) s (mkApp3 (mkConst ``Axle.Expr.eval) ρ s e)) X
+  mkEq (mkApp2 (mkConst ``Value.view) s (mkApp4 (mkConst ``Axle.Expr.eval) Γ ρ s e)) X
 
 /-- The dimensions of a type: `ℝ`, `Fin n → …`, or `Matrix (Fin m) (Fin n) ℝ`. -/
 def dimsOf (ty : Lean.Expr) (fuel : Nat := 8) : MetaM (Option (List Nat)) := do
@@ -149,7 +180,7 @@ def dimsOfTerm (t : Lean.Expr) : MetaM (List Nat) := do
 applied to arguments of the right types, and that it is about `X`. A rule with a bug is then an
 `internal` error naming the lemma and the term, not a kernel error at the end. -/
 def restate (ds : List Nat) (e pf X : Lean.Expr) : M Lean.Expr := do
-  let ty ← viewEq (← read).ρ ds e X
+  let ty ← viewEq (← ctxE) (← read).ρ ds e X
   let rule := pf.getAppFn
   unless ← appWellTyped pf do
     internal m!"the lemma `{rule}` is applied to arguments of the wrong type, compiling{indentExpr X}"
@@ -160,24 +191,25 @@ def restate (ds : List Nat) (e pf X : Lean.Expr) : M Lean.Expr := do
 /-- A numeral: `0`, `1`, `n`, or a decimal such as `0.5`. -/
 def reifyNumeral (b : Lean.Expr) : M (Option R) := do
   let ρ := (← read).ρ
+  let Γ ← ctxE
   unless (← whnfR (← inferType b)).isConstOf ``Real do return none
   if b.isAppOfArity ``OfNat.ofNat 3 then
     let some n ← (evalNat (b.getArg! 1)).run | return none
     let (q, pf) ← match n with
       | 0 => pure (← mkAppOptM ``OfNat.ofNat #[mkConst ``Rat, mkRawNatLit 0, none],
-          mkApp (mkConst ``cst_zero) ρ)
+          mkApp2 (mkConst ``cst_zero) Γ ρ)
       | 1 => pure (← mkAppOptM ``OfNat.ofNat #[mkConst ``Rat, mkRawNatLit 1, none],
-          mkApp (mkConst ``cst_one) ρ)
+          mkApp2 (mkConst ``cst_one) Γ ρ)
       | _ => do
-        let pf ← mkAppOptM ``cst_nat #[ρ, mkRawNatLit n, none]
+        let pf ← mkAppOptM ``cst_nat #[Γ, ρ, mkRawNatLit n, none]
         pure (← mkAppOptM ``OfNat.ofNat #[mkConst ``Rat, mkRawNatLit n, none], pf)
-    let e := mkApp (mkConst ``cst) q
+    let e := mkApp2 (mkConst ``cst) Γ q
     return some ⟨[], e, ← restate [] e pf b⟩
   if b.isAppOfArity ``OfScientific.ofScientific 5 then
     let (m, sgn, ex) := (b.getArg! 2, b.getArg! 3, b.getArg! 4)
     let q ← mkAppOptM ``OfScientific.ofScientific #[mkConst ``Rat, none, m, sgn, ex]
-    let e := mkApp (mkConst ``cst) q
-    let pf := mkApp4 (mkConst ``cst_sci) ρ m sgn ex
+    let e := mkApp2 (mkConst ``cst) Γ q
+    let pf := mkApp5 (mkConst ``cst_sci) Γ ρ m sgn ex
     return some ⟨[], e, ← restate [] e pf b⟩
   return none
 
@@ -220,10 +252,7 @@ def withIndices {α : Type} : List Nat → Array (Lean.Expr × Nat) → (Array (
 def lam (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : MetaM Lean.Expr :=
   mkLambdaFVars (Γ.map (·.1)) b
 
-/-- A fresh local name. -/
-def freshName : M Lean.Expr := do
-  let k ← modifyGet fun st => (st.next, { st with next := st.next + 1 })
-  return mkApp (mkConst ``Ident.local) (mkNatLit k)
+
 
 /-- Unfold one of the user's definitions at the head of `t`. -/
 def unfold? (t : Lean.Expr) : M (Option Lean.Expr) := do

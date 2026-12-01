@@ -30,8 +30,8 @@ def reify (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := 
   let ds := Γ.toList.map (·.2)
   if !Γ.isEmpty && !Γ.any (fun (i, _) => b.containsFVar i.fvarId!) then
     let r ← reifyClosed fuel b
-    let e := mkApp2 (mkConst ``bcAll) (shapeE ds) r.e
-    let pf := mkAppN (mkConst ``bcAll_view) #[(← read).ρ, shapeE ds, r.e, b, r.pf]
+    let e := mkApp3 (mkConst ``bcAll) (← ctxE) (shapeE ds) r.e
+    let pf := mkAppN (mkConst ``bcAll_view) #[← ctxE, (← read).ρ, shapeE ds, r.e, b, r.pf]
     return ⟨ds, e, ← restate ds e pf (← lam Γ b)⟩
   if Γ.isEmpty then
     if let some r ← reifyStructural fuel b then return r
@@ -66,8 +66,8 @@ def reifyT (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) (bd : Li
   let target ← lam Γ b
   if !Γ.isEmpty && !Γ.any (fun (i, _) => b.containsFVar i.fvarId!) then
     let r ← reifyClosed fuel b
-    let e := mkApp3 (mkConst ``liftAll) (shapeE ds) (shapeE r.dims) r.e
-    let pf := mkAppN (mkConst ``liftAll_view) #[(← read).ρ, shapeE ds, shapeE r.dims, r.e, b, r.pf]
+    let e := mkApp4 (mkConst ``liftAll) (← ctxE) (shapeE ds) (shapeE r.dims) r.e
+    let pf := mkAppN (mkConst ``liftAll_view) #[← ctxE, (← read).ρ, shapeE ds, shapeE r.dims, r.e, b, r.pf]
     return ⟨all, e, ← restate all e pf target⟩
   if !Γ.isEmpty then
     if let some r ← batchedRule rec' Γ b bd then return r
@@ -163,13 +163,15 @@ def reifyFn (f : Lean.Expr) (tactic : Option Syntax := none) :
   withLocalDeclD `xs valuesTy fun xs => do
     let comps := components xs ins
     let views := (comps.zip ins).map fun (c, s) => mkApp2 (mkConst ``Value.view) (shapeE s) c
-    let ρ := mkApp3 (mkConst ``inputEnv) insE (mkNatLit 0) xs
+    let kinds := ins.map kindT
+    let ρ ← mkExpectedTypeHint (mkApp2 (mkConst ``inputEnv) insE xs)
+      (mkApp (mkConst ``Env) (ctxOf kinds))
     withViews (names.zip views) #[] fun params => do
     let body := (mkAppN f params).headBeta
     let leaves ← (params.zip (List.range ins.length).toArray).mapM fun (term, k) => do
-      let name := mkApp (mkConst ``Ident.input) (mkNatLit k)
-      return ({ term, name, proof := ← mkEqRefl term } : Leaf)
-    let r ← try (reifyClosed 100000 body).run { ρ, leaves, tactic } |>.run' {}
+      return ({ term, depth := ins.length - 1 - k, proof := ← mkEqRefl term } : Leaf)
+    let start : Ctx := { kinds := kinds.reverse.toArray, ρ, leaves, tactic }
+    let r ← try (reifyClosed 100000 body).run start |>.run' {}
       catch ex => match ex with
         | .error .. => if isAxleError ex then throw ex else internal ex.toMessageData
         | _ => throw ex

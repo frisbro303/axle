@@ -4,8 +4,8 @@ import Axle.Trusted.Axioms
 
 /-! # Programs
 
-A program has inputs of shapes `ins`, which its expression reads as `input 0`, `input 1`, …, and a
-result of shape `out`. `Program.meaning` is the function of real tensors it computes, and
+A program has inputs of shapes `ins`, which are the variables in scope of its expression, the first
+innermost, and a result of shape `out`. `Program.meaning` is the function of real tensors it computes, and
 `Program.compile` the StableHLO program it compiles to, which computes the same
 (`Program.compile_meaning`). `Program.run` runs that StableHLO on XLA, through PJRT. What it returns
 is `Program.xla`, and `Program.xla_eq` proves that is the program's meaning, from Axle's one
@@ -17,15 +17,15 @@ open StableHLO
 
 /-- **A program**, with inputs of shapes `ins` and a result of shape `out`. -/
 structure Program (ins : List Shape) (out : Shape) where
-  /-- The expression for the result, which reads the inputs as `input 0`, `input 1`, …. -/
-  body : Expr out
+  /-- The expression for the result, with the inputs in scope. -/
+  body : Expr (ins.map .tensor) out
 
 /-! ## Meaning -/
 
-/-- The inputs `i, i+1, …` named with the values `vs`. -/
-noncomputable def inputEnv : (ins : List Shape) → ℕ → Values ins → NEnv
-  | [], _, _ => default
-  | s :: ins, i, vs => (inputEnv ins (i + 1) vs.2).set s (.input i) vs.1
+/-- The inputs, given the values `vs`. -/
+def inputEnv : (ins : List Shape) → Values ins → Env (ins.map .tensor)
+  | [], _ => ()
+  | _ :: ins, vs => (vs.1, inputEnv ins vs.2)
 
 /-- Functions of values of shapes `ins`, taking them one by one. -/
 @[reducible] def ValueFn : List Shape → Type → Type
@@ -56,86 +56,42 @@ theorem ValueFn.uncurry_curry {R : Type} : (ins : List Shape) → (g : Values in
 one. -/
 noncomputable def Program.meaning {ins : List Shape} {out : Shape} (P : Program ins out) :
     ValueFn ins (Value out) :=
-  ValueFn.curry ins fun xs => P.body.eval (inputEnv ins 0 xs)
+  ValueFn.curry ins fun xs => P.body.eval (inputEnv ins xs)
 
 /-! ## Compiling -/
 
-/-- The names of inputs `i, i+1, …` in scope. -/
-def inputNames (ft : FloatType) : (ins : List Shape) → ℕ → NameMap ft (ins.map (ty ft))
-  | [], _ => []
-  | s :: ins, i =>
-    (.input i, ⟨.tensor s, .here⟩) :: (inputNames ft ins (i + 1)).rename (fun v => .there v)
+/-- Where the inputs are, as StableHLO variables: in the same order. -/
+def inputVars (ft : FloatType) : (ins : List Shape) → VarMap ft (ins.map .tensor) (ins.map (ty ft))
+  | [], _, x => nomatch x
+  | s :: ins, _, x => VarMap.cons (k := .tensor s) .here (fun y => .there (inputVars ft ins y)) x
 
-/-- **The StableHLO program** `P` compiles to, computing in `ft`, or `none` if `P` reads a name it
-never bound or has a loop of `2³¹` steps or more. `Program.compile_isSome` proves it compiles
-otherwise (`Program.Bound`), and `@[jit]` proves that for every program it builds (`f.compiles`). -/
+/-- **The StableHLO program** `P` compiles to, computing in `ft`, or `none` if `P` has a loop of `2³¹`
+steps or more. `Program.compile_isSome` proves it compiles otherwise (`Program.Bound`), and `@[jit]`
+proves that for every program it builds (`f.compiles`). -/
 def Program.compile {ins : List Shape} {out : Shape} (ft : FloatType) (P : Program ins out) :
     Option (Prog (ins.map (ty ft)) [ty ft out]) :=
-  P.body.compile ft _ (inputNames ft ins 0) fun _ _ v => some (.ret (.cons v .nil))
+  P.body.compile ft _ (inputVars ft ins) fun _ _ v => some (.ret (.cons v .nil))
 
-/-- The names of inputs `i, i+1, …`, as tensors of shapes `ins`. -/
-def inputBindings : (ins : List Shape) → ℕ → List Binding
-  | [], _ => []
-  | s :: ins, i => (.input i, .tensor s) :: inputBindings ins (i + 1)
-
-/-- **`P` compiles** when every name it reads is bound, an input or a variable of `share` or `loop`
-in scope, and every loop has fewer than `2³¹` steps. -/
+/-- **`P` compiles** when every loop has fewer than `2³¹` steps. -/
 def Program.Bound {ins : List Shape} {out : Shape} (P : Program ins out) : Bool :=
-  P.body.Bound (inputBindings ins 0)
-
-theorem inputNames_keys (ft : FloatType) : (ins : List Shape) → (i : ℕ) →
-    (inputNames ft ins i).keys = inputBindings ins i
-  | [], _ => rfl
-  | s :: ins, i => by
-    rw [inputNames, NameMap.keys_cons, NameMap.keys_rename, inputNames_keys ft ins (i + 1)]
-    rfl
+  P.body.Bound
 
 /-- **Bound programs compile**, in every float type. -/
 theorem Program.compile_isSome {ins : List Shape} {out : Shape} (P : Program ins out)
     (h : P.Bound) (ft : FloatType) : (P.compile ft).isSome :=
-  Expr.compile_isSome P.body _ _ _
-    ((NameMap.covers_iff _ _).2 fun b hb => by rwa [inputNames_keys]) h fun _ _ _ => rfl
+  Expr.compile_isSome P.body _ _ h fun _ _ _ => rfl
 
 /-- Values of tensors, as StableHLO values. -/
 def toVals (ft : FloatType) : {ss : List Shape} → Values ss → Vals (ss.map (ty ft))
   | [], _ => ()
   | _ :: _, vs => Vals.cons vs.1 (toVals ft vs.2)
 
-theorem inputNames_names (ft : FloatType) : (ins : List Shape) → (i : ℕ) →
-    ∀ e ∈ inputNames ft ins i, ∃ j, i ≤ j ∧ e.1 = .input j
-  | [], _, _, he => by simp [inputNames] at he
-  | s :: ins, i, e, he => by
-    simp only [inputNames, List.mem_cons, NameMap.rename, List.mem_map] at he
-    rcases he with rfl | ⟨e', he', rfl⟩
-    · exact ⟨i, le_rfl, rfl⟩
-    · obtain ⟨j, hj, h⟩ := inputNames_names ft ins (i + 1) e' he'
-      exact ⟨j, by omega, h⟩
-
-theorem inputNames_consistent (ft : FloatType) : (ins : List Shape) → (i : ℕ) → (xs : Values ins) →
-    (inputNames ft ins i).Consistent (inputEnv ins i xs) (toVals ft xs)
-  | [], _, _ => fun _ he => by simp [inputNames] at he
-  | s :: ins, i, xs => by
-    intro e he
-    simp only [inputNames, List.mem_cons] at he
-    rcases he with rfl | he
-    · show xs.1 = ((inputEnv ins (i + 1) xs.2).set s (.input i) xs.1).val s (.input i)
-      simp [NEnv.set]
-    · have h1 := NameMap.Consistent.rename (inputNames_consistent ft ins (i + 1) xs.2)
-        (f := fun w => Var.there w) (ρ' := toVals ft (ss := s :: ins) xs) (fun _ => rfl) e he
-      simp only [NameMap.rename, List.mem_map] at he
-      obtain ⟨e', he', rfl⟩ := he
-      obtain ⟨j, hj, hn⟩ := inputNames_names ft ins (i + 1) e' he'
-      obtain ⟨n, k, w⟩ := e'
-      simp only at hn
-      subst hn
-      cases k with
-      | tensor t =>
-        show _ = ((inputEnv ins (i + 1) xs.2).set s (.input i) xs.1).val t (.input j)
-        simp only [NEnv.set]
-        split_ifs with h
-        · exact absurd h.2 (by simp; omega)
-        · exact h1
-      | counter => exact h1
+theorem inputVars_agrees (ft : FloatType) : (ins : List Shape) → (xs : Values ins) →
+    VarMap.Agrees (inputVars ft ins) (inputEnv ins xs) (toVals ft xs)
+  | [], _ => fun x => nomatch x
+  | _ :: ins, xs => VarMap.Agrees.cons
+      (VarMap.Agrees.rename (inputVars_agrees ft ins xs.2) (f := fun w => Var.there w)
+        (ρ' := toVals ft (ss := _ :: ins) xs) (fun _ => rfl)) rfl
 
 /-- **What runs is what the program means.** The StableHLO program `P` compiles to, the one
 `P.run` runs, computes `P.meaning` on every input. -/
@@ -143,8 +99,8 @@ theorem Program.compile_meaning {ins : List Shape} {out : Shape} (ft : FloatType
     (P : Program ins out) {p : Prog (ins.map (ty ft)) [ty ft out]} (h : P.compile ft = some p)
     (xs : Values ins) : p.meaning (toVals ft xs) = Vals.single (ValueFn.uncurry ins P.meaning xs) := by
   rw [Program.meaning, ValueFn.uncurry_curry]
-  exact Expr.compile_spec P.body _ _ _ (inputEnv ins 0 xs) _ (fun V => Vals.single V)
-    (inputNames_consistent ft ins 0 xs) (fun _ _ _ _ p' _ hp' => by
+  exact Expr.compile_spec P.body _ _ _ (inputEnv ins xs) _ (fun V => Vals.single V)
+    (inputVars_agrees ft ins xs) (fun _ _ _ _ p' _ hp' => by
       simp only [Option.some.injEq] at hp'
       subst hp'
       rfl) h

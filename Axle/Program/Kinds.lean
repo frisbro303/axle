@@ -159,17 +159,17 @@ def FOp.kinds {ins : List Shape} {s : Shape} : FOp ins s → List OpKind
 mutual
 
 /-- **The kinds of StableHLO operation an expression compiles to.** -/
-def Expr.kinds : {s : Shape} → Expr s → List OpKind
-  | _, .arg _ => []
-  | _, .op o args => o.kinds ++ Exprs.kinds args
-  | _, .index a _ => [.constant, .dynamicSlice, .reshape] ++ a.kinds
-  | _, .share _ v body => v.kinds ++ body.kinds
-  | _, .loop _ _ init step => init.kinds ++ step.kinds
+def Expr.kinds : {Γ : Ctx} → {s : Shape} → Expr Γ s → List OpKind
+  | _, _, .var _ => []
+  | _, _, .op o args => o.kinds ++ Exprs.kinds args
+  | _, _, .index a _ => [.constant, .dynamicSlice, .reshape] ++ a.kinds
+  | _, _, .share v body => v.kinds ++ body.kinds
+  | _, _, .loop _ init step => init.kinds ++ step.kinds
 
 /-- The kinds several expressions compile to. -/
-def Exprs.kinds : {ss : List Shape} → Exprs ss → List OpKind
-  | _, .nil => []
-  | _, .cons e es => e.kinds ++ Exprs.kinds es
+def Exprs.kinds : {Γ : Ctx} → {ss : List Shape} → Exprs Γ ss → List OpKind
+  | _, _, .nil => []
+  | _, _, .cons e es => e.kinds ++ Exprs.kinds es
 
 end
 
@@ -274,25 +274,20 @@ mutual
 
 /-- **The operations of a compiled expression compute their meanings**, if its kinds are `OK` and
 the rest of the program's are. -/
-theorem Expr.compile_specOK {r : List TensorType} : {s : Shape} → (e : Expr s) → (Γ : Scope) →
-    (σ : NameMap ft Γ) → {K : Cont Γ (ty ft s) r} → KindsOK e.kinds → K.SpecOK →
+theorem Expr.compile_specOK {r : List TensorType} : {Γc : Ctx} → {s : Shape} → (e : Expr Γc s) →
+    (Γ : Scope) → (σ : VarMap ft Γc Γ) → {K : Cont Γ (ty ft s) r} → KindsOK e.kinds → K.SpecOK →
     {p : Prog Γ r} → e.compile ft Γ σ K = some p → p.SpecOK
-  | s, .arg n, Γ, σ, K, _, hK, p, h => by
-    simp only [Expr.compile, Option.bind_eq_some_iff] at h
-    obtain ⟨v, _, hv⟩ := h
-    exact hK _ _ _ _ hv
-  | _, .op o args, Γ, σ, K, hk, hK, p, h =>
+  | _, _, .var _, _, _, _, _, hK, _, h => hK _ _ _ _ h
+  | _, _, .op o args, Γ, σ, K, hk, hK, p, h =>
     Exprs.compile_specOK args Γ σ hk.right (fun _ _ xs _ hp =>
       FOp.emit_specOK o xs hk.left (fun _ _ _ _ hq => hK _ _ _ _ hq) hp) h
-  | _, .index (n := n) (s := s) a i, Γ, σ, K, hk, hK, p, h =>
-    Expr.compile_specOK a Γ σ hk.right (fun _ f x _ hp => by
-      simp only [Option.bind_eq_some_iff] at hp
-      obtain ⟨k, _, hp⟩ := hp
-      exact emitIndex_specOK n s x (f k) hk.left (fun _ _ _ _ hq => hK _ _ _ _ hq) hp) h
-  | _, .share (t := t) b v body, Γ, σ, K, hk, hK, p, h =>
+  | _, _, .index (n := n) (s := s) a i, Γ, σ, K, hk, hK, p, h =>
+    Expr.compile_specOK a Γ σ hk.right (fun _ f x _ hp =>
+      emitIndex_specOK n s x (f (σ i)) hk.left (fun _ _ _ _ hq => hK _ _ _ _ hq) hp) h
+  | _, _, .share v body, Γ, σ, K, hk, hK, p, h =>
     Expr.compile_specOK v Γ σ hk.left (fun Δ f x _ hp =>
       Expr.compile_specOK body Δ _ hk.right (fun _ _ _ _ hq => hK _ _ _ _ hq) hp) h
-  | s, .loop n x init step, Γ, σ, K, hk, hK, p, h => by
+  | _, _, .loop n init step, Γ, σ, K, hk, hK, p, h => by
     simp only [Expr.compile] at h
     split_ifs at h
     refine Expr.compile_specOK init Γ σ hk.left (fun Δ f v q hq => ?_) h
@@ -305,15 +300,15 @@ theorem Expr.compile_specOK {r : List TensorType} : {s : Shape} → (e : Expr s)
       hK _ _ _ _ hb⟩
 
 /-- The operations of several compiled expressions compute their meanings. -/
-theorem Exprs.compile_specOK {r : List TensorType} : {ss : List Shape} → (es : Exprs ss) →
-    (Γ : Scope) → (σ : NameMap ft Γ) →
+theorem Exprs.compile_specOK {r : List TensorType} : {Γc : Ctx} → {ss : List Shape} →
+    (es : Exprs Γc ss) → (Γ : Scope) → (σ : VarMap ft Γc Γ) →
     {K : (Δ : Scope) → Ren Γ Δ → Args Δ (ss.map (ty ft)) → Option (Prog Δ r)} →
     KindsOK (Exprs.kinds es) → (∀ Δ f xs p, K Δ f xs = some p → p.SpecOK) →
     {p : Prog Γ r} → Exprs.compile ft es Γ σ K = some p → p.SpecOK
-  | _, .nil, _, _, _, _, hK, _, h => hK _ _ _ _ h
-  | _, .cons e es, Γ, σ, _, hk, hK, _, h =>
-    Expr.compile_specOK e Γ σ hk.left (fun Δ f _ _ hp =>
-      Exprs.compile_specOK es Δ (σ.rename f) hk.right (fun _ _ _ _ hq => hK _ _ _ _ hq) hp) h
+  | _, _, .nil, _, _, _, _, hK, _, h => hK _ _ _ _ h
+  | _, _, .cons e es, Γ, σ, _, hk, hK, _, h =>
+    Expr.compile_specOK e Γ σ hk.left (fun Δ _ _ _ hp =>
+      Exprs.compile_specOK es Δ _ hk.right (fun _ _ _ _ hq => hK _ _ _ _ hq) hp) h
 
 end
 
