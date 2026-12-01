@@ -303,6 +303,12 @@ The goal is about each operation, not about the function as a whole. `x ^ 2 / x`
 where `0 / 0 = 0`, but its divisor is zero at `0`, where the backward pass gives `0` rather than
 `1`. So `|x i|` and `x ^ 2 / x` are not differentiated, and neither is a function with a loop.
 
+This is how the gradient is guaranteed. Where an operation can meet a point at which it has no
+derivative, there is no gradient to guarantee, and other frameworks return some value there without
+saying so. Axle asks for the function to be differentiable as written instead. For an L1 loss
+`∑ i, |r i|`, the smooth `∑ i, Real.sqrt (r i ^ 2 + ε)` is differentiable everywhere, and
+`positivity` proves it.
+
 ### Errors
 
 `@[jit]` fails at the declaration, naming the part it cannot compile and pointing to this page.
@@ -316,9 +322,6 @@ as it builds it, and names the lemma and the term where it went wrong. Please re
 
 - Sizes must be numbers. Loops are limited to 2³¹ steps, since their counter is a 32-bit integer.
 - `f X w y` with real arguments cannot be evaluated in Lean. `f.run` is how it runs.
-- `∇` needs every `|x|` and `Real.sqrt x` inside it to have `x ≠ 0`, and every divisor to be nonzero,
-  at every input. Where that is false, as for an L1 loss `∑ i, |r i|`, use a smooth version such as
-  `Real.sqrt (r i ^ 2 + ε)`, which `positivity` proves differentiable.
 - Results are exact in the theorems and rounded on XLA. [Trust](https://frisbro303.github.io/axle/trust.html) lists where they
   differ.
 
