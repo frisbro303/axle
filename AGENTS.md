@@ -822,7 +822,7 @@ The squared Euclidean norm of a vector, `x ⬝ᵥ x`, written `‖x‖₂²`.
 #### `Axle.normSq_eq`
 
 ```lean
-Axle.normSq_eq {n : ℕ} (x : Fin n → ℝ) : Axle.normSq x = x ⬝ᵥ x
+Axle.normSq_eq {n : ℕ} (x : Fin n → ℝ) : normSq x = x ⬝ᵥ x
 ```
 
 `‖x‖₂²` is the dot product of `x` with itself.
@@ -830,7 +830,8 @@ Axle.normSq_eq {n : ℕ} (x : Fin n → ℝ) : Axle.normSq x = x ⬝ᵥ x
 #### `Axle.mul_vec_eq`
 
 ```lean
-Axle.mul_vec_eq {m n : ℕ} (X : Matrix (Fin m) (Fin n) ℝ) (w : Fin n → ℝ) : X * w = X.mulVec w
+Axle.mul_vec_eq {m n : ℕ} (X : Matrix (Fin m) (Fin n) ℝ) (w : Fin n → ℝ) :
+  X * w = X.mulVec w
 ```
 
 `X * w` is Mathlib's matrix–vector product.
@@ -838,7 +839,7 @@ Axle.mul_vec_eq {m n : ℕ} (X : Matrix (Fin m) (Fin n) ℝ) (w : Fin n → ℝ)
 #### `Axle.nabla`
 
 ```lean
-Axle.nabla {α : Type} {s : Axle.Shape} [Axle.HasShape α s] (f : α → ℝ) (x : α) : α
+Axle.nabla {α : Type} {s : Shape} [HasShape α s] (f : α → ℝ) (x : α) : α
 ```
 
 `∇ f x` is the gradient of `f` at `x`, for `x` a vector, a matrix or a tensor of any rank: at
@@ -858,7 +859,7 @@ writes it.
 #### `Axle.gradView`
 
 ```lean
-Axle.gradView {s : Axle.Shape} (f : Axle.View s → ℝ) (x : Axle.View s) : Axle.View s
+Axle.gradView {s : Shape} (f : View s → ℝ) (x : View s) : View s
 ```
 
 The gradient of a function of a tensor of shape `s`, read as Mathlib's types: at each position,
@@ -867,7 +868,7 @@ the derivative of `f` along the tensor that is `1` there and `0` elsewhere.
 #### `Axle.HasShape`
 
 ```lean
-Axle.HasShape (α : Type) (s : outParam Axle.Shape) : Type
+Axle.HasShape (α : Type) (s : outParam Shape) : Type
 ```
 
 The types of tensors of shape `s`: real numbers, matrices, and functions of `Fin n` to them,
@@ -880,7 +881,7 @@ Arrays of floats in memory, which `f.run` takes and returns.
 #### `Axle.Tensor`
 
 ```lean
-Axle.Tensor (s : Axle.Shape) (ft : Axle.StableHLO.FloatType := Axle.StableHLO.FloatType.f32) : Type
+Axle.Tensor (s : Shape) (ft : FloatType := FloatType.f32) : Type
 ```
 
 A tensor of floats of type `ft` (by default `f32`), in row-major order, held in host memory or
@@ -889,8 +890,7 @@ by XLA after a program computed it.
 #### `Axle.Tensor.ofList`
 
 ```lean
-Axle.Tensor.ofList {s : Axle.Shape} {ft : Axle.StableHLO.FloatType} (xs : List Float) :
-  Axle.Tensor s ft
+Axle.Tensor.ofList {s : Shape} {ft : FloatType} (xs : List Float) : Tensor s ft
 ```
 
 The tensor with entries `xs` in row-major order (missing entries `0`).
@@ -898,7 +898,7 @@ The tensor with entries `xs` in row-major order (missing entries `0`).
 #### `Axle.Tensor.fill`
 
 ```lean
-Axle.Tensor.fill {s : Axle.Shape} {ft : Axle.StableHLO.FloatType} (x : ft.Scalar) : Axle.Tensor s ft
+Axle.Tensor.fill {s : Shape} {ft : FloatType} (x : ft.Scalar) : Tensor s ft
 ```
 
 The tensor with every entry `x`.
@@ -906,8 +906,8 @@ The tensor with every entry `x`.
 #### `Axle.Tensor.ofFn`
 
 ```lean
-Axle.Tensor.ofFn {s : Axle.Shape} {ft : Axle.StableHLO.FloatType} (f : Axle.Index s → ft.Scalar) :
-  Axle.Tensor s ft
+Axle.Tensor.ofFn {s : Shape} {ft : FloatType} (f : Index s → ft.Scalar) :
+  Tensor s ft
 ```
 
 The tensor with entries `f i` (`i` in row-major order).
@@ -915,8 +915,8 @@ The tensor with entries `f i` (`i` in row-major order).
 #### `Axle.Tensor.get`
 
 ```lean
-Axle.Tensor.get {s : Axle.Shape} {ft : Axle.StableHLO.FloatType} (t : Axle.Tensor s ft)
-  (i : Axle.Index s) : ft.Scalar
+Axle.Tensor.get {s : Shape} {ft : FloatType} (t : Tensor s ft) (i : Index s) :
+  ft.Scalar
 ```
 
 The entry at position `i`.
@@ -924,7 +924,7 @@ The entry at position `i`.
 #### `Axle.Tensor.getFlat`
 
 ```lean
-Axle.Tensor.getFlat {s : Axle.Shape} {ft : Axle.StableHLO.FloatType} (t : Axle.Tensor s ft)
+Axle.Tensor.getFlat {s : Shape} {ft : FloatType} (t : Tensor s ft)
   (k : Fin s.size) : ft.Scalar
 ```
 
@@ -933,8 +933,7 @@ The entry at row-major position `k`.
 #### `Axle.Tensor.toList`
 
 ```lean
-Axle.Tensor.toList {s : Axle.Shape} {ft : Axle.StableHLO.FloatType} (t : Axle.Tensor s ft) :
-  List Float
+Axle.Tensor.toList {s : Shape} {ft : FloatType} (t : Tensor s ft) : List Float
 ```
 
 All entries in row-major order, as `Float`s.
@@ -942,7 +941,7 @@ All entries in row-major order, as `Float`s.
 #### `Axle.Tensor.rows`
 
 ```lean
-Axle.Tensor.rows {ft : Axle.StableHLO.FloatType} {m n : ℕ} (t : Axle.Tensor [m, n] ft) :
+Axle.Tensor.rows {ft : FloatType} {m n : ℕ} (t : Tensor [m, n] ft) :
   List (List Float)
 ```
 
@@ -959,7 +958,7 @@ The floating-point types.
 #### `Axle.RunsIn`
 
 ```lean
-Axle.RunsIn (ft : Axle.StableHLO.FloatType) : Prop
+Axle.RunsIn (ft : FloatType) : Prop
 ```
 
 The float types programs run in. `f32` is the default, chosen when nothing else fixes the float
@@ -972,7 +971,7 @@ What `@[jit]` builds, `f.program`, which `f.run_computes` says computes `f`.
 #### `Axle.Program`
 
 ```lean
-Axle.Program (ins outs : List Axle.Shape) : Type
+Axle.Program (ins outs : List Shape) : Type
 ```
 
 **A program**, with inputs of shapes `ins` and results of shapes `outs`.
@@ -980,8 +979,8 @@ Axle.Program (ins outs : List Axle.Shape) : Type
 #### `Axle.Program.meaning`
 
 ```lean
-Axle.Program.meaning {ins outs : List Axle.Shape} (P : Axle.Program ins outs) :
-  Axle.ValueFn ins (Axle.Values outs)
+Axle.Program.meaning {ins outs : List Shape} (P : Program ins outs) :
+  ValueFn ins (Values outs)
 ```
 
 **What a program means**, the function of real tensors it computes, taking its inputs one by
@@ -990,11 +989,9 @@ one.
 #### `Axle.Program.compile`
 
 ```lean
-Axle.Program.compile {ins outs : List Axle.Shape} (ft : Axle.StableHLO.FloatType)
-  (P : Axle.Program ins outs) :
-  Option
-    (Axle.StableHLO.Prog (List.map (Axle.StableHLO.ty ft) ins)
-      (List.map (Axle.StableHLO.ty ft) outs))
+Axle.Program.compile {ins outs : List Shape} (ft : FloatType)
+  (P : Program ins outs) :
+  Option (Prog (List.map (ty ft) ins) (List.map (ty ft) outs))
 ```
 
 **The StableHLO program** `P` compiles to, computing in `ft`, or `none` if `P` has a loop of `2³¹`
@@ -1004,13 +1001,11 @@ proves that for every program it builds (`f.compiles`).
 #### `Axle.Program.compile_meaning`
 
 ```lean
-Axle.Program.compile_meaning {ins outs : List Axle.Shape} (ft : Axle.StableHLO.FloatType)
-  (P : Axle.Program ins outs)
-  {p :
-    Axle.StableHLO.Prog (List.map (Axle.StableHLO.ty ft) ins)
-      (List.map (Axle.StableHLO.ty ft) outs)}
-  (h : Axle.Program.compile ft P = some p) (xs : Axle.Values ins) :
-  p.meaning (Axle.toVals ft xs) = Axle.toVals ft (Axle.ValueFn.uncurry ins P.meaning xs)
+Axle.Program.compile_meaning {ins outs : List Shape} (ft : FloatType)
+  (P : Program ins outs)
+  {p : Prog (List.map (ty ft) ins) (List.map (ty ft) outs)}
+  (h : Program.compile ft P = some p) (xs : Values ins) :
+  p.meaning (toVals ft xs) = toVals ft (ValueFn.uncurry ins P.meaning xs)
 ```
 
 **What runs is what the program means.** The StableHLO program `P` compiles to, the one
@@ -1019,7 +1014,7 @@ Axle.Program.compile_meaning {ins outs : List Axle.Shape} (ft : Axle.StableHLO.F
 #### `Axle.Program.Bound`
 
 ```lean
-Axle.Program.Bound {ins outs : List Axle.Shape} (P : Axle.Program ins outs) : Bool
+Axle.Program.Bound {ins outs : List Shape} (P : Program ins outs) : Bool
 ```
 
 **`P` compiles** when every loop has fewer than `2³¹` steps.
@@ -1027,8 +1022,8 @@ Axle.Program.Bound {ins outs : List Axle.Shape} (P : Axle.Program ins outs) : Bo
 #### `Axle.Program.compile_isSome`
 
 ```lean
-Axle.Program.compile_isSome {ins outs : List Axle.Shape} (P : Axle.Program ins outs)
-  (h : P.Bound = true) (ft : Axle.StableHLO.FloatType) : (Axle.Program.compile ft P).isSome = true
+Axle.Program.compile_isSome {ins outs : List Shape} (P : Program ins outs)
+  (h : P.Bound = true) (ft : FloatType) : (Program.compile ft P).isSome = true
 ```
 
 **Bound programs compile**, in every float type.
@@ -1036,8 +1031,9 @@ Axle.Program.compile_isSome {ins outs : List Axle.Shape} (P : Axle.Program ins o
 #### `Axle.Program.run`
 
 ```lean
-Axle.Program.run {ins outs : List Axle.Shape} {ft : Axle.StableHLO.FloatType} [Axle.RunsIn ft]
-  {R G : Type} [Axle.Results ft outs R] [Axle.Curry ft ins (IO R) G] (P : Axle.Program ins outs) : G
+Axle.Program.run {ins outs : List Shape} {ft : FloatType} [RunsIn ft]
+  {R G : Type} [Results ft outs R] [Curry ft ins (IO R) G]
+  (P : Program ins outs) : G
 ```
 
 **Run a program on XLA**, in the float type of its tensors (`f32` by default), returning one
@@ -1047,8 +1043,8 @@ tensor for one result and a tuple for several. It runs the StableHLO the program
 #### `Axle.Program.stablehlo`
 
 ```lean
-Axle.Program.stablehlo {ins outs : List Axle.Shape} {ft : Axle.StableHLO.FloatType} [Axle.RunsIn ft]
-  (P : Axle.Program ins outs) : String
+Axle.Program.stablehlo {ins outs : List Shape} {ft : FloatType} [RunsIn ft]
+  (P : Program ins outs) : String
 ```
 
 The StableHLO module `P.run` runs, in `ft`.
@@ -1056,8 +1052,8 @@ The StableHLO module `P.run` runs, in `ft`.
 #### `Axle.Program.xla`
 
 ```lean
-Axle.Program.xla {ins outs : List Axle.Shape} (ft : Axle.StableHLO.FloatType)
-  (P : Axle.Program ins outs) : Axle.ValueFn ins (Axle.Values outs)
+Axle.Program.xla {ins outs : List Shape} (ft : FloatType)
+  (P : Program ins outs) : ValueFn ins (Values outs)
 ```
 
 **What `P.run` returns**, on exact values, when it returns. That is what XLA computes
@@ -1067,8 +1063,8 @@ fails instead of returning, and this is `P.meaning`.
 #### `Axle.Program.xla_eq`
 
 ```lean
-Axle.Program.xla_eq {ins outs : List Axle.Shape} (ft : Axle.StableHLO.FloatType)
-  (P : Axle.Program ins outs) : Axle.Program.xla ft P = P.meaning
+Axle.Program.xla_eq {ins outs : List Shape} (ft : FloatType)
+  (P : Program ins outs) : Program.xla ft P = P.meaning
 ```
 
 **What runs computes the program.** What `P.run` returns, when it returns, is `P.meaning`. This
@@ -1082,7 +1078,7 @@ Expressions, their operations, and the proofs that compiling and differentiating
 #### `Axle.Expr`
 
 ```lean
-Axle.Expr : Axle.Ctx → Axle.Shape → Type
+Axle.Expr : Ctx → Shape → Type
 ```
 
 **Expressions**, the expression of a program for a tensor of shape `s`, with the variables `Γ` in
@@ -1092,7 +1088,7 @@ kind they hold.
 #### `Axle.FOp`
 
 ```lean
-Axle.FOp : List Axle.Shape → Axle.Shape → Type
+Axle.FOp : List Shape → Shape → Type
 ```
 
 **The operations of programs**, on tensors of real numbers, with the shapes of their
@@ -1101,8 +1097,8 @@ inputs and of their result. Each compiles to one StableHLO operation, or a few.
 #### `Axle.FOp.meaning`
 
 ```lean
-Axle.FOp.meaning {ins : List Axle.Shape} {s : Axle.Shape} :
-  Axle.FOp ins s → Axle.Values ins → Axle.Value s
+Axle.FOp.meaning {ins : List Shape} {s : Shape} :
+  FOp ins s → Values ins → Value s
 ```
 
 **What an operation means**, its exact result on exact inputs.
@@ -1110,11 +1106,10 @@ Axle.FOp.meaning {ins : List Axle.Shape} {s : Axle.Shape} :
 #### `Axle.FOp.emit`
 
 ```lean
-Axle.FOp.emit (ft : Axle.StableHLO.FloatType) {Δ : Axle.StableHLO.Scope}
-  {r : List Axle.StableHLO.TensorType} {ins : List Axle.Shape} {s : Axle.Shape} :
-  Axle.FOp ins s →
-    Axle.StableHLO.Args Δ (List.map (Axle.StableHLO.ty ft) ins) →
-      Axle.Cont Δ (Axle.StableHLO.ty ft s) r → Option (Axle.StableHLO.Prog Δ r)
+Axle.FOp.emit (ft : FloatType) {Δ : Scope} {r : List TensorType}
+  {ins : List Shape} {s : Shape} :
+  FOp ins s →
+    Args Δ (List.map (ty ft) ins) → Axle.Cont Δ (ty ft s) r → Option (Prog Δ r)
 ```
 
 The StableHLO of an operation, applied to `xs`, then `K`.
@@ -1122,14 +1117,13 @@ The StableHLO of an operation, applied to `xs`, then `K`.
 #### `Axle.FOp.emit_spec`
 
 ```lean
-Axle.FOp.emit_spec {ft : Axle.StableHLO.FloatType} {Δ : Axle.StableHLO.Scope}
-  {r : List Axle.StableHLO.TensorType} {ins : List Axle.Shape} {s : Axle.Shape} (o : Axle.FOp ins s)
-  (xs : Axle.StableHLO.Args Δ (List.map (Axle.StableHLO.ty ft) ins))
-  (K : Axle.Cont Δ (Axle.StableHLO.ty ft s) r) (ρ : Axle.StableHLO.Vals Δ)
-  (Φ : Axle.Value s → Axle.StableHLO.Vals r) {p : Axle.StableHLO.Prog Δ r} :
-  Axle.ContSpec K ρ Φ →
-    Axle.FOp.emit ft o xs K = some p →
-      p.meaning ρ = Φ (o.meaning (Axle.ofVals ft (Axle.StableHLO.Args.get ρ xs)))
+Axle.FOp.emit_spec {ft : FloatType} {Δ : Scope} {r : List TensorType}
+  {ins : List Shape} {s : Shape} (o : FOp ins s)
+  (xs : Args Δ (List.map (ty ft) ins)) (K : Axle.Cont Δ (ty ft s) r)
+  (ρ : Vals Δ) (Φ : Value s → Vals r) {p : Prog Δ r} :
+  ContSpec K ρ Φ →
+    FOp.emit ft o xs K = some p →
+      p.meaning ρ = Φ (o.meaning (ofVals ft (Args.get ρ xs)))
 ```
 
 
@@ -1137,14 +1131,14 @@ Axle.FOp.emit_spec {ft : Axle.StableHLO.FloatType} {Δ : Axle.StableHLO.Scope}
 #### `Axle.Expr.compile_spec`
 
 ```lean
-Axle.Expr.compile_spec {ft : Axle.StableHLO.FloatType} {r : List Axle.StableHLO.TensorType}
-  {Γc : Axle.Ctx} {s : Axle.Shape} (e : Axle.Expr Γc s) (Γ : Axle.StableHLO.Scope)
-  (σ : Axle.VarMap ft Γc Γ) (K : Axle.Cont Γ (Axle.StableHLO.ty ft s) r) (ρE : Axle.Env Γc)
-  (ρ : Axle.StableHLO.Vals Γ) (Φ : Axle.Value s → Axle.StableHLO.Vals r)
-  {p : Axle.StableHLO.Prog Γ r} :
+Axle.Expr.compile_spec {ft : FloatType} {r : List TensorType} {Γc : Ctx}
+  {s : Shape} (e : Expr Γc s) (Γ : Scope) (σ : VarMap ft Γc Γ)
+  (K : Axle.Cont Γ (ty ft s) r) (ρE : Env Γc) (ρ : Vals Γ)
+  (Φ : Value s → Vals r) {p : Prog Γ r} :
   σ.Agrees ρE ρ →
-    Axle.ContSpec K ρ Φ →
-      Axle.Expr.compile ft e Γ (fun {k} => σ) K = some p → p.meaning ρ = Φ (Axle.Expr.eval ρE e)
+    ContSpec K ρ Φ →
+      Expr.compile ft e Γ (fun {k} => σ) K = some p →
+        p.meaning ρ = Φ (Expr.eval ρE e)
 ```
 
 
@@ -1152,9 +1146,8 @@ Axle.Expr.compile_spec {ft : Axle.StableHLO.FloatType} {r : List Axle.StableHLO.
 #### `Axle.back`
 
 ```lean
-Axle.back {Γ Δ : Axle.Ctx} {sx : Axle.Shape} (f : Axle.Rename Γ Δ)
-  (x : Axle.Idx Δ (Axle.Kind.tensor sx)) {t : Axle.Shape} :
-  Axle.Expr Γ t → Axle.Expr Δ t → Axle.Expr Δ sx
+Axle.back {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (Kind.tensor sx))
+  {t : Shape} : Expr Γ t → Expr Δ t → Expr Δ sx
 ```
 
 **The backward pass**, the cotangent of `x`, given the cotangent `ct` of `e`, whose variables `f`
@@ -1164,11 +1157,11 @@ get `0`, and the compiler rejects their gradient.
 #### `Axle.back_gradient`
 
 ```lean
-Axle.back_gradient {Γ : Axle.Ctx} {sx : Axle.Shape} {ρ : Axle.Env Γ} {v : Axle.Value sx}
-  (e : Axle.Expr (Axle.Kind.tensor sx :: Γ) []) (hs : Axle.Supported e = true)
-  (hm : Axle.DiffAt (v, ρ) e) :
-  Axle.Expr.eval (v, ρ) (Axle.back (fun {k} y => y) Axle.Idx.here e (Axle.Expr.cst [] 1)) =
-    Axle.gradientOf (fun w => Axle.Expr.eval (w, ρ) e ()) v
+Axle.back_gradient {Γ : Ctx} {sx : Shape} {ρ : Env Γ} {v : Value sx}
+  (e : Expr (Kind.tensor sx :: Γ) []) (hs : Supported e = true)
+  (hm : DiffAt (v, ρ) e) :
+  Expr.eval (v, ρ) (back (fun {k} y => y) Idx.here e (Expr.cst [] 1)) =
+    gradientOf (fun w => Expr.eval (w, ρ) e ()) v
 ```
 
 **The backward pass computes the gradient** of a scalar program made of operations and shared
@@ -1177,7 +1170,7 @@ values that are differentiable at their inputs, with respect to its innermost va
 #### `Axle.DiffAt`
 
 ```lean
-Axle.DiffAt {Γ : Axle.Ctx} : Axle.Env Γ → {t : Axle.Shape} → Axle.Expr Γ t → Prop
+Axle.DiffAt {Γ : Ctx} : Env Γ → {t : Shape} → Expr Γ t → Prop
 ```
 
 **Every operation of `e` is differentiable at its inputs**, in the environment `ρ`, as Mathlib
@@ -1187,11 +1180,9 @@ defines it (`DifferentiableAt`). Only entrywise functions can fail to be, `|x|`,
 #### `Axle.StableHLO.UnaryFn.differentiableAt_iff`
 
 ```lean
-Axle.StableHLO.UnaryFn.differentiableAt_iff (f : Axle.StableHLO.UnaryFn) {y : ℝ} :
+Axle.StableHLO.UnaryFn.differentiableAt_iff (f : UnaryFn) {y : ℝ} :
   DifferentiableAt ℝ f.eval y ↔
-    f = Axle.StableHLO.UnaryFn.abs ∨
-        f = Axle.StableHLO.UnaryFn.sqrt ∨ f = Axle.StableHLO.UnaryFn.sign →
-      y ≠ 0
+    f = UnaryFn.abs ∨ f = UnaryFn.sqrt ∨ f = UnaryFn.sign → y ≠ 0
 ```
 
 **An entrywise function of one argument is differentiable** everywhere, except `|x|`,
@@ -1200,8 +1191,9 @@ Axle.StableHLO.UnaryFn.differentiableAt_iff (f : Axle.StableHLO.UnaryFn) {y : �
 #### `Axle.StableHLO.BinaryFn.differentiableAt_iff`
 
 ```lean
-Axle.StableHLO.BinaryFn.differentiableAt_iff (f : Axle.StableHLO.BinaryFn) {a b : ℝ} :
-  DifferentiableAt ℝ (fun p => f.eval p.1 p.2) (a, b) ↔ f = Axle.StableHLO.BinaryFn.divide → b ≠ 0
+Axle.StableHLO.BinaryFn.differentiableAt_iff (f : BinaryFn) {a b : ℝ} :
+  DifferentiableAt ℝ (fun p => f.eval p.1 p.2) (a, b) ↔
+    f = BinaryFn.divide → b ≠ 0
 ```
 
 **An entrywise function of two arguments is differentiable** everywhere, except `x / y` where
@@ -1210,8 +1202,8 @@ Axle.StableHLO.BinaryFn.differentiableAt_iff (f : Axle.StableHLO.BinaryFn) {a b 
 #### `Axle.StableHLO.Op.meaning`
 
 ```lean
-Axle.StableHLO.Op.meaning {ins : List Axle.StableHLO.TensorType} {t : Axle.StableHLO.TensorType} :
-  Axle.StableHLO.Op ins t → Axle.StableHLO.Vals ins → t.Val
+Axle.StableHLO.Op.meaning {ins : List TensorType} {t : TensorType} :
+  Op ins t → Vals ins → t.Val
 ```
 
 **What an operation means**, its exact result on exact operands. Each clause is the
@@ -1246,8 +1238,8 @@ Axle's axioms, in `Axle/Trusted/Axioms.lean`, and what follows from them.
 #### `Axle.StableHLO.exec`
 
 ```lean
-Axle.StableHLO.exec {ins out : List Axle.StableHLO.TensorType} (p : Axle.StableHLO.Prog ins out) :
-  Axle.StableHLO.Vals ins → Axle.StableHLO.Vals out
+opaque Axle.StableHLO.exec {ins out : List TensorType} (p : Prog ins out) :
+  Vals ins → Vals out
 ```
 
 What XLA computes, running the module Axle prints for `p` (`Prog.toModule`), as `Program.run`
@@ -1256,8 +1248,8 @@ does, on inputs of types `ins`, as results of types `out`, on exact values.
 #### `Axle.StableHLO.spec.op`
 
 ```lean
-Axle.StableHLO.spec.op {ins : List Axle.StableHLO.TensorType} {t : Axle.StableHLO.TensorType}
-  (o : Axle.StableHLO.Op ins t) : Axle.StableHLO.Vals ins → t.Val
+opaque Axle.StableHLO.spec.op {ins : List TensorType} {t : TensorType} (o : Op ins t) :
+  Vals ins → t.Val
 ```
 
 What the StableHLO specification says the operation `o`, as Axle prints it (`Op.mlir`), computes
@@ -1266,8 +1258,8 @@ from operands of types `ins`, as a value of type `t`, on exact values.
 #### `Axle.StableHLO.spec.module`
 
 ```lean
-Axle.StableHLO.spec.module {ins out : List Axle.StableHLO.TensorType}
-  (p : Axle.StableHLO.Prog ins out) : Axle.StableHLO.Vals ins → Axle.StableHLO.Vals out
+opaque Axle.StableHLO.spec.module {ins out : List TensorType} (p : Prog ins out) :
+  Vals ins → Vals out
 ```
 
 What the StableHLO specification says the module Axle prints for `p` (`Prog.toModule`) computes
@@ -1276,8 +1268,8 @@ from inputs of types `ins`, as results of types `out`, on exact values.
 #### `Axle.StableHLO.spec_constant`
 
 ```lean
-Axle.StableHLO.spec_constant (t : Axle.StableHLO.TensorType) (c : t.elem.Lit) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.constant t c) = (Axle.StableHLO.Op.constant t c).meaning
+axiom Axle.StableHLO.spec_constant (t : TensorType) (c : t.elem.Lit) :
+  spec.op (Op.constant t c) = (Op.constant t c).meaning
 ```
 
 `stablehlo.constant`, as Axle prints it, is a tensor with every entry the literal `c`, read as an
@@ -1287,8 +1279,8 @@ it is outside the axioms like every other rounding ([specification](https://open
 #### `Axle.StableHLO.spec_iota`
 
 ```lean
-Axle.StableHLO.spec_iota (s : Axle.Shape) (dim : Fin (List.length s)) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.iota s dim) = (Axle.StableHLO.Op.iota s dim).meaning
+axiom Axle.StableHLO.spec_iota (s : Shape) (dim : Fin (List.length s)) :
+  spec.op (Op.iota s dim) = (Op.iota s dim).meaning
 ```
 
 `stablehlo.iota` along dimension `dim` is the `i32` tensor whose entry at each position is that
@@ -1297,9 +1289,9 @@ position's coordinate along `dim` ([specification](https://openxla.org/stablehlo
 #### `Axle.StableHLO.spec_negate`
 
 ```lean
-Axle.StableHLO.spec_negate (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.negate ft s) =
-    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.negate ft s).meaning
+axiom Axle.StableHLO.spec_negate (ft : FloatType) (s : Shape) :
+  spec.op (Op.unary UnaryFn.negate ft s) =
+    (Op.unary UnaryFn.negate ft s).meaning
 ```
 
 `stablehlo.negate` computes `-x` at each position ([specification](https://openxla.org/stablehlo/spec#negate)).
@@ -1307,9 +1299,8 @@ Axle.StableHLO.spec_negate (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
 #### `Axle.StableHLO.spec_abs`
 
 ```lean
-Axle.StableHLO.spec_abs (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.abs ft s) =
-    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.abs ft s).meaning
+axiom Axle.StableHLO.spec_abs (ft : FloatType) (s : Shape) :
+  spec.op (Op.unary UnaryFn.abs ft s) = (Op.unary UnaryFn.abs ft s).meaning
 ```
 
 `stablehlo.abs` computes `|x|` at each position ([specification](https://openxla.org/stablehlo/spec#abs)).
@@ -1317,9 +1308,8 @@ Axle.StableHLO.spec_abs (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
 #### `Axle.StableHLO.spec_sqrt`
 
 ```lean
-Axle.StableHLO.spec_sqrt (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sqrt ft s) =
-    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sqrt ft s).meaning
+axiom Axle.StableHLO.spec_sqrt (ft : FloatType) (s : Shape) :
+  spec.op (Op.unary UnaryFn.sqrt ft s) = (Op.unary UnaryFn.sqrt ft s).meaning
 ```
 
 `stablehlo.sqrt` computes `√x` at each position, for `x ≥ 0`. Where `x < 0` the specification
@@ -1329,9 +1319,9 @@ says NaN and the model says `0`, and Axle's theorems say nothing about such inpu
 #### `Axle.StableHLO.spec_exponential`
 
 ```lean
-Axle.StableHLO.spec_exponential (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.exponential ft s) =
-    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.exponential ft s).meaning
+axiom Axle.StableHLO.spec_exponential (ft : FloatType) (s : Shape) :
+  spec.op (Op.unary UnaryFn.exponential ft s) =
+    (Op.unary UnaryFn.exponential ft s).meaning
 ```
 
 `stablehlo.exponential` computes `exp x` at each position
@@ -1340,9 +1330,8 @@ Axle.StableHLO.spec_exponential (ft : Axle.StableHLO.FloatType) (s : Axle.Shape)
 #### `Axle.StableHLO.spec_sign`
 
 ```lean
-Axle.StableHLO.spec_sign (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sign ft s) =
-    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sign ft s).meaning
+axiom Axle.StableHLO.spec_sign (ft : FloatType) (s : Shape) :
+  spec.op (Op.unary UnaryFn.sign ft s) = (Op.unary UnaryFn.sign ft s).meaning
 ```
 
 `stablehlo.sign` computes `-1`, `0` or `1` at each position, as `x` is negative, zero or positive
@@ -1351,9 +1340,8 @@ Axle.StableHLO.spec_sign (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
 #### `Axle.StableHLO.spec_add`
 
 ```lean
-Axle.StableHLO.spec_add (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.add ft s) =
-    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.add ft s).meaning
+axiom Axle.StableHLO.spec_add (ft : FloatType) (s : Shape) :
+  spec.op (Op.binary BinaryFn.add ft s) = (Op.binary BinaryFn.add ft s).meaning
 ```
 
 `stablehlo.add` computes `x + y` at each position ([specification](https://openxla.org/stablehlo/spec#add)).
@@ -1361,9 +1349,9 @@ Axle.StableHLO.spec_add (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
 #### `Axle.StableHLO.spec_subtract`
 
 ```lean
-Axle.StableHLO.spec_subtract (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.subtract ft s) =
-    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.subtract ft s).meaning
+axiom Axle.StableHLO.spec_subtract (ft : FloatType) (s : Shape) :
+  spec.op (Op.binary BinaryFn.subtract ft s) =
+    (Op.binary BinaryFn.subtract ft s).meaning
 ```
 
 `stablehlo.subtract` computes `x - y` at each position
@@ -1372,9 +1360,9 @@ Axle.StableHLO.spec_subtract (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
 #### `Axle.StableHLO.spec_multiply`
 
 ```lean
-Axle.StableHLO.spec_multiply (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.multiply ft s) =
-    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.multiply ft s).meaning
+axiom Axle.StableHLO.spec_multiply (ft : FloatType) (s : Shape) :
+  spec.op (Op.binary BinaryFn.multiply ft s) =
+    (Op.binary BinaryFn.multiply ft s).meaning
 ```
 
 `stablehlo.multiply` computes `x · y` at each position
@@ -1383,9 +1371,9 @@ Axle.StableHLO.spec_multiply (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
 #### `Axle.StableHLO.spec_divide`
 
 ```lean
-Axle.StableHLO.spec_divide (ft : Axle.StableHLO.FloatType) (s : Axle.Shape) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.divide ft s) =
-    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.divide ft s).meaning
+axiom Axle.StableHLO.spec_divide (ft : FloatType) (s : Shape) :
+  spec.op (Op.binary BinaryFn.divide ft s) =
+    (Op.binary BinaryFn.divide ft s).meaning
 ```
 
 `stablehlo.divide` computes `x / y` at each position, for `y ≠ 0`. Where `y = 0` the
@@ -1395,9 +1383,8 @@ such inputs ([specification](https://openxla.org/stablehlo/spec#divide)).
 #### `Axle.StableHLO.spec_compare_eq`
 
 ```lean
-Axle.StableHLO.spec_compare_eq (t : Axle.StableHLO.TensorType) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.compare Axle.StableHLO.CompareDir.eq t) =
-    (Axle.StableHLO.Op.compare Axle.StableHLO.CompareDir.eq t).meaning
+axiom Axle.StableHLO.spec_compare_eq (t : TensorType) :
+  spec.op (Op.compare CompareDir.eq t) = (Op.compare CompareDir.eq t).meaning
 ```
 
 `stablehlo.compare` with `EQ` computes, at each position, whether `x = y`
@@ -1406,8 +1393,8 @@ Axle.StableHLO.spec_compare_eq (t : Axle.StableHLO.TensorType) :
 #### `Axle.StableHLO.spec_select`
 
 ```lean
-Axle.StableHLO.spec_select (t : Axle.StableHLO.TensorType) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.select t) = (Axle.StableHLO.Op.select t).meaning
+axiom Axle.StableHLO.spec_select (t : TensorType) :
+  spec.op (Op.select t) = (Op.select t).meaning
 ```
 
 `stablehlo.select` computes, at each position, `y` where the predicate `p` is true and `z` where
@@ -1416,9 +1403,8 @@ it is false ([specification](https://openxla.org/stablehlo/spec#select)).
 #### `Axle.StableHLO.spec_broadcast`
 
 ```lean
-Axle.StableHLO.spec_broadcast (e : Axle.StableHLO.ElemType) (s t : Axle.Shape) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.broadcast e s t) =
-    (Axle.StableHLO.Op.broadcast e s t).meaning
+axiom Axle.StableHLO.spec_broadcast (e : ElemType) (s t : Shape) :
+  spec.op (Op.broadcast e s t) = (Op.broadcast e s t).meaning
 ```
 
 `stablehlo.broadcast_in_dim` onto new leading dimensions `s` repeats a tensor of shape `t`. Entry
@@ -1428,9 +1414,8 @@ Axle.StableHLO.spec_broadcast (e : Axle.StableHLO.ElemType) (s t : Axle.Shape) :
 #### `Axle.StableHLO.spec_dotGeneral`
 
 ```lean
-Axle.StableHLO.spec_dotGeneral (ft : Axle.StableHLO.FloatType) (b m k n : Axle.Shape) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.dotGeneral ft b m k n) =
-    (Axle.StableHLO.Op.dotGeneral ft b m k n).meaning
+axiom Axle.StableHLO.spec_dotGeneral (ft : FloatType) (b m k n : Shape) :
+  spec.op (Op.dotGeneral ft b m k n) = (Op.dotGeneral ft b m k n).meaning
 ```
 
 `stablehlo.dot_general` with batch dimensions `b` and contracting dimensions `k` computes, for each
@@ -1440,9 +1425,8 @@ batch position `p`, position `i` of `m` and position `j` of `n`, the sum over po
 #### `Axle.StableHLO.spec_transpose`
 
 ```lean
-Axle.StableHLO.spec_transpose (e : Axle.StableHLO.ElemType) (b s t : Axle.Shape) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.transpose e b s t) =
-    (Axle.StableHLO.Op.transpose e b s t).meaning
+axiom Axle.StableHLO.spec_transpose (e : ElemType) (b s t : Shape) :
+  spec.op (Op.transpose e b s t) = (Op.transpose e b s t).meaning
 ```
 
 `stablehlo.transpose` keeping the leading dimensions `b` and swapping blocks `s` and `t` computes
@@ -1452,9 +1436,8 @@ the tensor whose entry `[p, j, i]`, for positions `p` of `b`, `j` of `t` and `i`
 #### `Axle.StableHLO.spec_dynamicSlice`
 
 ```lean
-Axle.StableHLO.spec_dynamicSlice (e : Axle.StableHLO.ElemType) (n : ℕ) (s : Axle.Shape) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.dynamicSlice e n s) =
-    (Axle.StableHLO.Op.dynamicSlice e n s).meaning
+axiom Axle.StableHLO.spec_dynamicSlice (e : ElemType) (n : ℕ) (s : Shape) :
+  spec.op (Op.dynamicSlice e n s) = (Op.dynamicSlice e n s).meaning
 ```
 
 `stablehlo.dynamic_slice` of one entry along the leading dimension, at an `i32` start `k`, computes
@@ -1464,10 +1447,9 @@ the slice `x[c]`, where `c` is `k` clamped to `0, …, n - 1`
 #### `Axle.StableHLO.spec_reshape`
 
 ```lean
-Axle.StableHLO.spec_reshape (t : Axle.StableHLO.TensorType) (s : Axle.Shape)
+axiom Axle.StableHLO.spec_reshape (t : TensorType) (s : Shape)
   (h : t.shape.size = s.size) :
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.reshape t s h) =
-    (Axle.StableHLO.Op.reshape t s h).meaning
+  spec.op (Op.reshape t s h) = (Op.reshape t s h).meaning
 ```
 
 `stablehlo.reshape` computes a tensor of shape `s` with the same entries in row-major order. Entry
@@ -1477,10 +1459,8 @@ number `q` of the result, counting in row-major order, is entry number `q` of th
 #### `Axle.StableHLO.spec_module`
 
 ```lean
-Axle.StableHLO.spec_module {ins out : List Axle.StableHLO.TensorType}
-  (p : Axle.StableHLO.Prog ins out) :
-  Axle.StableHLO.spec.module p =
-    Axle.StableHLO.Prog.meaningWith (fun {ins} {t} o => Axle.StableHLO.spec.op o) p
+axiom Axle.StableHLO.spec_module {ins out : List TensorType} (p : Prog ins out) :
+  spec.module p = Prog.meaningWith (fun {ins} {t} o => spec.op o) p
 ```
 
 A module Axle prints computes what the specification says its `func.func @main` does. It applies
@@ -1492,8 +1472,8 @@ says it computes ([specification](https://openxla.org/stablehlo/spec#programs)).
 #### `Axle.StableHLO.xla_implements_spec`
 
 ```lean
-Axle.StableHLO.xla_implements_spec {ins out : List Axle.StableHLO.TensorType}
-  (p : Axle.StableHLO.Prog ins out) : Axle.StableHLO.exec p = Axle.StableHLO.spec.module p
+axiom Axle.StableHLO.xla_implements_spec {ins out : List TensorType}
+  (p : Prog ins out) : exec p = spec.module p
 ```
 
 XLA, running a module Axle prints, computes what the StableHLO specification says it computes,
@@ -1503,8 +1483,8 @@ specification. That it does so in `f32` or `f64`, rounding each operation, is ou
 #### `Axle.StableHLO.xla_computes`
 
 ```lean
-Axle.StableHLO.xla_computes {ins out : List Axle.StableHLO.TensorType}
-  (p : Axle.StableHLO.Prog ins out) : Axle.StableHLO.exec p = p.meaning
+Axle.StableHLO.xla_computes {ins out : List TensorType} (p : Prog ins out) :
+  exec p = p.meaning
 ```
 
 **XLA computes what a program means.** Running the StableHLO Axle prints for a program computes,

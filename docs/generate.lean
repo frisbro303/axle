@@ -94,14 +94,21 @@ def userFacing : CoreM (Array Name) := do
     out := out.push n
   return out.qsort (·.toString < ·.toString)
 
-/-- One entry, in Markdown. -/
+/-- One entry, in Markdown: its signature, with `Axle` and `Axle.StableHLO` open so that it fits,
+and `axiom` or `opaque` in front of what is assumed rather than defined, then its docstring. -/
 def entry (e : Entry) : MetaM String := do
   let doc := ((← findDocString? (← getEnv) e.name).getD "").trimAscii.toString
   match e.form with
   | some f => return s!"### `{f}`\n\n{doc}\n"
   | none =>
-    let sig := (← PrettyPrinter.ppSignature e.name).fmt.pretty 100
-    return s!"### `{e.name}`\n\n```lean\n{sig}\n```\n\n{doc}\n"
+    let sig ← withTheReader Core.Context (fun ctx => { ctx with
+        openDecls := [.simple `Axle [], .simple `Axle.StableHLO []] }) do
+      return (← PrettyPrinter.ppSignature e.name).fmt.pretty 80
+    let keyword := match (← getEnv).find? e.name with
+      | some (.axiomInfo _) => "axiom "
+      | some (.opaqueInfo _) => "opaque "
+      | _ => ""
+    return s!"### `{e.name}`\n\n```lean\n{keyword}{sig}\n```\n\n{doc}\n"
 
 /-- The reference, a page of the documentation. -/
 def render : MetaM String := do
