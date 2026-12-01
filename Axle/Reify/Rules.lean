@@ -1,3 +1,4 @@
+import Mathlib.Data.Matrix.Mul
 import Axle.Program.Program
 import Axle.Program.Vmap
 
@@ -54,12 +55,6 @@ def un (s : Shape) (f : UnaryFn) (a : Expr s) : Expr s := Expr.un f a
 def bin (s : Shape) (f : BinaryFn) (a b : Expr s) : Expr s := Expr.bin f a b
 /-- The number `q`. -/
 def cst (q : ℚ) : Expr [] := Expr.cst [] q
-/-- A number, at every position of a vector. -/
-def bc1 (n : ℕ) (a : Expr []) : Expr [n] := .op (.broadcast [n] []) (.cons a .nil)
-/-- A number, at every position of a matrix. -/
-def bc2 (m n : ℕ) (a : Expr []) : Expr [m, n] := .op (.broadcast [m, n] []) (.cons a .nil)
-/-- A vector, as every row of a matrix. -/
-def rows (m n : ℕ) (a : Expr [n]) : Expr [m, n] := .op (.broadcast [m] [n]) (.cons a .nil)
 /-- A vector, as every column of a matrix. -/
 def cols (m n : ℕ) (a : Expr [m]) : Expr [m, n] :=
   .op (.transpose [] [n] [m]) (.cons (.op (.broadcast [n] [m]) (.cons a .nil)) .nil)
@@ -75,11 +70,6 @@ def mv (m n : ℕ) (a : Expr [m, n]) (b : Expr [n]) : Expr [m] :=
 def dt (n : ℕ) (a b : Expr [n]) : Expr [] := .op (.contract [] [] [n] []) (.cons a (.cons b .nil))
 /-- The identity matrix. -/
 def eye (n : ℕ) : Expr [n, n] := .op (.eye n) .nil
-/-- The sum of a vector. -/
-def sum0 (n : ℕ) (a : Expr [n]) : Expr [] := .op (.sum [] [n]) (.cons a .nil)
-/-- The sum of each row of a matrix. -/
-def sum1 (m n : ℕ) (a : Expr [m, n]) : Expr [m] := .op (.sum [m] [n]) (.cons a .nil)
-
 variable (ρ : NEnv)
 
 /-! ## Entrywise operations, at every shape -/
@@ -121,20 +111,6 @@ theorem cst_sci (m : ℕ) (b : Bool) (e : ℕ) :
 
 /-! ## Broadcasting into index contexts -/
 
-theorem bc1_view {n : ℕ} (a : Expr []) (x : ℝ) (ha : (a.eval ρ).view = x) :
-    ((bc1 n a).eval ρ).view = fun _ : Fin n => x := by
-  rw [← ha]; rfl
-
-theorem bc2_view {m n : ℕ} (a : Expr []) (x : ℝ) (ha : (a.eval ρ).view = x) :
-    ((bc2 m n a).eval ρ).view =
-      fun (_ : Fin m) (_ : Fin n) => x := by
-  rw [← ha]; rfl
-
-theorem rows_view {m n : ℕ} (a : Expr [n]) (V : Fin n → ℝ) (ha : (a.eval ρ).view = V) :
-    ((rows m n a).eval ρ).view =
-      fun (_ : Fin m) (j : Fin n) => V j := by
-  rw [← ha]; rfl
-
 theorem cols_view {m n : ℕ} (a : Expr [m]) (V : Fin m → ℝ) (ha : (a.eval ρ).view = V) :
     ((cols m n a).eval ρ).view =
       fun (i : Fin m) (_ : Fin n) => V i := by
@@ -169,7 +145,7 @@ theorem view_lift {t : Shape} : (p : Shape) → (v : Value t) →
 theorem view_sumLast (k : ℕ) : {ds : Shape} → (v : Value (ds ++ [k])) →
     Value.view (fun i : Index ds => sumIdx fun j : Index [k] => v (Index.append [k] i j)) =
       View.sumLast k (Value.view v)
-  | [], v => (sumIdx_eq _).trans (Index.sum_vector _)
+  | [], _ => (sumIdx_eq _).trans (Index.sum_vector _)
   | _ :: ds, v => funext fun i => view_sumLast k (ds := ds) fun is => v (i, is)
 
 theorem bcAll_view (ds : Shape) (a : Expr []) (x : ℝ) (ha : (a.eval ρ).view = x) :
@@ -222,21 +198,6 @@ theorem eye_view (n : ℕ) :
   funext i j
   show (if i = j then (1 : ℝ) else 0) = (1 : Matrix (Fin n) (Fin n) ℝ) i j
   rw [Matrix.one_apply]
-
-theorem sum0_view {n : ℕ} (a : Expr [n]) (V : Fin n → ℝ) (ha : (a.eval ρ).view = V) :
-    ((sum0 n a).eval ρ).view = ∑ j, V j := by
-  rw [← ha]
-  show sumIdx (fun j : Index [n] => a.eval ρ (Index.append (s := []) [n] () j)) = _
-  rw [sumIdx_eq, Index.sum_vector]
-  rfl
-
-theorem sum1_view {m n : ℕ} (a : Expr [m, n]) (A : Fin m → Fin n → ℝ) (ha : (a.eval ρ).view = A) :
-    ((sum1 m n a).eval ρ).view = fun i => ∑ j, A i j := by
-  rw [← ha]
-  funext i
-  show sumIdx (fun j : Index [n] => a.eval ρ (Index.append (s := [m]) [n] ((i, ()) : Index [m]) j)) = _
-  rw [sumIdx_eq, Index.sum_vector]
-  rfl
 
 /-! ## Batches
 
@@ -378,14 +339,13 @@ theorem index_view {m : ℕ} {s : Shape} (a : Expr (m :: s)) (k : Ident) (A : Fi
     Value.view (fun j => a.eval ρ (i, j))
   congr 1
   funext j
-  rw [dite_cond_eq_true (eq_true (Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt)), hk, clampIndex_fin]
+  rw [dite_eq_left_of_eq_true (eq_true (Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt)), hk, clampIndex_fin]
 
 /-! ## Names -/
 
 theorem share_view {s t : Shape} (b : Ident) (v : Expr t) (body : Expr s) (X : View s)
     (h : (body.eval (ρ.set t b (v.eval ρ))).view = X) : ((Expr.share b v body).eval ρ).view = X :=
   h
-
 
 /-! ## Batches of programs -/
 
@@ -394,7 +354,7 @@ theorem slice_leaf (n : ℕ) (B : List (Shape × Ident)) (s : Shape) (k : Ident)
     (hmem : (s, k) ∈ B) (hval : ρ.val (n :: s) k = V) (T : Fin n → View s)
     (hT : Value.view V = T) (b : Fin n) : Value.view ((ρ.slice n B b).val s k) = T b := by
   show Value.view (if (s, k) ∈ B then _ else _) = T b
-  rw [if_pos hmem, hval, ← hT]
+  rw [ite_eq_left hmem, hval, ← hT]
   rfl
 
 /-- **A batched program viewed is the function of the batch position** whose value at `b` is the

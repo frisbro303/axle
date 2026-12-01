@@ -450,7 +450,7 @@ theorem Expr.compile_isSome {r : List TensorType} : {s : Shape} → (e : Expr s)
   | s, .loop n x init step, Γ, σ, N, hσ, hb, K, hK => by
     simp only [Expr.Bound, Bool.and_eq_true, decide_eq_true_eq] at hb
     obtain ⟨⟨hn, hinit⟩, hstepb⟩ := hb
-    simp only [Expr.compile, if_pos hn]
+    simp only [Expr.compile, ite_eq_left hn]
     refine Expr.compile_isSome init Γ σ N hσ hinit fun Δ f v => ?_
     have hstep := Expr.compile_isSome step _
       ((x, ⟨.counter, .here⟩) :: (x, ⟨.tensor s, .there .here⟩) ::

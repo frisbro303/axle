@@ -148,7 +148,7 @@ theorem NEnv.slice_set (ρ : NEnv) (n : ℕ) (B : List (Shape × Ident)) (b : Fi
   · obtain ⟨rfl, rfl⟩ := h2
     rw [NEnv.set_val_same]
     show (if (s, x) ∈ (s, x) :: B then _ else _) = _
-    rw [if_pos List.mem_cons_self]
+    rw [ite_eq_left List.mem_cons_self]
     funext i
     rw [NEnv.set_val_same]
   rw [NEnv.set_val_ne _ _ h2]
@@ -157,10 +157,10 @@ theorem NEnv.slice_set (ρ : NEnv) (n : ℕ) (B : List (Shape × Ident)) (b : Fi
   have hm : (s, x) ∈ (t, c) :: B ↔ (s, x) ∈ B := by
     simp only [List.mem_cons, Prod.mk.injEq, h2, false_or]
   by_cases h4 : (s, x) ∈ B
-  · rw [if_pos (hm.2 h4), if_pos h4]
+  · rw [ite_eq_left (hm.2 h4), ite_eq_left h4]
     funext i
     rw [NEnv.set_val_ne _ _ h3]
-  · rw [if_neg (fun h => h4 (hm.1 h)), if_neg h4, NEnv.set_val_ne _ _ h1]
+  · rw [ite_eq_right (fun h => h4 (hm.1 h)), ite_eq_right h4, NEnv.set_val_ne _ _ h1]
 
 mutual
 
@@ -170,10 +170,10 @@ theorem Expr.vmap_eval (n : ℕ) (b : Fin n) : (B : List (Shape × Ident)) → (
     (e.vmap n B).eval ρ (b, i) = e.eval (ρ.slice n B b) i
   | B, ρ, s, .arg x, _, i => by
     by_cases h : (s, x) ∈ B
-    · simp only [Expr.vmap, h, if_true]
+    · simp only [Expr.vmap, h, ite_true]
       show ρ.val (n :: s) x (b, i) = (ρ.slice n B b).val s x i
       simp [NEnv.slice, h]
-    · simp only [Expr.vmap, h, if_false]
+    · simp only [Expr.vmap, h, ite_false]
       show ρ.val s x i = (ρ.slice n B b).val s x i
       simp [NEnv.slice, h]
   | B, ρ, _, .op o args, hok, i => by

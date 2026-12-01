@@ -1,3 +1,10 @@
+import Mathlib.Analysis.Calculus.Deriv.Abs
+import Mathlib.Analysis.Calculus.Deriv.Inv
+import Mathlib.Analysis.Calculus.FDeriv.Mul
+import Mathlib.Analysis.Calculus.FDeriv.Add
+import Mathlib.Analysis.Calculus.FDeriv.Prod
+import Mathlib.Analysis.SpecialFunctions.Sqrt
+import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Axle.Program.Grad
 
 /-! # The backward pass computes the gradient
@@ -145,7 +152,7 @@ theorem StableHLO.UnaryFn.differentiableAt_iff (f : UnaryFn) {y : ℝ} :
 theorem eval_pullUnary {s : Shape} (f : UnaryFn) (a ct : Expr s) (ρ : NEnv) (i : Index s) :
     (pullUnary f a ct).eval ρ i = ct.eval ρ i * f.deriv (a.eval ρ i) := by
   cases f <;> simp [pullUnary, UnaryFn.eval, UnaryFn.deriv, BinaryFn.eval]
-  all_goals ring
+  ring
 
 /-! ## Entrywise functions of two arguments -/
 
@@ -166,12 +173,12 @@ noncomputable def StableHLO.BinaryFn.derivRight : BinaryFn → ℝ → ℝ → �
 theorem eval_pullLeft {s : Shape} (f : BinaryFn) (a b ct : Expr s) (ρ : NEnv) (i : Index s) :
     (pullLeft f a b ct).eval ρ i = ct.eval ρ i * f.derivLeft (a.eval ρ i) (b.eval ρ i) := by
   cases f <;> simp [pullLeft, BinaryFn.eval, BinaryFn.derivLeft]
-  all_goals ring
+  ring
 
 theorem eval_pullRight {s : Shape} (f : BinaryFn) (a b ct : Expr s) (ρ : NEnv) (i : Index s) :
     (pullRight f a b ct).eval ρ i = ct.eval ρ i * f.derivRight (a.eval ρ i) (b.eval ρ i) := by
   cases f <;> simp [pullRight, BinaryFn.eval, UnaryFn.eval, BinaryFn.derivRight]
-  all_goals ring
+  ring
 
 theorem StableHLO.BinaryFn.hasFDerivAt_of_ne {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (f : BinaryFn) {A B : E → ℝ} {DA DB : E →L[ℝ] ℝ} {w : E} (hA : HasFDerivAt A DA w)
@@ -288,8 +295,9 @@ theorem reads_pullUnary {s : Shape} (f : UnaryFn) (a ct : Expr s) (h1 : ct.reads
   cases f <;> simp [pullUnary, h1, h2]
 
 theorem reads_pullLeft {s : Shape} (f : BinaryFn) (a c ct : Expr s) (h1 : ct.reads t b = false)
-    (h2 : a.reads t b = false) (h3 : c.reads t b = false) : (pullLeft f a c ct).reads t b = false := by
-  cases f <;> simp [pullLeft, h1, h2, h3]
+    (_h2 : a.reads t b = false) (h3 : c.reads t b = false) :
+    (pullLeft f a c ct).reads t b = false := by
+  cases f <;> simp [pullLeft, h1, h3]
 
 theorem reads_pullRight {s : Shape} (f : BinaryFn) (a c ct : Expr s) (h1 : ct.reads t b = false)
     (h2 : a.reads t b = false) (h3 : c.reads t b = false) :
@@ -389,7 +397,7 @@ theorem gradSpec_sum (s t : Shape) (a : Expr (s ++ t)) (ha : GradSpec F V a) :
     rw [← hb _ (fun r hr => by simp [hct r hr]) dw]
     simp only [Expr.eval, Exprs.eval, FOp.meaning, Index.fst_nil, Index.snd_nil, Index.append_nil]
     rw [Index.sum_append]
-    simp only [Index.fst_append, Index.snd_append, ContinuousLinearMap.coe_sum', Finset.sum_apply,
+    simp only [Index.fst_append, Index.snd_append, FunLike.coe_sum, Finset.sum_apply,
       Finset.mul_sum]
 
 theorem gradSpec_reshape (s t : Shape) (h : s.size = t.size) (a : Expr s)
@@ -479,7 +487,7 @@ theorem gradSpec_contract (q m k n : Shape) (a : Expr (q ++ (m ++ k))) (b : Expr
     symm
     simp only [Expr.eval, Exprs.eval, FOp.meaning, sumIdx_eq, Index.sum_append, Index.fst_append,
       Index.snd_append, FunLike.coe_sum, Finset.sum_apply,
-      ContinuousLinearMap.add_apply, ContinuousLinearMap.smul_apply, smul_eq_mul,
+      add_apply, smul_apply, smul_eq_mul,
       Finset.mul_sum, Finset.sum_mul, mul_add, Finset.sum_add_distrib]
     conv_rhs => rw [add_comm]
     congr 1
@@ -513,9 +521,9 @@ theorem back_zero (b : Ident) (t : Shape) : (ρ : NEnv) → {s : Shape} → (e :
     simp only [Expr.reads, Bool.or_eq_false_iff, Bool.and_eq_false_iff, Bool.not_eq_false',
       decide_eq_true_eq] at h
     by_cases hc : t' = t ∧ c = b
-    · simp only [back, hc, and_self, if_true]
+    · simp only [back, hc, and_self, ite_true]
       rfl
-    · simp only [back, hc, if_false]
+    · simp only [back, hc, ite_false]
       have hb : body.reads t b = false := by
         rcases h.2 with h' | h'
         · exact absurd h' hc
@@ -705,15 +713,6 @@ noncomputable def Family.extend (F : Family W) (t : Shape) (b : Ident) (v : Expr
     · simp only [h, dite_false, NEnv.set_val_ne _ _ h]
       exact F.hD s n
 
-theorem Family.pairG_congr_mem (F : Family W) (V : List (Shape × Ident)) (dw : W)
-    {g h : (p : Shape × Ident) → Expr p.1}
-    (hgh : ∀ p ∈ V, ∑ j, (g p).eval (F.E F.w0) j * F.D p.1 p.2 dw j =
-      ∑ j, (h p).eval (F.E F.w0) j * F.D p.1 p.2 dw j) :
-    F.pairG V dw g = F.pairG V dw h := by
-  unfold Family.pairG
-  congr 1
-  exact List.map_congr_left hgh
-
 theorem Family.pairG_append (F : Family W) (V : List (Shape × Ident)) (q : Shape × Ident) (dw : W)
     (g : (p : Shape × Ident) → Expr p.1) :
     F.pairG (V ++ [q]) dw g = F.pairG V dw g + ∑ j, (g q).eval (F.E F.w0) j * F.D q.1 q.2 dw j := by
@@ -781,7 +780,7 @@ theorem back_spec : ∀ (F : Family W) (V : List (Shape × Ident)) {t : Shape} (
         obtain ⟨rfl, rfl⟩ := h
         simp [V'])
       show (if h : s = t ∧ n = b then h.1 ▸ Dv else F.D s n) = 0
-      rw [dif_neg hst]
+      rw [dite_eq_right hst]
       exact h0 s n fun h => hsn (List.mem_append_left _ h)
     have hf' : ∀ q ∈ v.binders ++ body.binders, q ∉ V' := fun q hq => by
       simp only [V', List.mem_append, List.mem_singleton, not_or]
@@ -807,7 +806,7 @@ theorem back_spec : ∀ (F : Family W) (V : List (Shape × Ident)) {t : Shape} (
       F'.pairG_append]
     have hD' : F'.D t b = Dv := by
       show (if h : t = t ∧ b = b then h.1 ▸ Dv else F.D t b) = Dv
-      rw [dif_pos ⟨rfl, rfl⟩]
+      rw [dite_eq_left ⟨rfl, rfl⟩]
     have hcb : ∀ q ∈ v.binders, (back b t body ct).reads q.1 q.2 = false := fun q hq =>
       back_reads q.1 q.2 b t body ct (hctq q (List.mem_cons_of_mem _ (List.mem_append_left _ hq)))
         (hbody_r q (List.mem_append_left _ hq))
@@ -829,9 +828,9 @@ theorem back_spec : ∀ (F : Family W) (V : List (Shape × Ident)) {t : Shape} (
       exact hp)
     have hD : F'.D p.1 p.2 = F.D p.1 p.2 := by
       show (if h : p.1 = t ∧ p.2 = b then h.1 ▸ Dv else F.D p.1 p.2) = _
-      rw [dif_neg fun h => hpne ⟨h.1.symm, h.2.symm⟩]
+      rw [dite_eq_right fun h => hpne ⟨h.1.symm, h.2.symm⟩]
     rw [hD]
-    simp only [back, hpne, if_false]
+    simp only [back, hpne, ite_false]
     rfl
 
 /-- The backward pass through an operation computes the transpose of its derivative. -/
@@ -912,7 +911,7 @@ theorem back_gradient {x : Ident} {sx : Shape} {ρ : NEnv} {v : Value sx} (e : E
     intro s n hsn
     have hst : ¬(s = sx ∧ n = x) := fun h => hsn (by obtain ⟨rfl, rfl⟩ := h; simp)
     show (if h : s = sx ∧ n = x then _ else 0) = 0
-    rw [dif_neg hst]
+    rw [dite_eq_right hst]
   have hf : ∀ q ∈ e.binders, q ∉ [(sx, x)] := fun q hq h => hx (by
     rw [List.mem_singleton] at h
     exact h ▸ hq)
@@ -924,10 +923,10 @@ theorem back_gradient {x : Ident} {sx : Shape} {ρ : NEnv} {v : Value sx} (e : E
   have h := hb (.cst [] 1) (fun q _ => by simp) (Pi.single i 1)
   have hid : (Family.single ρ sx x v).D sx x = ContinuousLinearMap.id ℝ (Value sx) := by
     show (if h : sx = sx ∧ x = x then h.1 ▸ ContinuousLinearMap.id ℝ (Value sx) else 0) = _
-    rw [dif_pos ⟨rfl, rfl⟩]
+    rw [dite_eq_left ⟨rfl, rfl⟩]
   simp only [Family.pairG, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero,
     hid, ContinuousLinearMap.id_apply, Pi.single_apply, mul_ite, mul_one, mul_zero,
-    Finset.sum_ite_eq', Finset.mem_univ, if_true] at h
+    Finset.sum_ite_eq', Finset.mem_univ, ite_true] at h
   have h' : (back x sx e (.cst [] 1)).eval (ρ.set sx x v) i =
       ∑ u : Unit, ((1 : ℚ) : ℝ) * (D u) (Pi.single i 1) := h.symm
   rw [h']

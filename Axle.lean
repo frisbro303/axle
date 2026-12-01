@@ -1,3 +1,4 @@
+import Mathlib
 import Axle.Program.Program
 import Axle.Program.GradCorrect
 import Axle.Program.Vmap
@@ -20,4 +21,7 @@ and runs on XLA. Layers, from the foundation up:
 * the front end: notation, the reifier and `@[jit]` (`Axle/Reify`).
 
 What must match StableHLO and XLA, and so is reviewed rather than proven, is exactly
-`Axle/Trusted/`. Only its runtime may step outside Lean's logic. -/
+`Axle/Trusted/`. Only its runtime may step outside Lean's logic.
+
+`import Axle` imports all of Mathlib, so that proofs about functions have it at hand. Axle's own
+modules import only the parts of Mathlib they use, which keeps building them fast. -/

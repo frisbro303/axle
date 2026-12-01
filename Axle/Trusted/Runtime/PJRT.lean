@@ -126,7 +126,7 @@ def tensorsData {ft : FloatType} : {ss : List Shape} → Tensors ft ss → Array
 /-- Several tensors from the buffers of a program's results. -/
 def ofResults {ft : FloatType} : (ss : List Shape) → List Buffer → Tensors ft ss
   | [], _ => ()
-  | s :: ss, b :: bs => (Tensor.ofBufferUnchecked b, ofResults ss bs)
+  | _ :: ss, b :: bs => (Tensor.ofBufferUnchecked b, ofResults ss bs)
   | s :: ss, [] =>
     (Tensor.ofBufferUnchecked (Buffer.ofBytes ByteArray.empty (Tensor.dims s) ft.code),
       ofResults ss [])

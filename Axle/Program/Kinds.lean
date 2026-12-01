@@ -311,8 +311,8 @@ theorem Exprs.compile_specOK {r : List TensorType} : {ss : List Shape} → (es :
     KindsOK (Exprs.kinds es) → (∀ Δ f xs p, K Δ f xs = some p → p.SpecOK) →
     {p : Prog Γ r} → Exprs.compile ft es Γ σ K = some p → p.SpecOK
   | _, .nil, _, _, _, _, hK, _, h => hK _ _ _ _ h
-  | _, .cons e es, Γ, σ, K, hk, hK, p, h =>
-    Expr.compile_specOK e Γ σ hk.left (fun Δ f x _ hp =>
+  | _, .cons e es, Γ, σ, _, hk, hK, _, h =>
+    Expr.compile_specOK e Γ σ hk.left (fun Δ f _ _ hp =>
       Exprs.compile_specOK es Δ (σ.rename f) hk.right (fun _ _ _ _ hq => hK _ _ _ _ hq) hp) h
 
 end

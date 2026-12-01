@@ -1,3 +1,6 @@
+import Mathlib.Analysis.Complex.Exponential
+import Mathlib.Analysis.Real.Sqrt
+import Mathlib.Basic.Sign.Basic
 import Axle.Trusted.StableHLO.Syntax
 import Axle.Tensor.Shape
 

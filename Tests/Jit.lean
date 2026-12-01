@@ -302,7 +302,7 @@ entry does not read is a dimension the tensor is repeated along. -/
 @[jit] def permute (T : ℝ^[2, 3, 4]) : ℝ^[4, 2, 3] := ⊞ k i j => T[i, j, k]
 
 /-- A matrix repeated along a middle dimension. -/
-@[jit] def spread (M : ℝ^[2, 4]) : ℝ^[2, 3, 4] := ⊞ i j k => M[i, k]
+@[jit] def spread (M : ℝ^[2, 4]) : ℝ^[2, 3, 4] := ⊞ i _j k => M[i, k]
 
 /--
 info: func.func @main(%arg0: tensor<2x4xf32>) -> (tensor<2x3x4xf32>) {

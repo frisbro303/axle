@@ -1,4 +1,5 @@
-import Mathlib
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Basic.Real.Basic
 import Axle.Trusted.StableHLO.Type
 
 /-! # Positions and values
@@ -68,14 +69,6 @@ theorem Value.ofView_view : {s : Shape} → (v : Value s) → Value.ofView (Valu
 /-- A sum over the positions of a vector is a sum over `Fin n`. -/
 theorem Index.sum_vector {n : ℕ} (f : Index [n] → ℝ) : ∑ l, f l = ∑ j : Fin n, f (j, ()) :=
   Fintype.sum_equiv (Equiv.prodPUnit (Fin n)) _ _ fun _ => rfl
-
-/-- A sum over the positions of a matrix is a double sum over rows and columns. -/
-theorem Index.sum_matrix {m n : ℕ} (f : Index [m, n] → ℝ) :
-    ∑ o, f o = ∑ i : Fin m, ∑ j : Fin n, f (i, j, ()) := by
-  calc ∑ o, f o = ∑ p : Fin m × (Fin n × Unit), f p := rfl
-    _ = ∑ i : Fin m, ∑ q : Fin n × Unit, f (i, q) := Fintype.sum_prod_type _
-    _ = _ := Finset.sum_congr rfl fun i _ => by
-      rw [Fintype.sum_prod_type]; simp; rfl
 
 end Axle
 
