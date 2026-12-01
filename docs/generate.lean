@@ -26,7 +26,8 @@ structure Entry where
 def sections : List (String × String × List Entry) :=
   [ ("Declaring functions",
       "A numerical function is a Mathlib definition marked `@[jit]`.",
-      [⟨``Axle.Reify.jitAttr, "@[jit] def f (x : ℝ^[n]) … : … := …"⟩]),
+      [⟨``Axle.Reify.jitAttr, "@[jit] def f (x : ℝ^[n]) … : … := …"⟩,
+       ⟨``Axle.Reify.jitDifferentiable, "@[jit] def f … := … differentiable_by tac"⟩]),
     ("Notation",
       "Notation for Mathlib's own types and operations. `⟪x, y⟫` is `dotProduct x y`, with `open Axle`.",
       [⟨``Axle.arrayType, "ℝ^[n]    ℝ^[m, n]    ℝ^[a, b, c, …]"⟩, ⟨``Axle.matrixEntry, "A[i, j]"⟩, ⟨``Axle.tensorEntry, "T[i, j, k, …]"⟩,
@@ -49,8 +50,9 @@ def sections : List (String × String × List Entry) :=
       "Expressions, their operations, and the proofs that compiling and differentiating them are correct.",
       [⟨``Axle.Expr, none⟩, ⟨``Axle.FOp, none⟩, ⟨``Axle.FOp.meaning, none⟩, ⟨``Axle.FOp.emit, none⟩,
        ⟨``Axle.FOp.emit_spec, none⟩, ⟨``Axle.Expr.compile_spec, none⟩, ⟨``Axle.back, none⟩,
-       ⟨``Axle.back_gradient, none⟩, ⟨``Axle.Gradable, none⟩,
-       ⟨``Axle.sgnOf, none⟩, ⟨``Axle.sgnOf_holds, none⟩, ⟨``Axle.StableHLO.Op.meaning, none⟩]),
+       ⟨``Axle.back_gradient, none⟩, ⟨``Axle.DiffAt, none⟩,
+       ⟨``Axle.StableHLO.UnaryFn.differentiableAt_iff, none⟩,
+       ⟨``Axle.StableHLO.BinaryFn.differentiableAt_iff, none⟩, ⟨``Axle.StableHLO.Op.meaning, none⟩]),
     ("The assumptions",
       "Axle's axioms, in `Axle/Trusted/Axioms.lean`, and what follows from them.",
       [⟨``Axle.StableHLO.exec, none⟩, ⟨``Axle.StableHLO.spec.op, none⟩,
@@ -69,7 +71,8 @@ def sections : List (String × String × List Entry) :=
 /-- Declarations of those modules that only Axle itself uses. -/
 def notForUsers : List Name :=
   [``Axle.Buffer, ``Axle.Tensors, ``Axle.Reify.kindAxiom, ``Axle.Reify.listKinds,
-   ``Axle.Reify.kindsOKProof]
+   ``Axle.Reify.kindsOKProof, ``Axle.Reify.jitDecl, ``Axle.Reify.hasJit,
+   ``Axle.Reify.elabJitDifferentiable]
 
 /-- The modules whose declarations users work with. -/
 def userModules : List Name :=

@@ -62,16 +62,29 @@ is the derivative of `f` along the tensor that is `1` there and `0` elsewhere, a
 tensor of any rank, so `∇ (fun W => ‖W * x - y‖₂²) W` is the gradient of a loss with respect to
 weights `W`.
 
-`@[jit]` compiles `∇` by reverse-mode differentiation, proven to be Mathlib's gradient where every
-operation has a derivative. A `let` or a square inside the function is computed once and shared by
-the backward pass. The backward pass is simplified before it is compiled, so it adds no zeros
-and multiplies by no ones (`Expr.simp`, proven to compute the same function). 
-`|·|`, `Real.sqrt` and division have no derivative where their argument, or the divisor, is zero.
-`@[jit]` differentiates a function with them when it can show that this never happens, whatever the
-inputs, by a sign analysis proven sound (`sgnOf_holds`). It knows that constants of one sign,
-`Real.exp`, squares and `‖x‖₂²` have a sign, and so do sums, products and quotients of positive or
-nonnegative values. So `Real.sqrt (‖x‖₂² + 1)` and `Real.exp a / (1 + Real.exp a)` are
-differentiated, and `|x i|` is not. A function with a loop is not differentiated either.
+`@[jit]` compiles `∇` by reverse-mode differentiation, proven to be Mathlib's gradient wherever
+every operation in the function is differentiable at its inputs, as Mathlib's `DifferentiableAt`
+defines it (`DiffAt`). A `let` or a square inside the function is computed once and shared by the
+backward pass. The backward pass is simplified before it is compiled, so it adds no zeros and
+multiplies by no ones (`Expr.simp`, proven to compute the same function).
+
+Every operation is differentiable everywhere, except `|x|` and `Real.sqrt x` where `x = 0`, and
+`x / y` where `y = 0`. For each of those inside `∇`, `@[jit]` needs a proof that `x`, or `y`, is
+never zero, whatever the inputs. It states the goal in your terms and tries `positivity`, which
+proves it for `Real.sqrt (‖x‖₂² + 1)` and `Real.exp a / (1 + Real.exp a)`. Otherwise, prove it
+after the definition with `differentiable_by`.
+
+```lean
+@[jit] def dshifted (x : ℝ^[3]) : ℝ^[3] :=
+  ∇ (fun x => ∑ i, Real.sqrt (x i ^ 2 - 2 * x i + 2)) x
+differentiable_by
+  intro i
+  exact ne_of_gt (by nlinarith [sq_nonneg (x i - 1)])
+```
+
+The goal is about each operation, not about the function as a whole. `x ^ 2 / x` is `x` in Mathlib,
+where `0 / 0 = 0`, but its divisor is zero at `0`, where the backward pass gives `0` rather than
+`1`. So `|x i|` and `x ^ 2 / x` are not differentiated, and neither is a function with a loop.
 
 ## Errors
 

@@ -44,6 +44,10 @@ open scoped Matrix
   any order, batched products and transposes such as `⊞ b => A b * B b`, batches of whole programs with
   `let`, loops or `∇` such as `⊞ b => ∇ (fun w => …) w` (compiled once and batched by `Expr.vmap`), `∑ i, e`, `let`, `f^[n] x`, `Fin.foldl`, `∇ f x`, and the user's own definitions.
   Unsupported terms fail at the declaration, naming the term. `docs/src/functions.md` has the table.
+- Inside `∇ f x`, every `|x|` and `Real.sqrt x` needs `x ≠ 0`, and every `x / y` needs `y ≠ 0`, at
+  every input, so that each operation is differentiable (`DiffAt`). `@[jit]` states these goals in
+  the user's terms and tries `positivity`. Others are proven by `differentiable_by tac` after the
+  definition, or the declaration fails showing them.
 - `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out), `f.stablehlo`,
   `f.program`, `f.run_computes` (the program is `f`, standard axioms only), `f.run_spec` (what
   `f.run` returns is `f`, from Axle's axioms) and `f.compiles` (`f.run` does not fail before
@@ -95,7 +99,8 @@ reference, compiling examples). `docs/src/invariants.md` lists each with what ch
 
 - A new construct for `@[jit]` needs a rule in `Axle/Reify/Reify.lean`, its lemma in `Rules.lean`, a test
   in `Tests/Jit.lean`, a row in `docs/src/functions.md`.
-- A new operation needs `FOp` and `FOp.meaning`, `FOp.emit` and its proof, the backward pass, and if the
+- A new operation needs `FOp` and `FOp.meaning`, `FOp.emit` and its proof, the backward pass with its
+  derivative and where Mathlib's `DifferentiableAt` holds (`UnaryFn.differentiableAt_iff`), and if the
   model lacks the StableHLO operation, `StableHLO.Op`, its meaning, its text and its axiom, a golden
   test, its pinned statement, its clause in `Tests/Consistency.lean`, a checked run in
   `Tests/Run.lean`, and its clause and cases in `Tests/Differential.lean`. `CONTRIBUTING.md` has the
@@ -274,16 +279,29 @@ is the derivative of `f` along the tensor that is `1` there and `0` elsewhere, a
 tensor of any rank, so `∇ (fun W => ‖W * x - y‖₂²) W` is the gradient of a loss with respect to
 weights `W`.
 
-`@[jit]` compiles `∇` by reverse-mode differentiation, proven to be Mathlib's gradient where every
-operation has a derivative. A `let` or a square inside the function is computed once and shared by
-the backward pass. The backward pass is simplified before it is compiled, so it adds no zeros
-and multiplies by no ones (`Expr.simp`, proven to compute the same function). 
-`|·|`, `Real.sqrt` and division have no derivative where their argument, or the divisor, is zero.
-`@[jit]` differentiates a function with them when it can show that this never happens, whatever the
-inputs, by a sign analysis proven sound (`sgnOf_holds`). It knows that constants of one sign,
-`Real.exp`, squares and `‖x‖₂²` have a sign, and so do sums, products and quotients of positive or
-nonnegative values. So `Real.sqrt (‖x‖₂² + 1)` and `Real.exp a / (1 + Real.exp a)` are
-differentiated, and `|x i|` is not. A function with a loop is not differentiated either.
+`@[jit]` compiles `∇` by reverse-mode differentiation, proven to be Mathlib's gradient wherever
+every operation in the function is differentiable at its inputs, as Mathlib's `DifferentiableAt`
+defines it (`DiffAt`). A `let` or a square inside the function is computed once and shared by the
+backward pass. The backward pass is simplified before it is compiled, so it adds no zeros and
+multiplies by no ones (`Expr.simp`, proven to compute the same function).
+
+Every operation is differentiable everywhere, except `|x|` and `Real.sqrt x` where `x = 0`, and
+`x / y` where `y = 0`. For each of those inside `∇`, `@[jit]` needs a proof that `x`, or `y`, is
+never zero, whatever the inputs. It states the goal in your terms and tries `positivity`, which
+proves it for `Real.sqrt (‖x‖₂² + 1)` and `Real.exp a / (1 + Real.exp a)`. Otherwise, prove it
+after the definition with `differentiable_by`.
+
+```lean
+@[jit] def dshifted (x : ℝ^[3]) : ℝ^[3] :=
+  ∇ (fun x => ∑ i, Real.sqrt (x i ^ 2 - 2 * x i + 2)) x
+differentiable_by
+  intro i
+  exact ne_of_gt (by nlinarith [sq_nonneg (x i - 1)])
+```
+
+The goal is about each operation, not about the function as a whole. `x ^ 2 / x` is `x` in Mathlib,
+where `0 / 0 = 0`, but its divisor is zero at `0`, where the backward pass gives `0` rather than
+`1`. So `|x i|` and `x ^ 2 / x` are not differentiated, and neither is a function with a loop.
 
 ### Errors
 
@@ -401,9 +419,10 @@ func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tensor<2xf3
 proves it computes Mathlib's gradient where every operation has a derivative. The proof takes the
 derivative along a family of environments in which several variables vary at once, so that a
 shared value, such as a `let`, is computed once and its cotangent flows back through it. `@[jit]`
-checks a decidable sufficient condition, `gradCheck`, inside `f.run_computes`. It includes that
-every `|·|`, `Real.sqrt` and divisor is never zero, whatever the inputs, which a sign analysis
-(`sgnOf`) shows and `sgnOf_holds` proves.
+checks a decidable sufficient condition, `gradCheck`, inside `f.run_computes`. That every
+operation is differentiable at its inputs (`DiffAt`) is proven per function, from goals in your
+terms that `positivity` or your `differentiable_by` proves, that every `|·|`, `Real.sqrt` and divisor
+is never zero.
 
 ### Axle's axioms
 
@@ -739,6 +758,11 @@ A numerical function is a Mathlib definition marked `@[jit]`.
 #### `@[jit] def f (x : ℝ^[n]) … : … := …`
 
 `@[jit]` compiles a function of real numbers, vectors and matrices for XLA.
+
+#### `@[jit] def f … := … differentiable_by tac`
+
+Where `f` takes `∇` of a function with `|x|`, `Real.sqrt x` or `x / y`, `tac` proves that `x`,
+or `y`, is never zero, for the goals `positivity` does not prove.
 
 ### Notation
 
@@ -1113,7 +1137,7 @@ gradient.
 ```lean
 Axle.back_gradient {x : Axle.Ident} {sx : Axle.Shape} {ρ : Axle.NEnv} {v : Axle.Value sx}
   (e : Axle.Expr []) (hs : Axle.Supported e = true) (hw : Axle.WellBound e = true)
-  (hx : (sx, x) ∉ e.binders) (hm : Axle.Smooth (ρ.set sx x v) e) :
+  (hx : (sx, x) ∉ e.binders) (hm : Axle.DiffAt (ρ.set sx x v) e) :
   Axle.Expr.eval (ρ.set sx x v) (Axle.back x sx e (Axle.Expr.cst [] 1)) =
     Axle.gradientOf (fun w => Axle.Expr.eval (ρ.set sx x w) e ()) v
 ```
@@ -1122,33 +1146,38 @@ Axle.back_gradient {x : Axle.Ident} {sx : Axle.Shape} {ρ : Axle.NEnv} {v : Axle
 values that are differentiable at their inputs, whose shared variables are bound once and not read
 outside their binder, other than `x`.
 
-#### `Axle.Gradable`
+#### `Axle.DiffAt`
 
 ```lean
-Axle.Gradable (Γ : Axle.Signs) {t : Axle.Shape} : Axle.Expr t → Bool
+Axle.DiffAt (ρ : Axle.NEnv) {t : Axle.Shape} : Axle.Expr t → Prop
 ```
 
-A program whose gradient the reifier compiles: made of operations and shared values, taking
-the absolute value, square root or sign only of values that are never zero, and dividing only by
-values that are never zero, as `sgnOf` shows, with `Γ` for the values `share` names.
+**Every operation of `e` is differentiable at its inputs**, in the environment `ρ`, as Mathlib
+defines it (`DifferentiableAt`). Only entrywise functions can fail to be, `|x|`, `Real.sqrt x` and
+`sign x` where `x = 0`, and `x / y` where `y = 0`. The others are differentiable everywhere.
 
-#### `Axle.sgnOf`
+#### `Axle.StableHLO.UnaryFn.differentiableAt_iff`
 
 ```lean
-Axle.sgnOf (Γ : Axle.Signs) {s : Axle.Shape} : Axle.Expr s → Axle.Sgn
+Axle.StableHLO.UnaryFn.differentiableAt_iff (f : Axle.StableHLO.UnaryFn) {y : ℝ} :
+  DifferentiableAt ℝ f.eval y ↔
+    f = Axle.StableHLO.UnaryFn.abs ∨
+        f = Axle.StableHLO.UnaryFn.sqrt ∨ f = Axle.StableHLO.UnaryFn.sign →
+      y ≠ 0
 ```
 
-What is known of every entry of `e`, whatever its inputs, with `Γ` for the values `share`
-names.
+**An entrywise function of one argument is differentiable** everywhere, except `|x|`,
+`Real.sqrt x` and `sign x` at `0`.
 
-#### `Axle.sgnOf_holds`
+#### `Axle.StableHLO.BinaryFn.differentiableAt_iff`
 
 ```lean
-Axle.sgnOf_holds (Γ : Axle.Signs) (ρ : Axle.NEnv) (hΓ : Γ.Holds ρ) {s : Axle.Shape}
-  (e : Axle.Expr s) (i : Axle.Index s) : (Axle.sgnOf Γ e).Holds (Axle.Expr.eval ρ e i)
+Axle.StableHLO.BinaryFn.differentiableAt_iff (f : Axle.StableHLO.BinaryFn) {a b : ℝ} :
+  DifferentiableAt ℝ (fun p => f.eval p.1 p.2) (a, b) ↔ f = Axle.StableHLO.BinaryFn.divide → b ≠ 0
 ```
 
-
+**An entrywise function of two arguments is differentiable** everywhere, except `x / y` where
+`y = 0`.
 
 #### `Axle.StableHLO.Op.meaning`
 

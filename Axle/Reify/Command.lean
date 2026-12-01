@@ -66,17 +66,18 @@ def kindsOKProof : List Name → MetaM Lean.Expr
 /-- `@[jit]` compiles a function of real numbers, vectors and matrices for XLA. -/
 syntax (name := jitAttr) "jit" : attr
 
-/-- `@[jit] def f …`: `f`, and `f.program`, `f.run_computes`, `f.run_spec`, `f.compiles`, `f.run`
-and `f.stablehlo`. -/
-@[command_elab Lean.Parser.Command.declaration]
-def elabJitDecl : CommandElab := fun stx => do
+/-- Whether the declaration `stx` has the attribute `@[jit]`. -/
+def hasJit (stx : Syntax) : Bool :=
+  let attrsOpt := stx[0][1]
+  !attrsOpt.isNone && attrsOpt[0][1].getSepArgs.any (·[1].getKind == ``jitAttr)
+
+/-- `@[jit] def f …`, with `tactic` the proofs of `differentiable_by`, if any: `f`, and
+`f.program`, `f.run_computes`, `f.run_spec`, `f.compiles`, `f.run` and `f.stablehlo`. -/
+def jitDecl (stx : Syntax) (tactic : Option Syntax) : CommandElabM Unit := do
   let mods := stx[0]
-  let attrsOpt := mods[1]
-  if attrsOpt.isNone then throwUnsupportedSyntax
-  let attrs := attrsOpt[0]
+  let attrs := mods[1][0]
   let insts := attrs[1].getSepArgs
   let isJit (a : Syntax) := a[1].getKind == ``jitAttr
-  unless insts.any isJit do throwUnsupportedSyntax
   let decl := stx[1]
   unless decl.getKind == ``Lean.Parser.Command.definition do
     throwErrorAt decl "`@[jit]` applies to definitions"
@@ -91,7 +92,7 @@ def elabJitDecl : CommandElab := fun stx => do
   let declName := (← getCurrNamespace) ++ decl[1][0].getId
   let name (s : Name) := declName ++ s
   liftTermElabM do
-    let (P, g, pf) ← reifyFn (← mkConstWithLevelParams declName)
+    let (P, g, pf) ← reifyFn (← mkConstWithLevelParams declName) tactic
     let pTy ← inferType P
     addAndCompile <| .defnDecl {
       name := name `program, levelParams := [], type := pTy, value := P,
@@ -152,5 +153,25 @@ def elabJitDecl : CommandElab := fun stx => do
     def $(root `stablehlo) {$ft : _root_.Axle.StableHLO.FloatType} [_root_.Axle.RunsIn $ft] :
         String :=
       _root_.Axle.Program.stablehlo (ft := $ft) $(root `program)))
+
+/-- `@[jit] def f …`: `f`, and `f.program`, `f.run_computes`, `f.run_spec`, `f.compiles`, `f.run`
+and `f.stablehlo`. -/
+@[command_elab Lean.Parser.Command.declaration]
+def elabJitDecl : CommandElab := fun stx => do
+  unless hasJit stx do throwUnsupportedSyntax
+  jitDecl stx none
+
+/-- Where `f` takes `∇` of a function with `|x|`, `Real.sqrt x` or `x / y`, `tac` proves that `x`,
+or `y`, is never zero, for the goals `positivity` does not prove. -/
+syntax (name := jitDifferentiable) declModifiers "def " declId optDeclSig declVal
+  "differentiable_by " Lean.Parser.Tactic.tacticSeq : command
+
+@[command_elab jitDifferentiable, inherit_doc jitDifferentiable]
+def elabJitDifferentiable : CommandElab := fun stx => do
+  let decl := mkNode ``Lean.Parser.Command.declaration
+    #[stx[0], mkNode ``Lean.Parser.Command.definition #[stx[1], stx[2], stx[3], stx[4], mkNullNode]]
+  unless hasJit decl do
+    throwErrorAt stx "`differentiable_by` is for definitions marked `@[jit]`"
+  jitDecl decl (some stx[6])
 
 end Axle.Reify

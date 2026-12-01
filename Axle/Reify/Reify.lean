@@ -37,6 +37,11 @@ structure Ctx where
   leaves : Array Leaf
   /-- The loop counters in scope: the variable, its name, and the number of steps. -/
   counters : Array (Lean.Expr × Lean.Expr × Nat) := #[]
+  /-- Whether the term is inside `∇`, where `|·|`, `Real.sqrt` and division record what they need
+  to be differentiable. -/
+  inGrad : Bool := false
+  /-- The user's `differentiable_by` tactic, if any. -/
+  tactic : Option Syntax := none
 
 /-- A reified term: its shape, its expression, and the proof that the expression's value,
 viewed, is the term. -/
@@ -48,8 +53,28 @@ structure R where
   /-- The proof. -/
   pf : Lean.Expr
 
-/-- The reifier's monad: the context, and the next free local name. -/
-abbrev M := ReaderT Ctx (StateRefT Nat TermElabM)
+/-- What an operation inside `∇` needs to be differentiable at its inputs: a goal in the user's
+terms, that a term is never zero, and a proof that it implies the operation's condition in
+`DiffAt`. -/
+structure Cond where
+  /-- The goal, a proposition about the user's term. -/
+  goal : Lean.Expr
+  /-- The environment the operation is evaluated in. -/
+  ρ : Lean.Expr
+  /-- The operation's argument that must be nonzero: of `|·|` or `Real.sqrt`, or the divisor. -/
+  arg : Lean.Expr
+  /-- A proof that `goal` implies the condition. -/
+  imp : Lean.Expr
+
+/-- The reifier's state: the next free local name, and the conditions recorded inside `∇`. -/
+structure St where
+  /-- The next free local name. -/
+  next : Nat := 0
+  /-- The conditions recorded inside `∇`. -/
+  conds : Array Cond := #[]
+
+/-- The reifier's monad: the context, and the state. -/
+abbrev M := ReaderT Ctx (StateRefT St TermElabM)
 
 /-- Where to read what `@[jit]` compiles. -/
 def functionsPage : String := "https://frisbro303.github.io/axle/functions.html"
@@ -204,8 +229,42 @@ def lam (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : MetaM Lean.Expr :=
 
 /-- A fresh local name. -/
 def freshName : M Lean.Expr := do
-  let k ← modifyGet fun k => (k, k + 1)
+  let k ← modifyGet fun st => (st.next, { st with next := st.next + 1 })
   return mkApp (mkConst ``Ident.local) (mkNatLit k)
+
+/-- `∀ i j …, X i j … ≠ 0`, for `X` of dimensions `ds`: the statement `View.AllNe X` unfolds to,
+with names `i`, `j`, … for the indices. -/
+def allNeGoal (ds : List Nat) (X : Lean.Expr) (depth : Nat := 0) : MetaM Lean.Expr :=
+  match ds with
+  | [] => do
+    let zero ← mkAppOptM ``OfNat.ofNat #[mkConst ``Real, mkRawNatLit 0, none]
+    mkAppM ``Ne #[X, zero]
+  | d :: ds => do
+    let name := Name.mkSimple (String.singleton (Char.ofNat ('i'.toNat + depth)))
+    withLocalDeclD name (mkApp (mkConst ``Fin) (mkNatLit d)) fun i => do
+      mkForallFVars #[i] (← allNeGoal ds (mkApp X i).headBeta (depth + 1))
+
+/-- Inside `∇`, record that `arg`, the program for the user's term `X` of dimensions `ds`, is never
+zero, which `imp`, applied to a proof of it, turns into the operation's condition. -/
+def recordCond (ds : List Nat) (arg X imp : Lean.Expr) : M Unit := do
+  unless (← read).inGrad do return
+  let goal ← allNeGoal ds X
+  let c : Cond := { goal, ρ := (← read).ρ, arg, imp }
+  modify fun st => { st with conds := st.conds.push c }
+
+/-- Inside `∇`, for `|X|` or `Real.sqrt X` with `X` reified as `r`, record that `X` must be
+nonzero. -/
+def recordUnary (f : Name) (ds : List Nat) (X : Lean.Expr) (r : R) : M Unit := do
+  unless f == ``StableHLO.UnaryFn.abs || f == ``StableHLO.UnaryFn.sqrt do return
+  recordCond ds r.e X (mkAppN (mkConst ``unary_differentiableAt)
+    #[(← read).ρ, mkConst f, shapeE ds, r.e, X, r.pf])
+
+/-- Inside `∇`, for `x / Y` with `x` and `Y` reified as `rx` and `ry`, record that `Y` must be
+nonzero. -/
+def recordDivide (f : Name) (ds : List Nat) (Y : Lean.Expr) (rx ry : R) : M Unit := do
+  unless f == ``StableHLO.BinaryFn.divide do return
+  recordCond ds ry.e Y (mkAppN (mkConst ``divide_differentiableAt)
+    #[(← read).ρ, shapeE ds, rx.e, ry.e, Y, ry.pf])
 
 /-- Unfold one of the user's definitions at the head of `t`. -/
 def unfold? (t : Lean.Expr) : M (Option Lean.Expr) := do
@@ -233,6 +292,169 @@ def batchedTerms (b : Lean.Expr) (e : Lean.Expr) (acc : Array Lean.Expr) : Array
   | .mdata _ x => batchedTerms b x acc
   | .proj _ _ x => batchedTerms b x acc
   | _ => acc
+
+/-- The arguments of an operation, `Exprs.cons a (Exprs.cons b …)`, as a list. -/
+def exprsList (xs : Lean.Expr) : Nat → MetaM (List Lean.Expr)
+  | 0 => return []
+  | fuel + 1 => do
+    let xs ← whnf xs
+    if xs.isAppOfArity ``Axle.Exprs.cons 4 then
+      return xs.getArg! 2 :: (← exprsList (xs.getArg! 3) fuel)
+    return []
+
+/-- **A proof that the program `e` is differentiable at its inputs in `ρ`** (`DiffAt`), operation
+by operation. `found` holds the proven conditions of the operations that need one, `|·|`,
+`Real.sqrt` and division. -/
+def diffAtProof (found : Array (Cond × Lean.Expr)) (ρ e : Lean.Expr) : Nat → MetaM Lean.Expr
+  | 0 => throwError "a program too deep to differentiate"
+  | fuel + 1 => do
+    let e ← whnf e
+    let args := e.getAppArgs
+    let lookup (a : Lean.Expr) : MetaM Lean.Expr := do
+      for (c, pf) in found do
+        if c.arg == a && (c.ρ == ρ || (← isDefEq c.ρ ρ)) then return pf
+      throwError "an operation without its condition"
+    match e.getAppFn.constName? with
+    | some ``Axle.Expr.arg => return mkAppN (mkConst ``diffAt_arg) #[ρ, args[0]!, args[1]!]
+    | some ``Axle.Expr.share =>
+      let (s, t, b, v, body) := (args[0]!, args[1]!, args[2]!, args[3]!, args[4]!)
+      let hv ← diffAtProof found ρ v fuel
+      let ρ' := mkApp4 (mkConst ``NEnv.set) ρ t b (mkApp3 (mkConst ``Axle.Expr.eval) ρ t v)
+      let hb ← diffAtProof found ρ' body fuel
+      return mkAppN (mkConst ``diffAt_share) #[ρ, s, t, b, v, body, hv, hb]
+    | some ``Axle.Expr.op =>
+      let (t, o) := (args[1]!, ← whnf args[2]!)
+      let oa := o.getAppArgs
+      let ops ← exprsList args[3]! 3
+      let rec' (a : Lean.Expr) := diffAtProof found ρ a fuel
+      match o.getAppFn.constName?, ops with
+      | some ``FOp.const, _ | some ``FOp.eye, _ => return mkAppN (mkConst ``diffAt_nullary) #[ρ, t, o]
+      | some ``FOp.unary, [a] =>
+        let f ← whnf oa[0]!
+        if f.isConstOf ``StableHLO.UnaryFn.negate || f.isConstOf ``StableHLO.UnaryFn.exponential then
+          return mkAppN (mkConst ``diffAt_unary_total)
+            #[ρ, oa[0]!, oa[1]!, a, ← rec' a, ← mkEqRefl (mkConst ``Bool.true)]
+        return mkAppN (mkConst ``diffAt_unary) #[ρ, oa[0]!, oa[1]!, a, ← rec' a, ← lookup a]
+      | some ``FOp.binary, [a, b] =>
+        let f ← whnf oa[0]!
+        if f.isConstOf ``StableHLO.BinaryFn.divide then
+          return mkAppN (mkConst ``diffAt_binary)
+            #[ρ, oa[0]!, oa[1]!, a, b, ← rec' a, ← rec' b, ← lookup b]
+        return mkAppN (mkConst ``diffAt_binary_total)
+          #[ρ, oa[0]!, oa[1]!, a, b, ← rec' a, ← rec' b, ← mkEqRefl (mkConst ``Bool.true)]
+      | some ``FOp.broadcast, [a] =>
+        return mkAppN (mkConst ``diffAt_broadcast) #[ρ, oa[0]!, oa[1]!, a, ← rec' a]
+      | some ``FOp.contract, [a, b] =>
+        return mkAppN (mkConst ``diffAt_contract)
+          #[ρ, oa[0]!, oa[1]!, oa[2]!, oa[3]!, a, b, ← rec' a, ← rec' b]
+      | some ``FOp.transpose, [a] =>
+        return mkAppN (mkConst ``diffAt_transpose) #[ρ, oa[0]!, oa[1]!, oa[2]!, a, ← rec' a]
+      | some ``FOp.sum, [a] =>
+        return mkAppN (mkConst ``diffAt_sum) #[ρ, oa[0]!, oa[1]!, a, ← rec' a]
+      | some ``FOp.reshape, [a] =>
+        return mkAppN (mkConst ``diffAt_reshape) #[ρ, oa[0]!, oa[1]!, oa[2]!, a, ← rec' a]
+      | _, _ => throwError "an operation that cannot be differentiated"
+    | _ => throwError "a program that cannot be differentiated"
+
+/-- Prove each condition's goal by `positivity`, or else by the user's `differentiable_by` tactic,
+with `w`, the variable of `∇`, in place of its view `view`. Returns the conditions with proofs of
+what they imply, and the goals neither proves, as messages. -/
+def proveConds (conds : Array Cond) (view : Lean.Expr) (wName : Name) (wTy : Lean.Expr) :
+    M (Array (Cond × Lean.Expr) × Array MessageData) := do
+  let tactic := (← read).tactic
+  let pos ← `(tactic| (intros; positivity))
+  let mut found := #[]
+  let mut left := #[]
+  for c in conds do
+    let attempt (g : Lean.Expr) (t : Syntax) : TermElabM (Option Lean.Expr) := do
+      let m ← mkFreshExprSyntheticOpaqueMVar g
+      let saved ← saveState
+      try
+        let rest ← Tactic.run m.mvarId! (Tactic.evalTactic t)
+        if rest.isEmpty then return some (← instantiateMVars m)
+        saved.restore
+        return none
+      catch _ =>
+        saved.restore
+        return none
+    let result ← withLocalDeclD wName wTy fun w => do
+      let g := (← kabstract c.goal view).instantiate1 w
+      let p ← match ← attempt g pos with
+        | some p => pure (some p)
+        | none => match tactic with
+          | some t => attempt g t
+          | none => pure none
+      match p with
+      | some p => return Sum.inl (← mkLambdaFVars #[w] p)
+      | none => return Sum.inr (← addMessageContext (indentExpr g))
+    match result with
+    | .inl p => found := found.push (c, mkApp c.imp (p.beta #[view]))
+    | .inr msg => left := left.push msg
+  return (found, left)
+
+/-- In the conditions recorded since the first `before`, the local variables `xs` replaced by
+`vs`, when leaving their scope. -/
+def substConds (before : Nat) (xs vs : Array Lean.Expr) : M Unit := do
+  let conds ← (← get).conds.mapIdxM fun j c => do
+    if j < before then return c
+    let subst (x : Lean.Expr) : MetaM Lean.Expr := do
+      return (← mkLambdaFVars xs x).beta vs
+    return { c with goal := ← subst c.goal, imp := ← subst c.imp }
+  modify fun st => { st with conds }
+
+/-- For `∇` in the term `t`, with respect to `k : sx`, of the program `b` in the environment `ρu`
+where `k` is the value whose view `w` is the variable `wName : wTy`: check that `b` can be
+differentiated, prove the conditions recorded inside it, and prove that `b` is differentiable at
+its inputs (`DiffAt ρu b`). -/
+def gradDiffAt (t : Lean.Expr) (sx : List Nat) (k ρu b w : Lean.Expr) (wName : Name)
+    (wTy : Lean.Expr) : M Lean.Expr := do
+  let gv ← withTransparency .all <| whnf (mkApp3 (mkConst ``gradCheck) (shapeE sx) k b)
+  unless gv.isConstOf ``Bool.true do
+    unsupported m!"Axle cannot differentiate a function with a loop:{indentExpr t}"
+  let (found, left) ← proveConds (← get).conds w wName wTy
+  unless left.isEmpty do
+    let goals := left.foldl (fun m g => m ++ g) MessageData.nil
+    unsupported m!"Axle differentiates `|x|` and `Real.sqrt x` where `x ≠ 0`, and `x / y` where `y ≠ 0`. For{indentExpr t}\n`positivity` did not prove{goals}\n\nProve it with `differentiable_by` after the definition."
+  let hd ← try diffAtProof found ρu b 100000
+    catch _ => unsupported m!"Axle cannot differentiate{indentExpr t}"
+  mkExpectedTypeHint hd (mkApp3 (mkConst ``DiffAt) ρu (shapeE []) b)
+
+/-- `∇ φ x`, the term `t`, with `rec` the reifier: the backward pass of `φ`'s program, proven to
+compute the gradient (`grad_view`), once `φ`'s operations are proven differentiable at their
+inputs (`gradDiffAt`). -/
+def reifyNabla (t : Lean.Expr) (rec : Lean.Expr → M R) : M R := do
+  let ρ := (← read).ρ
+  let φ := t.getArg! 3
+  let x := t.getArg! 4
+  let rx ← rec x
+  let sx := rx.dims
+  let k ← freshName
+  let vecTy := mkApp (mkConst ``Value) (shapeE sx)
+  let (wName, wTy) ← match φ with
+    | .lam n ty _ _ => pure (n, ty)
+    | _ => do pure (`x, (← whnf (← inferType φ)).bindingDomain!)
+  let saved := (← get).conds
+  modify fun st => { st with conds := #[] }
+  let (b, hb, hd) ← withLocalDeclD `u vecTy fun u => do
+    let w := mkApp2 (mkConst ``Value.view) (shapeE sx) u
+    let ρu := mkApp4 (mkConst ``NEnv.set) ρ (shapeE sx) k u
+    let leaf : Leaf := ⟨w, k, ← mkEqRefl w⟩
+    let rb ← withReader (fun c => { c with ρ := ρu, leaves := c.leaves.push leaf, inGrad := true })
+      (rec (mkApp φ w).headBeta)
+    unless rb.dims.isEmpty do
+      unsupported m!"Axle supports `∇` of functions to real numbers only:{indentExpr t}"
+    if rb.e.containsFVar u.fvarId! then
+      unsupported m!"Axle cannot differentiate{indentExpr t}"
+    let hd ← gradDiffAt t sx k ρu rb.e w wName wTy
+    return (rb.e, ← mkLambdaFVars #[u] rb.pf, ← mkLambdaFVars #[u] hd)
+  modify fun st => { st with conds := saved }
+  let gradable := mkApp3 (mkConst ``gradCheck) (shapeE sx) k b
+  let hg ← mkExpectedTypeHint (← mkEqRefl (mkConst ``Bool.true))
+    (← mkEq gradable (mkConst ``Bool.true))
+  let e := mkApp4 (mkConst ``gradE) (shapeE sx) k rx.e b
+  let hdA := hd.beta #[mkApp3 (mkConst ``Axle.Expr.eval) ρ (shapeE sx) rx.e]
+  let pf := mkAppN (mkConst ``grad_view) #[ρ, shapeE sx, k, rx.e, b, x, φ, rx.pf, hb, hg, hdA]
+  return ⟨sx, e, ← restate sx e pf t⟩
 
 /-- `k` local declarations, each made from the ones before. -/
 def withLocalDecls' {α : Type} : List (Name × (Array Lean.Expr → M Lean.Expr)) → Array Lean.Expr →
@@ -270,6 +492,7 @@ def reify (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := 
     let r ← reify fuel Γ x
     let s := shapeE ds
     let e := mkApp3 (mkConst ``un) s (mkConst f) r.e
+    recordUnary f ds (← lam Γ x) r
     let pf ← mkAppM ``unary_view #[(← read).ρ, mkConst f, r.e, ← lam Γ x, r.pf]
     return ⟨ds, e, ← restate ds e pf target⟩
   if let some (f, x, y) := binFn? b then
@@ -277,6 +500,7 @@ def reify (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := 
     let ry ← reify fuel Γ y
     let s := shapeE ds
     let e := mkApp4 (mkConst ``bin) s (mkConst f) rx.e ry.e
+    recordDivide f ds (← lam Γ y) rx ry
     let pf ← mkAppM ``binary_view
       #[(← read).ρ, mkConst f, rx.e, ry.e, ← lam Γ x, ← lam Γ y, rx.pf, ry.pf]
     return ⟨ds, e, ← restate ds e pf target⟩
@@ -489,7 +713,7 @@ def reifyBatch (fuel : Nat) (t : Lean.Expr) (d : Nat) (bd : List Nat) : M R := d
     let mut entries : Array (Lean.Expr × Lean.Expr × List Nat × R) := #[]
     for Tb in Ts do
       let T := Tb.appFn!
-      let rT ← withReader (fun c => { c with ρ := ρc }) (reifyClosed fuel T)
+      let rT ← withReader (fun c => { c with ρ := ρc, inGrad := false }) (reifyClosed fuel T)
       let d' :: sT := rT.dims | unsupported m!"Axle cannot batch{indentExpr Tb}"
       unless d' == d do unsupported m!"Axle cannot batch{indentExpr Tb}"
       let k ← freshName
@@ -517,7 +741,8 @@ def reifyBatch (fuel : Nat) (t : Lean.Expr) (d : Nat) (bd : List Nat) : M R := d
         unsupported m!"Axle batches a `⊞ b` only through terms `T b`, with `b` last:{indentExpr t}"
       let leaves := (entries.toList.zip (ys.zip hys)).map fun ((_, k, _, _), (y, hy)) =>
         ({ term := y, name := k, proof := hy } : Leaf)
-      let r ← withReader (fun c => { c with ρ := ρb, leaves := c.leaves ++ leaves.toArray })
+      let r ← withReader
+          (fun c => { c with ρ := ρb, leaves := c.leaves ++ leaves.toArray, inGrad := false })
         (reifyAny fuel #[] body')
       unless r.dims == bd do unsupported m!"Axle cannot batch{indentExpr t}"
       if r.e.containsFVar b.fvarId! then unsupported m!"Axle cannot batch{indentExpr t}"
@@ -605,9 +830,9 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
         let leaf : Leaf := ⟨x, k, ← mkEqRefl x⟩
         let body := if isFold then (mkApp2 f x i).headBeta else (mkApp f x).headBeta
         let ctr := (i, k, n)
-        let rb ← withReader
-          (fun c => { c with ρ := ρ', leaves := c.leaves.push leaf, counters := c.counters.push ctr })
-          (reifyClosed fuel body)
+        let inStep (c : Ctx) : Ctx :=
+          { c with ρ := ρ', leaves := c.leaves.push leaf, counters := c.counters.push ctr }
+        let rb ← withReader (fun c => { inStep c with inGrad := false }) (reifyClosed fuel body)
         unless rb.dims == r0.dims do
           unsupported m!"Axle needs each step of a loop to keep the shape of its state:{indentExpr t}"
         if rb.e.containsFVar u.fvarId! || rb.e.containsFVar i.fvarId! then
@@ -626,40 +851,17 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
     return some (← withLocalDeclD n ty fun y => do
       let hyTy ← viewEq ρ' rv.dims argE y
       withLocalDeclD `h hyTy fun hy => do
+        let before := (← get).conds.size
         let rb ← withReader (fun c => { c with ρ := ρ', leaves := c.leaves.push ⟨y, name, hy⟩ })
           (reifyClosed fuel (body.instantiate1 y))
         let hv ← mkExpectedTypeHint rv.pf (← viewEq ρ' rv.dims argE v)
+        substConds before #[y, hy] #[v, hv]
         let pfB := (← mkLambdaFVars #[y, hy] rb.pf).beta #[v, hv]
         let e := mkApp5 (mkConst ``Axle.Expr.share) (shapeE rb.dims) (shapeE rv.dims) name rv.e rb.e
         let pf ← mkAppM ``share_view #[ρ, name, rv.e, rb.e, body.instantiate1 v, pfB]
         return ⟨rb.dims, e, ← restate rb.dims e pf t⟩)
   if t.isAppOfArity ``Axle.nabla 5 then
-    let φ := t.getArg! 3
-    let x := t.getArg! 4
-    let rx ← reifyClosed fuel x
-    let sx := rx.dims
-    let k ← freshName
-    let vecTy := mkApp (mkConst ``Value) (shapeE sx)
-    let (b, hb) ← withLocalDeclD `u vecTy fun u => do
-      let w := mkApp2 (mkConst ``Value.view) (shapeE sx) u
-      let ρu := mkApp4 (mkConst ``NEnv.set) ρ (shapeE sx) k u
-      let leaf : Leaf := ⟨w, k, ← mkEqRefl w⟩
-      let rb ← withReader (fun c => { c with ρ := ρu, leaves := c.leaves.push leaf })
-        (reifyClosed fuel (mkApp φ w).headBeta)
-      unless rb.dims.isEmpty do
-        unsupported m!"Axle supports `∇` of functions to real numbers only:{indentExpr t}"
-      if rb.e.containsFVar u.fvarId! then
-        unsupported m!"Axle cannot differentiate{indentExpr t}"
-      return (rb.e, ← mkLambdaFVars #[u] rb.pf)
-    let gradable := mkApp3 (mkConst ``gradCheck) (shapeE sx) k b
-    let gv ← withTransparency .all <| whnf gradable
-    unless gv.isConstOf ``Bool.true do
-      unsupported m!"Axle cannot show that this function is differentiable at every input, since a `|·|`, `Real.sqrt` or divisor in it may be zero, or it has a loop:{indentExpr t}"
-    let hg ← mkExpectedTypeHint (← mkEqRefl (mkConst ``Bool.true))
-      (← mkEq gradable (mkConst ``Bool.true))
-    let e := mkApp4 (mkConst ``gradE) (shapeE sx) k rx.e b
-    let pf := mkAppN (mkConst ``grad_view) #[ρ, shapeE sx, k, rx.e, b, x, φ, rx.pf, hb, hg]
-    return some ⟨sx, e, ← restate sx e pf t⟩
+    return some (← reifyNabla t (reifyClosed fuel))
   let some ds ← dimsOf (← inferType t) | return none
   if ds.isEmpty then
     if t.isAppOfArity ``dotProduct 7 then
@@ -777,8 +979,9 @@ def withViews {α : Type} : List (Name × Lean.Expr) → Array Lean.Expr →
     withLetDecl n (← inferType v) v fun x => withViews rest (acc.push x) k
 
 /-- Reify the function `f`: its program `P`, the function `g` on values that is `f` read through
-`Value.view`, and a proof of `P.meaning = g`. -/
-def reifyFn (f : Lean.Expr) : TermElabM (Lean.Expr × Lean.Expr × Lean.Expr) := do
+`Value.view`, and a proof of `P.meaning = g`. `tactic` is the user's `differentiable_by`. -/
+def reifyFn (f : Lean.Expr) (tactic : Option Syntax := none) :
+    TermElabM (Lean.Expr × Lean.Expr × Lean.Expr) := do
   let (ins, out) ← arity (← inferType f) []
   let insE : Lean.Expr := toExpr ins
   let valuesTy := mkApp (mkConst ``Values) insE
@@ -793,7 +996,7 @@ def reifyFn (f : Lean.Expr) : TermElabM (Lean.Expr × Lean.Expr × Lean.Expr) :=
     let leaves ← (params.zip (List.range ins.length).toArray).mapM fun (term, k) => do
       let name := mkApp (mkConst ``Ident.input) (mkNatLit k)
       return ({ term, name, proof := ← mkEqRefl term } : Leaf)
-    let r ← try (reifyClosed 100000 body).run { ρ, leaves } |>.run' 0
+    let r ← try (reifyClosed 100000 body).run { ρ, leaves, tactic } |>.run' {}
       catch ex => match ex with
         | .error .. => if isAxleError ex then throw ex else internal ex.toMessageData
         | _ => throw ex

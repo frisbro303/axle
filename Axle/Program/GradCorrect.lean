@@ -3,7 +3,7 @@ import Axle.Program.Grad
 /-! # The backward pass computes the gradient
 
 `back_spec`: for a program made of operations (`Supported`) whose operations are all
-differentiable at their inputs (`Smooth`), each output coordinate has a derivative with respect to
+differentiable at their inputs (`DiffAt`), each output coordinate has a derivative with respect to
 `x`, and the backward pass computes the transpose of those derivatives: for every cotangent `ct`
 and direction `dv`, `⟨back e ct, dv⟩ = ⟨ct, D dv⟩`. For a scalar program and `ct = 1`, this says the
 backward pass computes the gradient (`back_gradient`). The proof goes operation by operation: each
@@ -104,14 +104,43 @@ theorem hasDerivAt_sign {y : ℝ} (hy : y ≠ 0) :
     filter_upwards [eventually_gt_nhds h] with z hz
     simp [sign_pos hz]
 
-theorem StableHLO.UnaryFn.hasDerivAt (f : UnaryFn) {y : ℝ} (hy : f = .abs ∨ f = .sqrt ∨ f = .sign → y ≠ 0) :
-    HasDerivAt f.eval (f.deriv y) y := by
+theorem StableHLO.UnaryFn.hasDerivAt_of_ne (f : UnaryFn) {y : ℝ}
+    (hy : f = .abs ∨ f = .sqrt ∨ f = .sign → y ≠ 0) : HasDerivAt f.eval (f.deriv y) y := by
   cases f with
   | negate => exact hasDerivAt_neg y
   | abs => exact hasDerivAt_abs (hy (Or.inl rfl))
   | sqrt => exact Real.hasDerivAt_sqrt (hy (Or.inr (Or.inl rfl)))
   | exponential => exact Real.hasDerivAt_exp y
   | sign => exact hasDerivAt_sign (hy (Or.inr (Or.inr rfl)))
+
+/-- `|x|`, `Real.sqrt x` and `sign x` are not differentiable at `0`. -/
+theorem StableHLO.UnaryFn.ne_zero_of_differentiableAt (f : UnaryFn) {y : ℝ}
+    (hf : f = .abs ∨ f = .sqrt ∨ f = .sign) (h : DifferentiableAt ℝ f.eval y) : y ≠ 0 := by
+  rintro rfl
+  rcases hf with rfl | rfl | rfl
+  · exact not_differentiableAt_abs_zero h
+  · have h' : DifferentiableAt ℝ Real.sqrt ((fun t : ℝ => t ^ 2) 0) := by
+      show DifferentiableAt ℝ (fun x => Real.sqrt x) (0 ^ 2)
+      rw [zero_pow two_ne_zero]
+      exact h
+    have := DifferentiableAt.comp (f := fun t : ℝ => t ^ 2) (0 : ℝ) h' (by fun_prop)
+    exact not_differentiableAt_abs_zero (this.congr_of_eventuallyEq
+      (Filter.Eventually.of_forall fun t => (Real.sqrt_sq_eq_abs t).symm))
+  · have h' : DifferentiableAt ℝ (fun t : ℝ => (SignType.sign t : ℝ)) 0 := h
+    have := (differentiableAt_id (x := (0 : ℝ))).mul h'
+    exact not_differentiableAt_abs_zero (this.congr_of_eventuallyEq
+      (Filter.Eventually.of_forall fun t => (self_mul_sign t).symm))
+
+/-- Where an entrywise function of one argument is differentiable, its derivative is `deriv`. -/
+theorem StableHLO.UnaryFn.hasDerivAt (f : UnaryFn) {y : ℝ} (h : DifferentiableAt ℝ f.eval y) :
+    HasDerivAt f.eval (f.deriv y) y :=
+  f.hasDerivAt_of_ne fun hf => f.ne_zero_of_differentiableAt hf h
+
+/-- **An entrywise function of one argument is differentiable** everywhere, except `|x|`,
+`Real.sqrt x` and `sign x` at `0`. -/
+theorem StableHLO.UnaryFn.differentiableAt_iff (f : UnaryFn) {y : ℝ} :
+    DifferentiableAt ℝ f.eval y ↔ (f = .abs ∨ f = .sqrt ∨ f = .sign → y ≠ 0) :=
+  ⟨fun h hf => f.ne_zero_of_differentiableAt hf h, fun h => (f.hasDerivAt_of_ne h).differentiableAt⟩
 
 theorem eval_pullUnary {s : Shape} (f : UnaryFn) (a ct : Expr s) (ρ : NEnv) (i : Index s) :
     (pullUnary f a ct).eval ρ i = ct.eval ρ i * f.deriv (a.eval ρ i) := by
@@ -144,9 +173,9 @@ theorem eval_pullRight {s : Shape} (f : BinaryFn) (a b ct : Expr s) (ρ : NEnv) 
   cases f <;> simp [pullRight, BinaryFn.eval, UnaryFn.eval, BinaryFn.derivRight]
   all_goals ring
 
-theorem StableHLO.BinaryFn.hasFDerivAt {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E] (f : BinaryFn)
-    {A B : E → ℝ} {DA DB : E →L[ℝ] ℝ} {w : E} (hA : HasFDerivAt A DA w) (hB : HasFDerivAt B DB w)
-    (hb : f = .divide → B w ≠ 0) :
+theorem StableHLO.BinaryFn.hasFDerivAt_of_ne {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (f : BinaryFn) {A B : E → ℝ} {DA DB : E →L[ℝ] ℝ} {w : E} (hA : HasFDerivAt A DA w)
+    (hB : HasFDerivAt B DB w) (hb : f = .divide → B w ≠ 0) :
     HasFDerivAt (fun z => f.eval (A z) (B z))
       (f.derivLeft (A w) (B w) • DA + f.derivRight (A w) (B w) • DB) w := by
   cases f with
@@ -171,6 +200,55 @@ theorem StableHLO.BinaryFn.hasFDerivAt {E : Type} [NormedAddCommGroup E] [Normed
       ring
     · filter_upwards with z
       simp [BinaryFn.eval, div_eq_mul_inv]
+
+/-- `x / y` is not differentiable where `y = 0`: along `t ↦ (a, t)` it would make `t⁻¹`
+differentiable at `0` if `a ≠ 0`, and along `t ↦ (t, t)` it is `1` but for `0 / 0 = 0` if `a = 0`. -/
+theorem StableHLO.BinaryFn.ne_zero_of_differentiableAt {a b : ℝ}
+    (h : DifferentiableAt ℝ (fun p : ℝ × ℝ => BinaryFn.divide.eval p.1 p.2) (a, b)) : b ≠ 0 := by
+  rintro rfl
+  by_cases ha : a = 0
+  · subst ha
+    have h' : DifferentiableAt ℝ (fun p : ℝ × ℝ => BinaryFn.divide.eval p.1 p.2)
+        ((fun t : ℝ => (t, t)) 0) := h
+    have hc := (DifferentiableAt.comp (f := fun t : ℝ => (t, t)) (0 : ℝ) h'
+      (by fun_prop)).continuousAt
+    have h1 : Filter.Tendsto (fun t : ℝ => t / t) (nhdsWithin 0 {0}ᶜ) (nhds 1) :=
+      tendsto_const_nhds.congr' (eventually_nhdsWithin_of_forall fun t ht => (div_self ht).symm)
+    have h2 : Filter.Tendsto (fun t : ℝ => t / t) (nhdsWithin 0 {0}ᶜ) (nhds ((0 : ℝ) / 0)) :=
+      hc.tendsto.mono_left nhdsWithin_le_nhds
+    have := tendsto_nhds_unique h1 h2
+    norm_num at this
+  · have h' : DifferentiableAt ℝ (fun p : ℝ × ℝ => BinaryFn.divide.eval p.1 p.2)
+        ((fun t : ℝ => (a, t)) 0) := h
+    have hd := (DifferentiableAt.comp (f := fun t : ℝ => (a, t)) (0 : ℝ) h'
+      (by fun_prop)).div_const a
+    have hinv : DifferentiableAt ℝ (fun t : ℝ => t⁻¹) 0 := by
+      refine hd.congr_of_eventuallyEq (Filter.Eventually.of_forall fun t => ?_)
+      simp only [Function.comp_def, BinaryFn.eval]
+      field_simp
+    exact differentiableAt_inv_iff.1 hinv rfl
+
+/-- Where an entrywise function of two arguments is differentiable, its partial derivatives are
+`derivLeft` and `derivRight`. -/
+theorem StableHLO.BinaryFn.hasFDerivAt {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (f : BinaryFn) {A B : E → ℝ} {DA DB : E →L[ℝ] ℝ} {w : E} (hA : HasFDerivAt A DA w)
+    (hB : HasFDerivAt B DB w)
+    (hd : DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2) (A w, B w)) :
+    HasFDerivAt (fun z => f.eval (A z) (B z))
+      (f.derivLeft (A w) (B w) • DA + f.derivRight (A w) (B w) • DB) w :=
+  f.hasFDerivAt_of_ne hA hB fun hf => by
+    subst hf
+    exact BinaryFn.ne_zero_of_differentiableAt hd
+
+/-- **An entrywise function of two arguments is differentiable** everywhere, except `x / y` where
+`y = 0`. -/
+theorem StableHLO.BinaryFn.differentiableAt_iff (f : BinaryFn) {a b : ℝ} :
+    DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2) (a, b) ↔ (f = .divide → b ≠ 0) := by
+  refine ⟨fun h hf => ?_, fun h => ?_⟩
+  · subst hf
+    exact BinaryFn.ne_zero_of_differentiableAt h
+  · exact (f.hasFDerivAt_of_ne (A := Prod.fst) (B := Prod.snd) (w := (a, b))
+      (hasFDerivAt_fst) (hasFDerivAt_snd) h).differentiableAt
 
 /-! ## What the backward pass reads -/
 
@@ -236,11 +314,11 @@ theorem gradSpec_const {t : Shape} (o : FOp [] t) : GradSpec F V (Expr.op o .nil
 
 theorem gradSpec_unary {s : Shape} (f : UnaryFn) (a : Expr s) (ha : GradSpec F V a)
     (hw : ∀ q ∈ a.binders, a.reads q.1 q.2 = false)
-    (hd : f = .abs ∨ f = .sqrt ∨ f = .sign → ∀ i, a.eval (F.E F.w0) i ≠ 0) :
+    (hd : ∀ i, DifferentiableAt ℝ f.eval (a.eval (F.E F.w0) i)) :
     GradSpec F V (Expr.op (.unary f s) (.cons a .nil)) := by
   obtain ⟨D, hD, hb⟩ := ha
   refine ⟨fun i => f.deriv (a.eval (F.E F.w0) i) • D i, fun i => ?_, fun ct hct dw => ?_⟩
-  · exact (f.hasDerivAt (fun h => hd h i)).comp_hasFDerivAt F.w0 (hD i)
+  · exact (f.hasDerivAt (hd i)).comp_hasFDerivAt F.w0 (hD i)
   · simp only [binders_op1] at hct
     show _ = F.pairG V dw (fun p => back p.2 p.1 a (pullUnary f a ct))
     rw [← hb _ (fun q hq => reads_pullUnary f a ct (hct q hq) (hw q hq)) dw]
@@ -249,14 +327,15 @@ theorem gradSpec_unary {s : Shape} (f : UnaryFn) (a : Expr s) (ha : GradSpec F V
 theorem gradSpec_binary {s : Shape} (f : BinaryFn) (a c : Expr s) (ha : GradSpec F V a)
     (hc : GradSpec F V c)
     (hw : ∀ q ∈ a.binders ++ c.binders, (a.reads q.1 q.2 || c.reads q.1 q.2) = false)
-    (hd : f = .divide → ∀ i, c.eval (F.E F.w0) i ≠ 0) :
+    (hd : ∀ i, DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2)
+      (a.eval (F.E F.w0) i, c.eval (F.E F.w0) i)) :
     GradSpec F V (Expr.op (.binary f s) (.cons a (.cons c .nil))) := by
   obtain ⟨DA, hDA, hbA⟩ := ha
   obtain ⟨DC, hDC, hbC⟩ := hc
   refine ⟨fun i => f.derivLeft (a.eval (F.E F.w0) i) (c.eval (F.E F.w0) i) • DA i +
       f.derivRight (a.eval (F.E F.w0) i) (c.eval (F.E F.w0) i) • DC i,
     fun i => ?_, fun ct hct dw => ?_⟩
-  · exact f.hasFDerivAt (hDA i) (hDC i) (fun h => hd h i)
+  · exact f.hasFDerivAt (hDA i) (hDC i) (hd i)
   · simp only [binders_op2] at hct
     simp only [Bool.or_eq_false_iff] at hw
     show _ = F.pairG V dw (fun p => Expr.bin .add (back p.2 p.1 a (pullLeft f a c ct))
@@ -487,17 +566,17 @@ end
 mutual
 
 /-- Setting a variable `e` does not read does not change whether its operations are differentiable. -/
-theorem smooth_set (t : Shape) (b : Ident) (u : Value t) : (ρ : NEnv) → {s : Shape} → (e : Expr s) →
-    e.reads t b = false → (Smooth (ρ.set t b u) e ↔ Smooth ρ e)
+theorem diffAt_set (t : Shape) (b : Ident) (u : Value t) : (ρ : NEnv) → {s : Shape} → (e : Expr s) →
+    e.reads t b = false → (DiffAt (ρ.set t b u) e ↔ DiffAt ρ e)
   | _, _, .arg _, _ => Iff.rfl
-  | ρ, _, .op o args, h => smoothOp_set t b u ρ o args (by simpa [Expr.reads] using h)
+  | ρ, _, .op o args, h => diffAtOp_set t b u ρ o args (by simpa [Expr.reads] using h)
   | _, _, .index .., _ => Iff.rfl
   | ρ, _, .share (t := t') c v body, h => by
     simp only [Expr.reads, Bool.or_eq_false_iff, Bool.and_eq_false_iff, Bool.not_eq_false',
       decide_eq_true_eq] at h
-    show (Smooth (ρ.set t b u) v ∧ Smooth ((ρ.set t b u).set t' c (v.eval (ρ.set t b u))) body) ↔
-      (Smooth ρ v ∧ Smooth (ρ.set t' c (v.eval ρ)) body)
-    rw [Expr.eval_set t b u ρ v h.1, smooth_set t b u ρ v h.1]
+    show (DiffAt (ρ.set t b u) v ∧ DiffAt ((ρ.set t b u).set t' c (v.eval (ρ.set t b u))) body) ↔
+      (DiffAt ρ v ∧ DiffAt (ρ.set t' c (v.eval ρ)) body)
+    rw [Expr.eval_set t b u ρ v h.1, diffAt_set t b u ρ v h.1]
     by_cases hc : t' = t ∧ c = b
     · obtain ⟨rfl, rfl⟩ := hc
       rw [NEnv.set_set_same]
@@ -506,38 +585,38 @@ theorem smooth_set (t : Shape) (b : Ident) (u : Value t) : (ρ : NEnv) → {s : 
         rcases h.2 with h' | h'
         · exact absurd h' hc
         · exact h'
-      rw [smooth_set t b u _ body hb]
+      rw [diffAt_set t b u _ body hb]
   | _, _, .loop .., _ => Iff.rfl
 
 /-- Setting a variable the arguments do not read does not change whether an operation is
 differentiable at them. -/
-theorem smoothOp_set (t : Shape) (b : Ident) (u : Value t) : (ρ : NEnv) → {ins : List Shape} →
+theorem diffAtOp_set (t : Shape) (b : Ident) (u : Value t) : (ρ : NEnv) → {ins : List Shape} →
     {s : Shape} → (o : FOp ins s) → (args : Exprs ins) → Exprs.reads t b args = false →
-    (SmoothOp (ρ.set t b u) o args ↔ SmoothOp ρ o args)
+    (DiffAtOp (ρ.set t b u) o args ↔ DiffAtOp ρ o args)
   | _, _, _, .const .., .nil, _ => Iff.rfl
   | _, _, _, .eye _, .nil, _ => Iff.rfl
   | ρ, _, _, .unary f _, .cons a .nil, h => by
     simp only [Exprs.reads, Bool.or_false] at h
-    simp only [SmoothOp, smooth_set t b u ρ a h, Expr.eval_set t b u ρ a h]
+    simp only [DiffAtOp, diffAt_set t b u ρ a h, Expr.eval_set t b u ρ a h]
   | ρ, _, _, .binary f _, .cons a (.cons c .nil), h => by
     simp only [Exprs.reads, Bool.or_false, Bool.or_eq_false_iff] at h
-    simp only [SmoothOp, smooth_set t b u ρ a h.1, smooth_set t b u ρ c h.2,
-      Expr.eval_set t b u ρ c h.2]
+    simp only [DiffAtOp, diffAt_set t b u ρ a h.1, diffAt_set t b u ρ c h.2,
+      Expr.eval_set t b u ρ a h.1, Expr.eval_set t b u ρ c h.2]
   | ρ, _, _, .broadcast .., .cons a .nil, h => by
     simp only [Exprs.reads, Bool.or_false] at h
-    exact smooth_set t b u ρ a h
+    exact diffAt_set t b u ρ a h
   | ρ, _, _, .contract .., .cons a (.cons c .nil), h => by
     simp only [Exprs.reads, Bool.or_false, Bool.or_eq_false_iff] at h
-    simp only [SmoothOp, smooth_set t b u ρ a h.1, smooth_set t b u ρ c h.2]
+    simp only [DiffAtOp, diffAt_set t b u ρ a h.1, diffAt_set t b u ρ c h.2]
   | ρ, _, _, .transpose .., .cons a .nil, h => by
     simp only [Exprs.reads, Bool.or_false] at h
-    exact smooth_set t b u ρ a h
+    exact diffAt_set t b u ρ a h
   | ρ, _, _, .sum .., .cons a .nil, h => by
     simp only [Exprs.reads, Bool.or_false] at h
-    exact smooth_set t b u ρ a h
+    exact diffAt_set t b u ρ a h
   | ρ, _, _, .reshape .., .cons a .nil, h => by
     simp only [Exprs.reads, Bool.or_false] at h
-    exact smooth_set t b u ρ a h
+    exact diffAt_set t b u ρ a h
 
 end
 
@@ -655,7 +734,7 @@ varying variables. -/
 theorem back_spec : ∀ (F : Family W) (V : List (Shape × Ident)) {t : Shape} (e : Expr t),
     V.Nodup → (∀ s n, (s, n) ∉ V → F.D s n = 0) → (∀ q ∈ e.binders, q ∉ V) →
     e.binders.Nodup → (∀ q ∈ e.binders, e.reads q.1 q.2 = false) →
-    Supported e = true → Smooth (F.E F.w0) e → GradSpec F V e
+    Supported e = true → DiffAt (F.E F.w0) e → GradSpec F V e
   | F, V, _, .arg n, hV, h0, _, _, _, _, _ => gradSpec_arg hV h0 _ n
   | F, V, _, .op o args, hV, h0, hf, hn, hw, hs, hm =>
     backOp_spec F V o args hV h0 hf hn hw (by simpa [Supported] using hs) hm
@@ -710,7 +789,7 @@ theorem back_spec : ∀ (F : Family W) (V : List (Shape × Ident)) {t : Shape} (
     obtain ⟨DB, hDB, hbB⟩ := back_spec F' V' body hV' h0'
       (fun q hq => hf' q (List.mem_append_right _ hq)) hnb
       (fun q hq => hbody_r q (List.mem_append_right _ hq)) hs.2 hm.2
-    have hmv' : Smooth (F'.E F'.w0) v := (smooth_set t b _ (F.E F.w0) v hvb).2 hm.1
+    have hmv' : DiffAt (F'.E F'.w0) v := (diffAt_set t b _ (F.E F.w0) v hvb).2 hm.1
     obtain ⟨DV', hDV', hbV'⟩ := back_spec F' V' v hV' h0'
       (fun q hq => hf' q (List.mem_append_left _ hq)) hnv
       (fun q hq => hv_r q (List.mem_append_left _ hq)) hs.1 hmv'
@@ -760,7 +839,7 @@ theorem backOp_spec : ∀ (F : Family W) (V : List (Shape × Ident)) {ins : List
     (o : FOp ins t) (args : Exprs ins), V.Nodup → (∀ s n, (s, n) ∉ V → F.D s n = 0) →
     (∀ q ∈ (Expr.op o args).binders, q ∉ V) → (Expr.op o args).binders.Nodup →
     (∀ q ∈ (Expr.op o args).binders, (Expr.op o args).reads q.1 q.2 = false) →
-    SupportedArgs args = true → SmoothOp (F.E F.w0) o args → GradSpec F V (Expr.op o args)
+    SupportedArgs args = true → DiffAtOp (F.E F.w0) o args → GradSpec F V (Expr.op o args)
   | _, _, _, _, .const .., .nil, _, _, _, _, _, _, _ => gradSpec_const _
   | _, _, _, _, .eye _, .nil, _, _, _, _, _, _, _ => gradSpec_const _
   | F, V, _, _, .unary f _, .cons a .nil, hV, h0, hf, hn, hw, hs, hm => by
@@ -824,7 +903,7 @@ values that are differentiable at their inputs, whose shared variables are bound
 outside their binder, other than `x`. -/
 theorem back_gradient {x : Ident} {sx : Shape} {ρ : NEnv} {v : Value sx} (e : Expr [])
     (hs : Supported e = true) (hw : WellBound e = true) (hx : (sx, x) ∉ e.binders)
-    (hm : Smooth (ρ.set sx x v) e) :
+    (hm : DiffAt (ρ.set sx x v) e) :
     (back x sx e (.cst [] 1)).eval (ρ.set sx x v) =
       gradientOf (fun w => e.eval (ρ.set sx x w) ()) v := by
   simp only [WellBound, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,

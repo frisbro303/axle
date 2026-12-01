@@ -88,9 +88,8 @@ noncomputable def sq (v : ℝ^[3]) : ℝ := ⟪v, v⟫
   IO.println (repr (← step.run (ft := .f64) (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 2])
     (.ofList [1, 1, 1])))
 
-/-! `|·|`, `Real.sqrt` and division are differentiated where their arguments are never zero, which
-a sign analysis shows from how they are built: here `‖x‖₂² + 1` and `1 + Real.exp (x i)` are
-positive. -/
+/-! `|x|` and `Real.sqrt x` are differentiated where `x ≠ 0`, and `x / y` where `y ≠ 0`, which
+`positivity` proves here, for `‖x‖₂² + 1` and `1 + Real.exp (x i)`. -/
 
 @[jit] def dnorm (x : ℝ^[3]) : ℝ^[3] := ∇ (fun x => Real.sqrt (‖x‖₂² + 1)) x
 
@@ -103,11 +102,26 @@ positive. -/
 /-- info: [0.250000, 0.196612, 0.104994] -/
 #guard_msgs in #eval do IO.println (repr (← dsigmoid.run (ft := .f64) (.ofList [0, 1, 2])))
 
+/-! Where `positivity` does not prove it, `differentiable_by` does. -/
+
+@[jit] def dshifted (x : ℝ^[3]) : ℝ^[3] :=
+  ∇ (fun x => ∑ i, Real.sqrt (x i ^ 2 - 2 * x i + 2)) x
+differentiable_by
+  intro i
+  exact ne_of_gt (by nlinarith [sq_nonneg (x i - 1)])
+
+/-- info: [-0.707107, 0.000000, 0.707107] -/
+#guard_msgs in #eval do IO.println (repr (← dshifted.run (ft := .f64) (.ofList [0, 1, 2])))
+
 /-! `|x i|` can be zero, where it has no derivative, so its gradient is rejected. -/
 
 /--
-error: Axle cannot show that this function is differentiable at every input, since a `|·|`, `Real.sqrt` or divisor in it may be zero, or it has a loop:
+error: Axle differentiates `|x|` and `Real.sqrt x` where `x ≠ 0`, and `x / y` where `y ≠ 0`. For
   ∇ (fun x => ∑ i, |x i|) x
+`positivity` did not prove
+  ∀ (i : Fin 3), x i ≠ 0
+
+Prove it with `differentiable_by` after the definition.
 
 `@[jit]` compiles the constructs listed at https://frisbro303.github.io/axle/functions.html
 -/
@@ -139,7 +153,7 @@ This is a bug in Axle, not in your definition. Please report it at https://githu
   let e ← elabTerm (← `(Axle.Reify.cst 1)) none
   let pf ← elabTerm (← `(@Axle.Reify.cst_one (default : Axle.NEnv))) none
   let X ← elabTerm (← `((2 : ℝ))) none
-  discard <| ((restate [] e pf X).run { ρ, leaves := #[] }).run' 0
+  discard <| ((restate [] e pf X).run { ρ, leaves := #[] }).run' {}
 
 /-! Loops: `f^[n] x` and `Fin.foldl`, each one StableHLO loop however many steps it takes. -/
 

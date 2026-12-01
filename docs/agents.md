@@ -44,6 +44,10 @@ open scoped Matrix
   any order, batched products and transposes such as `⊞ b => A b * B b`, batches of whole programs with
   `let`, loops or `∇` such as `⊞ b => ∇ (fun w => …) w` (compiled once and batched by `Expr.vmap`), `∑ i, e`, `let`, `f^[n] x`, `Fin.foldl`, `∇ f x`, and the user's own definitions.
   Unsupported terms fail at the declaration, naming the term. `docs/src/functions.md` has the table.
+- Inside `∇ f x`, every `|x|` and `Real.sqrt x` needs `x ≠ 0`, and every `x / y` needs `y ≠ 0`, at
+  every input, so that each operation is differentiable (`DiffAt`). `@[jit]` states these goals in
+  the user's terms and tries `positivity`. Others are proven by `differentiable_by tac` after the
+  definition, or the declaration fails showing them.
 - `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out), `f.stablehlo`,
   `f.program`, `f.run_computes` (the program is `f`, standard axioms only), `f.run_spec` (what
   `f.run` returns is `f`, from Axle's axioms) and `f.compiles` (`f.run` does not fail before
@@ -95,7 +99,8 @@ reference, compiling examples). `docs/src/invariants.md` lists each with what ch
 
 - A new construct for `@[jit]` needs a rule in `Axle/Reify/Reify.lean`, its lemma in `Rules.lean`, a test
   in `Tests/Jit.lean`, a row in `docs/src/functions.md`.
-- A new operation needs `FOp` and `FOp.meaning`, `FOp.emit` and its proof, the backward pass, and if the
+- A new operation needs `FOp` and `FOp.meaning`, `FOp.emit` and its proof, the backward pass with its
+  derivative and where Mathlib's `DifferentiableAt` holds (`UnaryFn.differentiableAt_iff`), and if the
   model lacks the StableHLO operation, `StableHLO.Op`, its meaning, its text and its axiom, a golden
   test, its pinned statement, its clause in `Tests/Consistency.lean`, a checked run in
   `Tests/Run.lean`, and its clause and cases in `Tests/Differential.lean`. `CONTRIBUTING.md` has the

@@ -10,7 +10,7 @@ to the inputs.
 
 The backward pass is defined for programs made of operations and shared values (`Supported`), and the
 theorem `back_gradient` (`Axle/Program/GradCorrect.lean`) proves that it computes the gradient
-wherever every operation is differentiable at its inputs (`Smooth`). -/
+wherever every operation is differentiable at its inputs (`DiffAt`). -/
 
 namespace Axle
 
@@ -95,28 +95,30 @@ end
 
 mutual
 
-/-- Every operation of `e` is differentiable at its inputs, in the environment `ρ`: no absolute
-value, square root or sign of `0`, and no division by `0`. -/
-def Smooth (ρ : NEnv) : {t : Shape} → Expr t → Prop
+/-- **Every operation of `e` is differentiable at its inputs**, in the environment `ρ`, as Mathlib
+defines it (`DifferentiableAt`). Only entrywise functions can fail to be, `|x|`, `Real.sqrt x` and
+`sign x` where `x = 0`, and `x / y` where `y = 0`. The others are differentiable everywhere. -/
+def DiffAt (ρ : NEnv) : {t : Shape} → Expr t → Prop
   | _, .arg _ => True
-  | _, .op o args => SmoothOp ρ o args
+  | _, .op o args => DiffAtOp ρ o args
   | _, .index .. => False
-  | _, .share (t := t) b v body => Smooth ρ v ∧ Smooth (ρ.set t b (v.eval ρ)) body
+  | _, .share (t := t) b v body => DiffAt ρ v ∧ DiffAt (ρ.set t b (v.eval ρ)) body
   | _, .loop .. => False
 
 /-- One operation applied to `args` is differentiable at them, and so are the arguments. -/
-def SmoothOp (ρ : NEnv) : {ins : List Shape} → {t : Shape} → FOp ins t → Exprs ins → Prop
+def DiffAtOp (ρ : NEnv) : {ins : List Shape} → {t : Shape} → FOp ins t → Exprs ins → Prop
   | _, _, .const .., _ => True
   | _, _, .eye _, _ => True
   | _, _, .unary f _, .cons a .nil =>
-    Smooth ρ a ∧ (f = .abs ∨ f = .sqrt ∨ f = .sign → ∀ i, a.eval ρ i ≠ 0)
+    DiffAt ρ a ∧ ∀ i, DifferentiableAt ℝ f.eval (a.eval ρ i)
   | _, _, .binary f _, .cons a (.cons b .nil) =>
-    Smooth ρ a ∧ Smooth ρ b ∧ (f = .divide → ∀ i, b.eval ρ i ≠ 0)
-  | _, _, .broadcast .., .cons a .nil => Smooth ρ a
-  | _, _, .contract .., .cons a (.cons b .nil) => Smooth ρ a ∧ Smooth ρ b
-  | _, _, .transpose .., .cons a .nil => Smooth ρ a
-  | _, _, .sum .., .cons a .nil => Smooth ρ a
-  | _, _, .reshape .., .cons a .nil => Smooth ρ a
+    DiffAt ρ a ∧ DiffAt ρ b ∧
+      ∀ i, DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2) (a.eval ρ i, b.eval ρ i)
+  | _, _, .broadcast .., .cons a .nil => DiffAt ρ a
+  | _, _, .contract .., .cons a (.cons b .nil) => DiffAt ρ a ∧ DiffAt ρ b
+  | _, _, .transpose .., .cons a .nil => DiffAt ρ a
+  | _, _, .sum .., .cons a .nil => DiffAt ρ a
+  | _, _, .reshape .., .cons a .nil => DiffAt ρ a
 
 end
 

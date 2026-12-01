@@ -72,7 +72,7 @@ info: @Axle.back_gradient : ∀ {x : Axle.Ident} {sx : Axle.Shape} {ρ : Axle.NE
   Axle.Supported e = true →
     Axle.WellBound e = true →
       (sx, x) ∉ e.binders →
-        Axle.Smooth (ρ.set sx x v) e →
+        Axle.DiffAt (ρ.set sx x v) e →
           Axle.Expr.eval (ρ.set sx x v) (Axle.back x sx e (Axle.Expr.cst [] 1)) =
             Axle.gradientOf (fun w => Axle.Expr.eval (ρ.set sx x w) e ()) v
 -/
@@ -89,7 +89,9 @@ info: Axle.Reify.grad_view : ∀ (ρ : Axle.NEnv) (s : Axle.Shape) (k : Axle.Ide
   (X : Axle.View s) (φ : Axle.View s → ℝ),
   (Axle.Expr.eval ρ a).view = X →
     (∀ (u : Axle.Value s), (Axle.Expr.eval (ρ.set s k u) b).view = φ u.view) →
-      Axle.Reify.gradCheck s k b = true → (Axle.Expr.eval ρ (Axle.Reify.gradE s k a b)).view = Axle.gradView φ X
+      Axle.Reify.gradCheck s k b = true →
+        Axle.DiffAt (ρ.set s k (Axle.Expr.eval ρ a)) b →
+          (Axle.Expr.eval ρ (Axle.Reify.gradE s k a b)).view = Axle.gradView φ X
 -/
 #guard_msgs in #check @Axle.Reify.grad_view
 
