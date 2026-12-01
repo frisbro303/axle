@@ -41,16 +41,6 @@ def StableHLO.FloatType.code : FloatType → UInt8
   | .f32 => 0
   | .f64 => 1
 
-/-- A float as a `Float` (exact). -/
-def StableHLO.FloatType.toFloat : (ft : FloatType) → ft.Scalar → Float
-  | .f32, x => x.toFloat
-  | .f64, x => x
-
-/-- The float of type `ft` nearest to a `Float`. -/
-def StableHLO.FloatType.ofFloat : (ft : FloatType) → Float → ft.Scalar
-  | .f32, x => x.toFloat32
-  | .f64, x => x
-
 private opaque BufferPointed : NonemptyType
 
 /-- The entries of a tensor, owned by the C bridge: in aligned host memory, or held by XLA, or both.
@@ -103,31 +93,12 @@ def ofFn (f : Index s → ft.Scalar) : Tensor s ft := Id.run do
     out := push ft out (f ((Index.equivFin s).symm k))
   return ⟨Buffer.ofBytes out (dims s) ft.code⟩
 
-/-- The tensor with every entry `x`. -/
-def fill (x : ft.Scalar) : Tensor s ft := ofFn fun _ => x
-
-/-- The tensor with entries `xs` in row-major order (missing entries `0`). -/
-def ofList (xs : List Float) : Tensor s ft :=
-  ofFn fun i => ft.ofFloat (xs.getD (Index.equivFin s i).val 0)
-
 /-- The entry at position `i`. -/
 def get (t : Tensor s ft) (i : Index s) : ft.Scalar :=
   entryAt ft t.buf (Index.equivFin s i).val.toUSize
 
 /-- The entry at row-major position `k`. -/
 def getFlat (t : Tensor s ft) (k : Fin s.size) : ft.Scalar := entryAt ft t.buf k.val.toUSize
-
-/-- All entries in row-major order, as `Float`s. -/
-def toList (t : Tensor s ft) : List Float := (List.finRange s.size).map (ft.toFloat <| t.getFlat ·)
-
-/-- A matrix as its list of rows, as `Float`s. -/
-def rows {m n : ℕ} (t : Tensor [m, n] ft) : List (List Float) :=
-  (List.finRange m).map fun i => (List.finRange n).map fun j => ft.toFloat (t.get (i, j, ()))
-
-instance : Repr (Tensor s ft) where
-  reprPrec t _ := match s with
-    | [_, _] => repr t.rows
-    | _ => repr t.toList
 
 /-- A buffer from the bridge, known to hold a tensor of shape `s`. -/
 private def ofBufferUnchecked (b : Buffer) : Tensor s ft := ⟨b⟩

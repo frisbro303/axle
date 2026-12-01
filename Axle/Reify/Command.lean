@@ -110,7 +110,6 @@ def jitDecl (stx : Syntax) (tactic : Option Syntax) : CommandElabM Unit := do
       mkForallFVars #[ft] (← mkEq lhs g)
     let runSpecPf ← withLocalDeclD `ft ftTy fun ft => do
       let (ins, out, prog) := (pTy.getArg! 0, pTy.getArg! 1, Lean.mkConst (name `program))
-      let generic := mkApp4 (Lean.mkConst ``Program.xla_eq) ins out ft prog
       let xlaEq ← try
           let body := mkApp3 (Lean.mkConst ``Program.body) ins out prog
           let kindsE := mkApp2 (Lean.mkConst ``Expr.kinds) out body
@@ -125,7 +124,7 @@ def jitDecl (stx : Syntax) (tactic : Option Syntax) : CommandElabM Unit := do
             (← mkEq allE (Lean.mkConst ``Bool.true))
           let hk ← mkAppM ``KindsOK.of_all #[hd, hall]
           pure (mkAppN (Lean.mkConst ``Program.xla_eq_kinds) #[ins, out, ft, prog, hk])
-        catch _ => pure generic
+        catch ex => internal m!"the proof that XLA computes the program, from the axioms of its operations, failed:{indentD ex.toMessageData}"
       mkLambdaFVars #[ft] (← mkEqTrans xlaEq (Lean.mkConst (name `run_computes)))
     addDecl <| .thmDecl { name := name `run_spec, levelParams := [], type := runSpec, value := runSpecPf }
     addDocStringCore (name `run_spec)

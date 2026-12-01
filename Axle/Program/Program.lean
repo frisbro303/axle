@@ -1,5 +1,5 @@
 import Axle.Program.Kinds
-import Axle.Trusted.Runtime.PJRT
+import Axle.Program.Tensor
 import Axle.Trusted.Axioms
 
 /-! # Programs

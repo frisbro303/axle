@@ -76,7 +76,7 @@ def notForUsers : List Name :=
 
 /-- The modules whose declarations users work with. -/
 def userModules : List Name :=
-  [`Axle.Reify.Notation, `Axle.Reify.Command, `Axle.Trusted.Runtime.PJRT]
+  [`Axle.Reify.Notation, `Axle.Reify.Command, `Axle.Trusted.Runtime.PJRT, `Axle.Program.Tensor]
 
 /-- Documented declarations of those modules that users see. -/
 def userFacing : CoreM (Array Name) := do

@@ -16,7 +16,7 @@ the attributes when printing, so that no invalid combination can be written. Loo
 What is trusted: each constructor of `Op` is the StableHLO operation its docstring names, with the
 operands, attributes and types it describes.
 
-The exact meaning of programs is `Prog.meaning` (`Axle/Trusted/Semantics/`). The printer
+What operations and programs mean is `Op.meaning` and `Prog.meaningWith` (`Axle/Trusted/Semantics/`). The printer
 (`Axle/Trusted/Print.lean`) gives each constructor its StableHLO text. -/
 
 namespace Axle.StableHLO

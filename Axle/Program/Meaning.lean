@@ -1,12 +1,20 @@
 import Axle.Trusted.Semantics.Meaning
 
-/-! # Facts about what StableHLO programs mean
+/-! # What StableHLO programs mean
 
-Theorems about `Prog.meaning`, which the compiler's proof and `xla_computes` use. They are proven,
-so they are kept out of the trusted base, whose part of the meaning is definitions only
-(`Axle/Trusted/Semantics/Meaning.lean`). -/
+`Prog.meaning`, the exact meaning of a program, and facts about it, which the compiler's proof and
+`xla_computes` use. It is the trusted `Prog.meaningWith` with each operation's trusted
+`Op.meaning` (`Prog.meaningWith_meaning`), so it is defined here, outside the trusted base. -/
 
 namespace Axle.StableHLO
+
+/-- **The meaning of a program**, each operation meaning `Op.meaning`. -/
+noncomputable def Prog.meaning : {Γ : Scope} → {r : List TensorType} → Prog Γ r → Vals Γ → Vals r
+  | _, _, .ret xs, ρ => xs.get ρ
+  | _, _, .op o xs body, ρ => body.meaning (Vals.cons (o.meaning (xs.get ρ)) ρ)
+  | _, _, .loop n init step body, ρ =>
+    body.meaning (Vals.append (Fin.foldl n (fun S k =>
+      step.meaning (Vals.cons (counter k) (Vals.append S ρ))) (init.get ρ)) ρ)
 
 theorem Prog.meaningWith_meaning : {Γ : Scope} → {r : List TensorType} → (p : Prog Γ r) →
     p.meaningWith (fun o => o.meaning) = p.meaning
