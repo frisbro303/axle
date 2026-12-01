@@ -105,7 +105,7 @@ notation "∇" => nabla
 theorem normSq_eq {n : ℕ} (x : Fin n → ℝ) : ‖x‖₂² = x ⬝ᵥ x := rfl
 
 /-- A vector value as a vector of Mathlib's, linearly. -/
-noncomputable def viewCLE (n : ℕ) : Value [n] ≃L[ℝ] (Fin n → ℝ) :=
+private noncomputable def viewCLE (n : ℕ) : Value [n] ≃L[ℝ] (Fin n → ℝ) :=
   LinearEquiv.toContinuousLinearEquiv
     (LinearEquiv.funCongrLeft ℝ ℝ (Equiv.prodPUnit (Fin n)).symm)
 
