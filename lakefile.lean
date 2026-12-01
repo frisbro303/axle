@@ -25,17 +25,19 @@ def pjrtCApiSha256 : String := "8c54c8e030ea88fcba627dd83286e09edbc65aaa34f7aced
 
 /-- The release of this repository holding XLA's CPU PJRT plugin, built from `xlaCommit` by the
 Plugins workflow (`.github/workflows/plugins.yml`), with a build-provenance attestation. -/
-def pjrtRelease : String := "pjrt-cpu-97b8433b3ed8-r2"
+def pjrtRelease : String := "pjrt-cpu-97b8433b3ed8-r3"
 
 /-- The CPU plugin of `pjrtRelease` for each platform: the prefix of Lean's target triple, the
 archive, the SHA-256 of the archive, and the library inside it. -/
 def pjrtCpuPlugins : List (String × String × String × String) := [
   ("arm64-apple-darwin", "pjrt-cpu_darwin-arm64.tar.gz",
-    "0cc027640119a6cee847f271c78cf4a7cc51df3cca9ba85155aa51af0bb0d208", "libpjrt_cpu.dylib"),
+    "a9d1854c1daa8fcbcc09abd7c2c79833e43cdbc9983e6a771dac8d917d28a627", "libpjrt_cpu.dylib"),
+  ("x86_64-apple-darwin", "pjrt-cpu_darwin-amd64.tar.gz",
+    "2103adfc3eb1b25d459961d0560596220e132c42504eec44314fd153085d3d06", "libpjrt_cpu.dylib"),
   ("x86_64-unknown-linux", "pjrt-cpu_linux-amd64.tar.gz",
-    "1255f4693652a64f81d09c32f0e97567176b4ef696c52f39dd3b17a165279e14", "libpjrt_cpu.so"),
+    "180d7aaa6506bb6745dfc455308448120b7f01f55b6fad924de59ce1246690c8", "libpjrt_cpu.so"),
   ("aarch64-unknown-linux", "pjrt-cpu_linux-arm64.tar.gz",
-    "a232383564774677301045b658c8a18522543e7b5e9f67edfe13cef440a67b2e", "libpjrt_cpu.so")]
+    "f631f051092e0a28cd3ee07590c36beb013c1678b83881cb580afa107aa8c42d", "libpjrt_cpu.so")]
 
 /-- The CPU plugin for the platform Lean runs on, if `pjrtRelease` has one. -/
 def pjrtCpuPlugin? : Option (String × String × String) :=
