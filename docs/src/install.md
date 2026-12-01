@@ -11,7 +11,7 @@ then `lake build` builds the rest. `import Axle` imports everything, Mathlib inc
 
 The first build fetches XLA's CPU plugin and the PJRT header, both checked against pinned SHA-256s.
 The plugin is built from the XLA commit JAX 0.12.1 uses, by Axle's Plugins workflow, for macOS on
-Apple silicon and Intel, from macOS 11, and Linux on x86-64 and ARM64. On x86-64 it needs AVX2 and FMA, as JAX does. The build
+Apple silicon and Linux on x86-64 and ARM64. On x86-64 it needs AVX2 and FMA, as JAX does. The build
 needs network access once, `curl`, `tar`, `sha256sum` or `shasum`, and a C compiler.
 
 ## NVIDIA GPUs

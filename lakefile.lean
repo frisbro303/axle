@@ -32,8 +32,6 @@ archive, the SHA-256 of the archive, and the library inside it. -/
 def pjrtCpuPlugins : List (String × String × String × String) := [
   ("arm64-apple-darwin", "pjrt-cpu_darwin-arm64.tar.gz",
     "a9d1854c1daa8fcbcc09abd7c2c79833e43cdbc9983e6a771dac8d917d28a627", "libpjrt_cpu.dylib"),
-  ("x86_64-apple-darwin", "pjrt-cpu_darwin-amd64.tar.gz",
-    "2103adfc3eb1b25d459961d0560596220e132c42504eec44314fd153085d3d06", "libpjrt_cpu.dylib"),
   ("x86_64-unknown-linux", "pjrt-cpu_linux-amd64.tar.gz",
     "180d7aaa6506bb6745dfc455308448120b7f01f55b6fad924de59ce1246690c8", "libpjrt_cpu.so"),
   ("aarch64-unknown-linux", "pjrt-cpu_linux-arm64.tar.gz",
