@@ -95,7 +95,7 @@ def letRule (rec : Rec) (t : Lean.Expr) : M (Option R) := do
         let argE := mkApp3 (mkConst ``Axle.Expr.var) Γ' (shapeE rv.dims) (← idxAt d)
         let hyTy ← viewEq Γ' ρ' rv.dims argE y
         withLocalDeclD `h hyTy fun hy => do
-          let before := (← get).conds.size
+          let before ← recorded
           let rb ← withReader (fun c => { c with leaves := c.leaves.push ⟨y, d, hy⟩ })
             (rec.closed (body.instantiate1 y))
           let hv ← mkExpectedTypeHint rv.pf (← viewEq Γ' ρ' rv.dims argE v)

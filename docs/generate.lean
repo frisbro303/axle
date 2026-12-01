@@ -53,6 +53,7 @@ def sections : List (String × String × List Entry) :=
       [⟨``Axle.Expr, none⟩, ⟨``Axle.FOp, none⟩, ⟨``Axle.FOp.meaning, none⟩, ⟨``Axle.FOp.emit, none⟩,
        ⟨``Axle.FOp.emit_spec, none⟩, ⟨``Axle.Expr.compile_spec, none⟩, ⟨``Axle.back, none⟩,
        ⟨``Axle.back_gradient, none⟩, ⟨``Axle.tan, none⟩, ⟨``Axle.tan_spec, none⟩,
+       ⟨``Axle.DiffAt2, none⟩, ⟨``Axle.diffAt_back, none⟩, ⟨``Axle.diffAt_tan, none⟩,
        ⟨``Axle.DiffAt, none⟩,
        ⟨``Axle.StableHLO.UnaryFn.differentiableAt_iff, none⟩,
        ⟨``Axle.StableHLO.BinaryFn.differentiableAt_iff, none⟩, ⟨``Axle.StableHLO.Op.meaning, none⟩]),

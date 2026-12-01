@@ -167,7 +167,7 @@ def reifyBody (outs : List (List Nat)) : Nat → Lean.Expr → M (Lean.Expr × L
             let ρ' := (← read).ρ
             let argE := mkApp3 (mkConst ``Axle.Expr.var) Γ' (shapeE rv.dims) (← idxAt d)
             withLocalDeclD `h (← viewEq Γ' ρ' rv.dims argE y) fun hy => do
-              let before := (← get).conds.size
+              let before ← recorded
               let (inner, R, pf) ← withReader (fun c => { c with leaves := c.leaves.push ⟨y, d, hy⟩ })
                 (reifyBody outs fuel (body.instantiate1 y))
               let hv ← mkExpectedTypeHint rv.pf (← viewEq Γ' ρ' rv.dims argE v)

@@ -1,0 +1,427 @@
+import Axle.Program.Forward
+import Axle.Program.Simp
+
+/-! # Differentiable derivatives
+
+The backward pass and the tangent of a program are programs too, made of its operations and their
+derivatives. They are differentiable at their inputs, so that they can be differentiated again,
+when the program's operations are differentiable twice over (`DiffAt2`): every `|x|` and `sign x`
+at `x ≠ 0`, every divisor nonzero, as `DiffAt` asks, and every `Real.sqrt x` at `x > 0`, since its
+derivative divides by `2 √x`. `diffAt_back` and `diffAt_tan` prove it, for every program, and
+`diffAt_simp` that simplifying keeps it. -/
+
+namespace Axle
+
+open StableHLO
+
+/-- Where an entrywise function of one argument, and its derivative as the backward pass computes
+it, are both differentiable: `|x|` and `sign x` at `x ≠ 0`, `Real.sqrt x` at `x > 0`. -/
+def StableHLO.UnaryFn.Twice : UnaryFn → ℝ → Prop
+  | .abs, y => y ≠ 0
+  | .sqrt, y => 0 < y
+  | .sign, y => y ≠ 0
+  | .negate, _ => True
+  | .exponential, _ => True
+
+/-- Where an entrywise function of two arguments, and its partial derivatives as the backward pass
+computes them, are differentiable, given its second argument: `x / y` at `y ≠ 0`. -/
+def StableHLO.BinaryFn.Twice : BinaryFn → ℝ → Prop
+  | .divide, y => y ≠ 0
+  | _, _ => True
+
+theorem StableHLO.UnaryFn.differentiableAt_of_twice (f : UnaryFn) {y : ℝ} (h : f.Twice y) :
+    DifferentiableAt ℝ f.eval y :=
+  f.differentiableAt_iff.2 fun hf => by
+    rcases hf with rfl | rfl | rfl
+    · exact h
+    · exact ne_of_gt h
+    · exact h
+
+theorem StableHLO.BinaryFn.differentiableAt_of_twice (f : BinaryFn) {a b : ℝ} (h : f.Twice b) :
+    DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2) (a, b) :=
+  f.differentiableAt_iff.2 fun hf => by subst hf; exact h
+
+theorem StableHLO.BinaryFn.differentiableAt_total (f : BinaryFn) (hf : f ≠ .divide) (a b : ℝ) :
+    DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2) (a, b) :=
+  f.differentiableAt_iff.2 fun h => absurd h hf
+
+mutual
+
+/-- **Every operation of `e` is differentiable twice over** at its inputs, in `ρ`, as `DiffAt` asks,
+and `Real.sqrt x` at `x > 0`, so that `e`'s backward pass and tangent are differentiable too. -/
+def DiffAt2 : {Γ : Ctx} → Env Γ → {t : Shape} → Expr Γ t → Prop
+  | _, _, _, .var _ => True
+  | _, ρ, _, .op o args => DiffAt2Op ρ o args
+  | _, _, _, .index .. => False
+  | _, ρ, _, .share v body => DiffAt2 ρ v ∧ DiffAt2 (v.eval ρ, ρ) body
+  | _, _, _, .loop .. => False
+
+/-- One operation applied to `args` is differentiable twice over at them, and so are the arguments. -/
+def DiffAt2Op : {Γ : Ctx} → Env Γ → {ins : List Shape} → {t : Shape} → FOp ins t → Exprs Γ ins →
+    Prop
+  | _, _, _, _, .const .., _ => True
+  | _, _, _, _, .eye _, _ => True
+  | _, ρ, _, _, .unary f _, .cons a .nil => DiffAt2 ρ a ∧ ∀ i, f.Twice (a.eval ρ i)
+  | _, ρ, _, _, .binary f _, .cons a (.cons b .nil) =>
+    DiffAt2 ρ a ∧ DiffAt2 ρ b ∧ ∀ i, f.Twice (b.eval ρ i)
+  | _, ρ, _, _, .broadcast .., .cons a .nil => DiffAt2 ρ a
+  | _, ρ, _, _, .contract .., .cons a (.cons b .nil) => DiffAt2 ρ a ∧ DiffAt2 ρ b
+  | _, ρ, _, _, .transpose .., .cons a .nil => DiffAt2 ρ a
+  | _, ρ, _, _, .sum .., .cons a .nil => DiffAt2 ρ a
+  | _, ρ, _, _, .reshape .., .cons a .nil => DiffAt2 ρ a
+
+end
+
+mutual
+
+theorem DiffAt2.diffAt : {Γ : Ctx} → (ρ : Env Γ) → {t : Shape} → (e : Expr Γ t) → DiffAt2 ρ e →
+    DiffAt ρ e
+  | _, _, _, .var _, _ => trivial
+  | _, ρ, _, .op o args, h => DiffAt2Op.diffAtOp ρ o args h
+  | _, _, _, .index .., h => h.elim
+  | _, ρ, _, .share v body, h => ⟨DiffAt2.diffAt ρ v h.1, DiffAt2.diffAt _ body h.2⟩
+  | _, _, _, .loop .., h => h.elim
+
+theorem DiffAt2Op.diffAtOp : {Γ : Ctx} → (ρ : Env Γ) → {ins : List Shape} → {t : Shape} →
+    (o : FOp ins t) → (args : Exprs Γ ins) → DiffAt2Op ρ o args → DiffAtOp ρ o args
+  | _, _, _, _, .const .., .nil, _ => trivial
+  | _, _, _, _, .eye _, .nil, _ => trivial
+  | _, ρ, _, _, .unary f _, .cons a .nil, h =>
+    ⟨DiffAt2.diffAt ρ a h.1, fun i => f.differentiableAt_of_twice (h.2 i)⟩
+  | _, ρ, _, _, .binary f _, .cons a (.cons b .nil), h =>
+    ⟨DiffAt2.diffAt ρ a h.1, DiffAt2.diffAt ρ b h.2.1, fun i => f.differentiableAt_of_twice (h.2.2 i)⟩
+  | _, ρ, _, _, .broadcast .., .cons a .nil, h => DiffAt2.diffAt ρ a h
+  | _, ρ, _, _, .contract .., .cons a (.cons b .nil), h =>
+    ⟨DiffAt2.diffAt ρ a h.1, DiffAt2.diffAt ρ b h.2⟩
+  | _, ρ, _, _, .transpose .., .cons a .nil, h => DiffAt2.diffAt ρ a h
+  | _, ρ, _, _, .sum .., .cons a .nil, h => DiffAt2.diffAt ρ a h
+  | _, ρ, _, _, .reshape .., .cons a .nil, h => DiffAt2.diffAt ρ a h
+
+end
+
+/-! ## Renaming -/
+
+mutual
+
+theorem DiffAt.rename {Γ Δ : Ctx} {f : Rename Γ Δ} {ρ : Env Γ} {ρ' : Env Δ}
+    (hf : Rename.Agrees f ρ ρ') : {t : Shape} → (e : Expr Γ t) → DiffAt ρ e → DiffAt ρ' (e.rename f)
+  | _, .var _, _ => trivial
+  | _, .op o args, h => DiffAtOp.rename hf o args h
+  | _, .index .., h => h.elim
+  | _, .share v body, h => by
+    refine ⟨DiffAt.rename hf v h.1, ?_⟩
+    show DiffAt ((v.rename f).eval ρ', ρ') (body.rename (Rename.lift f))
+    rw [Expr.eval_rename hf v]
+    exact DiffAt.rename (Rename.Agrees.lift hf _) body h.2
+  | _, .loop .., h => h.elim
+
+theorem DiffAtOp.rename {Γ Δ : Ctx} {f : Rename Γ Δ} {ρ : Env Γ} {ρ' : Env Δ}
+    (hf : Rename.Agrees f ρ ρ') : {ins : List Shape} → {t : Shape} → (o : FOp ins t) →
+    (args : Exprs Γ ins) → DiffAtOp ρ o args → DiffAtOp ρ' o (args.rename f)
+  | _, _, .const .., .nil, _ => trivial
+  | _, _, .eye _, .nil, _ => trivial
+  | _, _, .unary _ _, .cons a .nil, h =>
+    ⟨DiffAt.rename hf a h.1, fun i => by rw [Expr.eval_rename hf a]; exact h.2 i⟩
+  | _, _, .binary _ _, .cons a (.cons b .nil), h =>
+    ⟨DiffAt.rename hf a h.1, DiffAt.rename hf b h.2.1,
+      fun i => by rw [Expr.eval_rename hf a, Expr.eval_rename hf b]; exact h.2.2 i⟩
+  | _, _, .broadcast .., .cons a .nil, h => DiffAt.rename hf a h
+  | _, _, .contract .., .cons a (.cons b .nil), h => ⟨DiffAt.rename hf a h.1, DiffAt.rename hf b h.2⟩
+  | _, _, .transpose .., .cons a .nil, h => DiffAt.rename hf a h
+  | _, _, .sum .., .cons a .nil, h => DiffAt.rename hf a h
+  | _, _, .reshape .., .cons a .nil, h => DiffAt.rename hf a h
+
+end
+
+theorem DiffAt.weaken {Γ : Ctx} {k : Kind} {ρ : Env Γ} (v : k.Val) {t : Shape} {e : Expr Γ t}
+    (h : DiffAt ρ e) : DiffAt ((v, ρ) : Env (k :: Γ)) (e.weaken (k := k)) :=
+  DiffAt.rename (Rename.Agrees.there ρ v) e h
+
+theorem DiffAt.of_pull {Γ Δ : Ctx} (f : Rename Γ Δ) (ρ : Env Δ) {t : Shape} {e : Expr Γ t}
+    (h : DiffAt (Env.pull f ρ) e) : DiffAt ρ (e.rename f) :=
+  DiffAt.rename (Rename.agrees_pull f ρ) e h
+
+/-! ## The building blocks of derivatives -/
+
+section Blocks
+
+variable {Γ : Ctx} (ρ : Env Γ)
+
+theorem diffAt_cst {s : Shape} (q : ℚ) : DiffAt ρ (Expr.cst (Γ := Γ) s q) := trivial
+
+theorem diffAt_un {s : Shape} (f : UnaryFn) {a : Expr Γ s} (ha : DiffAt ρ a)
+    (hd : ∀ i, DifferentiableAt ℝ f.eval (a.eval ρ i)) : DiffAt ρ (Expr.un f a) := ⟨ha, hd⟩
+
+theorem diffAt_un_total {s : Shape} (f : UnaryFn) (hf : f = .negate ∨ f = .exponential)
+    {a : Expr Γ s} (ha : DiffAt ρ a) : DiffAt ρ (Expr.un f a) :=
+  ⟨ha, fun _ => f.differentiableAt_iff.2 fun h => by
+    rcases hf with rfl | rfl <;> rcases h with h | h | h <;> cases h⟩
+
+theorem diffAt_bin {s : Shape} (f : BinaryFn) {a b : Expr Γ s} (ha : DiffAt ρ a) (hb : DiffAt ρ b)
+    (hd : ∀ i, f.Twice (b.eval ρ i)) : DiffAt ρ (Expr.bin f a b) :=
+  ⟨ha, hb, fun _ => f.differentiableAt_of_twice (hd _)⟩
+
+theorem diffAt_bin_total {s : Shape} (f : BinaryFn) (hf : f ≠ .divide) {a b : Expr Γ s}
+    (ha : DiffAt ρ a) (hb : DiffAt ρ b) : DiffAt ρ (Expr.bin f a b) :=
+  ⟨ha, hb, fun _ => f.differentiableAt_total hf _ _⟩
+
+theorem diffAt_pullUnary {s : Shape} (g : UnaryFn) {a ct : Expr Γ s} (ha : DiffAt ρ a)
+    (hct : DiffAt ρ ct) (hg : ∀ i, g.Twice (a.eval ρ i)) : DiffAt ρ (pullUnary g a ct) := by
+  cases g with
+  | negate => exact diffAt_un_total ρ _ (.inl rfl) hct
+  | abs =>
+    exact diffAt_bin_total ρ .multiply (by decide) hct
+      (diffAt_un ρ .sign ha fun i => UnaryFn.differentiableAt_of_twice .sign (hg i))
+  | sqrt =>
+    refine diffAt_bin ρ .divide hct (diffAt_bin_total ρ .multiply (by decide) (diffAt_cst ρ 2)
+      (diffAt_un ρ .sqrt ha fun i => UnaryFn.differentiableAt_of_twice .sqrt (hg i))) fun i => ?_
+    show ((2 : ℚ) : ℝ) * Real.sqrt (a.eval ρ i) ≠ 0
+    have := Real.sqrt_pos.2 (hg i)
+    positivity
+  | exponential =>
+    exact diffAt_bin_total ρ .multiply (by decide) hct (diffAt_un_total ρ _ (.inr rfl) ha)
+  | sign => exact diffAt_cst ρ 0
+
+theorem diffAt_pullLeft {s : Shape} (g : BinaryFn) {a b ct : Expr Γ s} (hb : DiffAt ρ b)
+    (hct : DiffAt ρ ct) (hg : ∀ i, g.Twice (b.eval ρ i)) : DiffAt ρ (pullLeft g a b ct) := by
+  cases g with
+  | add => exact hct
+  | subtract => exact hct
+  | multiply => exact diffAt_bin_total ρ .multiply (by decide) hct hb
+  | divide => exact diffAt_bin ρ .divide hct hb hg
+
+theorem diffAt_pullRight {s : Shape} (g : BinaryFn) {a b ct : Expr Γ s} (ha : DiffAt ρ a)
+    (hb : DiffAt ρ b) (hct : DiffAt ρ ct) (hg : ∀ i, g.Twice (b.eval ρ i)) :
+    DiffAt ρ (pullRight g a b ct) := by
+  cases g with
+  | add => exact hct
+  | subtract => exact diffAt_un_total ρ _ (.inl rfl) hct
+  | multiply => exact diffAt_bin_total ρ .multiply (by decide) hct ha
+  | divide =>
+    refine diffAt_un_total ρ _ (.inl rfl) (diffAt_bin ρ .divide
+      (diffAt_bin_total ρ .multiply (by decide) hct ha)
+      (diffAt_bin_total ρ .multiply (by decide) hb hb) fun i => ?_)
+    show b.eval ρ i * b.eval ρ i ≠ 0
+    exact mul_ne_zero (hg i) (hg i)
+
+end Blocks
+
+theorem diffAt_pick {Δ : Ctx} (ρ : Env Δ) : {Δ' : Ctx} → {t s : Shape} → (z : Idx Δ' (.tensor t)) →
+    (x : Idx Δ' (.tensor s)) → (c : Expr Δ t) → DiffAt ρ c →
+    DiffAt ρ (Idx.pick (fun s => Expr.cst s 0) z x c)
+  | _, _, _, .here, .here, _, h => h
+  | _, _, _, .there z, .there x, c, h => diffAt_pick ρ z x c h
+  | _, _, _, .here, .there _, _, _ => trivial
+  | _, _, _, .there _, .here, _, _ => trivial
+
+theorem Env.pull_lift_eval {Γ Δ : Ctx} {t : Shape} (f : Rename Γ Δ) (ρ : Env Δ) (v : Expr Γ t) :
+    Env.pull (Rename.lift (k := .tensor t) f) (((v.rename f).eval ρ, ρ) : Env (.tensor t :: Δ)) =
+      (v.eval (Env.pull f ρ), Env.pull f ρ) := by
+  rw [Env.pull_lift, Expr.eval_rename_pull]
+
+/-! ## The backward pass is differentiable -/
+
+mutual
+
+/-- **The backward pass of a program differentiable twice over is differentiable** at its inputs,
+given a differentiable cotangent. -/
+theorem diffAt_back {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx)) (ρ : Env Δ) :
+    {t : Shape} → (e : Expr Γ t) → (ct : Expr Δ t) → DiffAt2 (Env.pull f ρ) e → DiffAt ρ ct →
+    DiffAt ρ (back f x e ct)
+  | _, .var y, ct, _, hct => diffAt_pick ρ (f y) x ct hct
+  | _, .op o args, ct, h, hct => diffAt_backOp f x ρ o args ct h hct
+  | _, .index .., _, h, _ => h.elim
+  | _, .loop .., _, h, _ => h.elim
+  | _, .share (t := t) v body, ct, h, hct => by
+    refine ⟨DiffAt.of_pull f ρ (DiffAt2.diffAt _ v h.1), ?_⟩
+    have hb : DiffAt2 (Env.pull (Rename.lift f)
+        (((v.rename f).eval ρ, ρ) : Env (.tensor t :: Δ))) body := by
+      rw [Env.pull_lift_eval]
+      exact h.2
+    have hv : DiffAt2 (Env.pull (Δ := .tensor t :: Δ) (fun y => Idx.there (f y))
+        ((v.rename f).eval ρ, ρ)) v := by
+      rw [Env.pull_there]
+      exact h.1
+    have hct' := DiffAt.weaken (k := .tensor _) ((v.rename f).eval ρ) hct
+    exact diffAt_bin_total _ .add (by decide)
+      (diffAt_back (Rename.lift f) (.there x) _ body ct.weaken hb hct')
+      (diffAt_back (fun y => .there (f y)) (.there x) _ v _ hv
+        (diffAt_back (Rename.lift f) .here _ body ct.weaken hb hct'))
+
+/-- The backward pass through an operation differentiable twice over is differentiable. -/
+theorem diffAt_backOp {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx))
+    (ρ : Env Δ) : {ins : List Shape} → {t : Shape} → (o : FOp ins t) → (args : Exprs Γ ins) →
+    (ct : Expr Δ t) → DiffAt2Op (Env.pull f ρ) o args → DiffAt ρ ct → DiffAt ρ (backOp f x o args ct)
+  | _, _, .const .., .nil, _, _, _ => trivial
+  | _, _, .eye _, .nil, _, _, _ => trivial
+  | _, _, .unary g _, .cons a .nil, ct, h, hct =>
+    diffAt_back f x ρ a _ h.1 (diffAt_pullUnary ρ g (DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1)) hct
+      fun i => by rw [Expr.eval_rename_pull]; exact h.2 i)
+  | _, _, .binary g _, .cons a (.cons b .nil), ct, h, hct => by
+    have ha := DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1)
+    have hb := DiffAt.of_pull f ρ (DiffAt2.diffAt _ b h.2.1)
+    have hg : ∀ i, g.Twice ((b.rename f).eval ρ i) := fun i => by
+      rw [Expr.eval_rename_pull]; exact h.2.2 i
+    exact diffAt_bin_total _ .add (by decide)
+      (diffAt_back f x ρ a _ h.1 (diffAt_pullLeft ρ g hb hct hg))
+      (diffAt_back f x ρ b _ h.2.1 (diffAt_pullRight ρ g ha hb hct hg))
+  | _, _, .broadcast .., .cons a .nil, ct, h, hct => diffAt_back f x ρ a _ h hct
+  | _, _, .contract .., .cons a (.cons b .nil), ct, h, hct =>
+    diffAt_bin_total _ .add (by decide)
+      (diffAt_back f x ρ a _ h.1 ⟨hct, DiffAt.of_pull f ρ (DiffAt2.diffAt _ b h.2)⟩)
+      (diffAt_back f x ρ b _ h.2 ⟨DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1), hct⟩)
+  | _, _, .transpose .., .cons a .nil, ct, h, hct => diffAt_back f x ρ a _ h hct
+  | _, _, .sum .., .cons a .nil, ct, h, hct => diffAt_back f x ρ a _ h hct
+  | _, _, .reshape .., .cons a .nil, ct, h, hct => diffAt_back f x ρ a _ h hct
+
+end
+
+/-! ## The tangent is differentiable -/
+
+mutual
+
+/-- **The tangent of a program differentiable twice over is differentiable** at its inputs, given
+differentiable tangents of its variables. -/
+theorem diffAt_tan {Γ Δ : Ctx} (f : Rename Γ Δ) (T : ∀ {s : Shape}, Idx Γ (.tensor s) → Expr Δ s)
+    (ρ : Env Δ) (hT : ∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ (T y)) :
+    {t : Shape} → (e : Expr Γ t) → DiffAt2 (Env.pull f ρ) e → DiffAt ρ (tan f T e)
+  | _, .var y, _ => hT y
+  | _, .op o args, h => diffAt_tanOp f T ρ hT o args h
+  | _, .index .., h => h.elim
+  | _, .loop .., h => h.elim
+  | _, .share (t := t) v body, h => by
+    refine ⟨DiffAt.of_pull f ρ (DiffAt2.diffAt _ v h.1), ?_⟩
+    let a := (v.rename f).eval ρ
+    have hv := DiffAt.weaken (k := .tensor t) a (diffAt_tan f T ρ hT v h.1)
+    refine ⟨hv, ?_⟩
+    let c := (tan f T v).weaken.eval ((a, ρ) : Env (.tensor t :: Δ))
+    have hT' : ∀ {s : Shape} (y : Idx (.tensor t :: _) (.tensor s)),
+        DiffAt ((c, a, ρ) : Env (.tensor t :: .tensor t :: Δ)) (tangentsShare T y) := by
+      intro s y
+      cases y with
+      | here => trivial
+      | there y => exact DiffAt.weaken (k := .tensor t) c (DiffAt.weaken (k := .tensor t) a (hT y))
+    have hb : DiffAt2 (Env.pull (Rename.share f) ((c, a, ρ) : Env (.tensor t :: .tensor t :: Δ)))
+        body := by
+      rw [Env.pull_share]
+      show DiffAt2 ((v.rename f).eval ρ, Env.pull f ρ) body
+      rw [Expr.eval_rename_pull]
+      exact h.2
+    exact diffAt_tan (Rename.share f) (tangentsShare T) _ hT' body hb
+
+/-- The tangent of an operation differentiable twice over is differentiable. -/
+theorem diffAt_tanOp {Γ Δ : Ctx} (f : Rename Γ Δ) (T : ∀ {s : Shape}, Idx Γ (.tensor s) → Expr Δ s)
+    (ρ : Env Δ) (hT : ∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ (T y)) :
+    {ins : List Shape} → {t : Shape} → (o : FOp ins t) → (args : Exprs Γ ins) →
+    DiffAt2Op (Env.pull f ρ) o args → DiffAt ρ (tanOp f T o args)
+  | _, _, .const .., .nil, _ => trivial
+  | _, _, .eye _, .nil, _ => trivial
+  | _, _, .unary g _, .cons a .nil, h =>
+    diffAt_pullUnary ρ g (DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1)) (diffAt_tan f T ρ hT a h.1)
+      fun i => by rw [Expr.eval_rename_pull]; exact h.2 i
+  | _, _, .binary g _, .cons a (.cons b .nil), h => by
+    have ha := DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1)
+    have hb := DiffAt.of_pull f ρ (DiffAt2.diffAt _ b h.2.1)
+    have hg : ∀ i, g.Twice ((b.rename f).eval ρ i) := fun i => by
+      rw [Expr.eval_rename_pull]; exact h.2.2 i
+    exact diffAt_bin_total _ .add (by decide)
+      (diffAt_pullLeft ρ g hb (diffAt_tan f T ρ hT a h.1) hg)
+      (diffAt_pullRight ρ g ha hb (diffAt_tan f T ρ hT b h.2.1) hg)
+  | _, _, .broadcast .., .cons a .nil, h => diffAt_tan f T ρ hT a h
+  | _, _, .contract .., .cons a (.cons b .nil), h =>
+    diffAt_bin_total _ .add (by decide)
+      ⟨diffAt_tan f T ρ hT a h.1, DiffAt.of_pull f ρ (DiffAt2.diffAt _ b h.2)⟩
+      ⟨DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1), diffAt_tan f T ρ hT b h.2⟩
+  | _, _, .transpose .., .cons a .nil, h => diffAt_tan f T ρ hT a h
+  | _, _, .sum .., .cons a .nil, h => diffAt_tan f T ρ hT a h
+  | _, _, .reshape .., .cons a .nil, h => diffAt_tan f T ρ hT a h
+
+end
+
+/-! ## Simplifying keeps a program differentiable -/
+
+theorem diffAt_of_const? {Γ : Ctx} (ρ : Env Γ) {s : Shape} (e : Expr Γ s) {q : ℚ}
+    (_h : e.const? = some q) : DiffAt ρ (Expr.cst (Γ := Γ) s q) := trivial
+
+theorem diffAt_simpBinary {Γ : Ctx} (ρ : Env Γ) {s : Shape} (f : BinaryFn) (a b : Expr Γ s)
+    (ha : DiffAt ρ a) (hb : DiffAt ρ b)
+    (hd : ∀ i, DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2) (a.eval ρ i, b.eval ρ i)) :
+    DiffAt ρ (simpBinary f a b) := by
+  unfold simpBinary
+  split
+  · split_ifs
+    · exact trivial
+    · exact trivial
+    · exact trivial
+    · exact ⟨ha, hb, hd⟩
+  · split_ifs
+    · exact hb
+    · exact hb
+    · exact ⟨ha, hb, hd⟩
+  · split_ifs
+    · exact ha
+    · exact ha
+    · exact ⟨ha, hb, hd⟩
+  · exact ⟨ha, hb, hd⟩
+
+theorem diffAt_simpUnary {Γ : Ctx} (ρ : Env Γ) {s : Shape} (f : UnaryFn) (a : Expr Γ s)
+    (ha : DiffAt ρ a) (hd : ∀ i, DifferentiableAt ℝ f.eval (a.eval ρ i)) :
+    DiffAt ρ (simpUnary f a) := by
+  unfold simpUnary
+  split
+  · exact trivial
+  · exact ⟨ha, hd⟩
+
+theorem diffAt_simpContract {Γ : Ctx} (ρ : Env Γ) (q : Shape) : (m k n : Shape) →
+    (a : Expr Γ (q ++ (m ++ k))) → (b : Expr Γ (q ++ (k ++ n))) → DiffAt ρ a → DiffAt ρ b →
+    DiffAt ρ (simpContract q m k n a b)
+  | [], [], n, a, b, ha, hb => by
+    show DiffAt ρ (if a.const? = some 1 then b
+      else .op (.contract q [] [] n) (.cons a (.cons b .nil)))
+    split_ifs
+    · exact hb
+    · exact ⟨ha, hb⟩
+  | _ :: _, [], [], a, b, ha, hb => by
+    show DiffAt ρ (if b.const? = some 1 then a else .op (.contract q _ [] []) (.cons a (.cons b .nil)))
+    split_ifs
+    · exact ha
+    · exact ⟨ha, hb⟩
+  | _ :: _, [], _ :: _, _, _, ha, hb => ⟨ha, hb⟩
+  | [], _ :: _, _, _, _, ha, hb => ⟨ha, hb⟩
+  | _ :: _, _ :: _, _, _, _, ha, hb => ⟨ha, hb⟩
+
+mutual
+
+/-- **Simplifying keeps a program differentiable** at its inputs. -/
+theorem diffAt_simp : {Γ : Ctx} → (ρ : Env Γ) → {s : Shape} → (e : Expr Γ s) → DiffAt ρ e →
+    DiffAt ρ e.simp
+  | _, _, _, .var _, _ => trivial
+  | _, ρ, _, .op o args, h => diffAt_simpOp ρ o args h
+  | _, _, _, .index .., h => h.elim
+  | _, ρ, _, .share v body, h => by
+    refine ⟨diffAt_simp ρ v h.1, ?_⟩
+    show DiffAt (v.simp.eval ρ, ρ) body.simp
+    rw [Expr.simp_eval]
+    exact diffAt_simp _ body h.2
+  | _, _, _, .loop .., h => h.elim
+
+theorem diffAt_simpOp : {Γ : Ctx} → (ρ : Env Γ) → {ins : List Shape} → {s : Shape} →
+    (o : FOp ins s) → (args : Exprs Γ ins) → DiffAtOp ρ o args →
+    DiffAt ρ (simpOp o (Exprs.simp args))
+  | _, _, _, _, .const .., .nil, _ => trivial
+  | _, _, _, _, .eye _, .nil, _ => trivial
+  | _, ρ, _, _, .unary f _, .cons a .nil, h =>
+    diffAt_simpUnary ρ f a.simp (diffAt_simp ρ a h.1) fun i => by rw [Expr.simp_eval]; exact h.2 i
+  | _, ρ, _, _, .binary f _, .cons a (.cons b .nil), h =>
+    diffAt_simpBinary ρ f a.simp b.simp (diffAt_simp ρ a h.1) (diffAt_simp ρ b h.2.1)
+      fun i => by rw [Expr.simp_eval, Expr.simp_eval]; exact h.2.2 i
+  | _, ρ, _, _, .broadcast .., .cons a .nil, h => diffAt_simp ρ a h
+  | _, ρ, _, _, .contract q m k n, .cons a (.cons b .nil), h =>
+    diffAt_simpContract ρ q m k n a.simp b.simp (diffAt_simp ρ a h.1) (diffAt_simp ρ b h.2)
+  | _, ρ, _, _, .transpose .., .cons a .nil, h => diffAt_simp ρ a h
+  | _, ρ, _, _, .sum .., .cons a .nil, h => diffAt_simp ρ a h
+  | _, ρ, _, _, .reshape .., .cons a .nil, h => diffAt_simp ρ a h
+
+end
+
+end Axle

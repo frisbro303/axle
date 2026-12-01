@@ -50,6 +50,9 @@ open scoped Matrix
   definition, or the declaration fails showing them.
 - `jvp f x v` is Mathlib's `fderiv ℝ f x v` for tensors of any shape, compiled by forward mode (`tan`,
   `tan_spec`), with the same conditions as `∇`.
+- A `∇` or `jvp` may be inside another, for second derivatives such as `jvp (fun x => ∇ f x) x v`.
+  The inner one's operations must be differentiable twice over (`DiffAt2`), which asks `0 < x` for
+  `Real.sqrt x`, and `diffAt_back` and `diffAt_tan` prove its derivative is then differentiable.
 - A function may return a tuple of tensors, `A × B × …`, compiled to one program with several results
   (`Body`, with the `let`s in front of the tuple shared by all of them).
 - `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out, or a tuple of tensors), `f.stablehlo`,

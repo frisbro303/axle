@@ -72,6 +72,29 @@ noncomputable def sq (v : ℝ^[3]) : ℝ := ⟪v, v⟫
 
 @[jit] def dsum (x : ℝ^[3]) : ℝ^[3] := ∇ (fun x => ∑ i, (Real.exp (x i) / 2 + x i ^ 2)) x
 
+/-! Second derivatives: a gradient or a derivative along a direction, itself differentiated. Its
+function's operations must be differentiable twice over, so `Real.sqrt x` needs `0 < x`, which
+`positivity` proves here. Both ways to a Hessian times a vector agree. -/
+
+@[jit] def hvp (x v : ℝ^[3]) : ℝ^[3] :=
+  jvp (fun x => ∇ (fun x => ∑ i, Real.exp (x i)) x) x v
+
+@[jit] def hvp' (x v : ℝ^[3]) : ℝ^[3] :=
+  ∇ (fun x => ⟪∇ (fun x => ∑ i, Real.exp (x i)) x, v⟫) x
+
+@[jit] def hvpNorm (x v : ℝ^[3]) : ℝ^[3] :=
+  jvp (fun x => ∇ (fun x => Real.sqrt (‖x‖₂² + 1)) x) x v
+
+/-- info: [1.000000, 2.718282, 7.389056] -/
+#guard_msgs in #eval do IO.println (repr (← hvp.run (ft := .f64) (.ofList [0, 1, 2]) (.ofList [1, 1, 1])))
+
+/-- info: [1.000000, 2.718282, 7.389056] -/
+#guard_msgs in #eval do IO.println (repr (← hvp'.run (ft := .f64) (.ofList [0, 1, 2]) (.ofList [1, 1, 1])))
+
+/-- info: [0.408248, 0.204124, -0.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← hvpNorm.run (ft := .f64) (.ofList [0, 1, 2]) (.ofList [1, 1, 1])))
+
 /-! Several results, one program: a tuple of tensors, with the `let`s in front of it computed once
 for all of them. -/
 

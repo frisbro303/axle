@@ -36,6 +36,9 @@ structure Ctx where
   /-- Whether the term is inside `∇`, where `|·|`, `Real.sqrt` and division record what they need
   to be differentiable. -/
   inGrad : Bool := false
+  /-- Whether the term is inside a `∇` or `jvp` that is itself inside another, so that its
+  operations must be differentiable twice over. -/
+  strong : Bool := false
   /-- The user's `differentiable_by` tactic, if any. -/
   tactic : Option Syntax := none
 
@@ -61,11 +64,28 @@ structure Cond where
   arg : Lean.Expr
   /-- A proof that `goal` implies the condition. -/
   imp : Lean.Expr
+  /-- Inside a `∇` or `jvp` that is itself differentiated, a proof that `goal` implies the
+  operation's condition to be differentiable twice over (`DiffAt2`). -/
+  twice : Option Lean.Expr := none
 
-/-- The reifier's state: the conditions recorded inside `∇`. -/
+/-- A `∇` or `jvp` inside another, as the outer one's proof that it is differentiable needs it: its
+compiled node, the environment it is evaluated in, and, as a function of the value it
+differentiates at, a proof that its function's operations are differentiable twice over. -/
+structure Second where
+  /-- The compiled `∇` (`gradE`) or `jvp` (`jvpE`). -/
+  node : Lean.Expr
+  /-- The environment it is evaluated in. -/
+  ρ : Lean.Expr
+  /-- The proof, as a function of the value it differentiates at. -/
+  pf : Lean.Expr
+
+/-- The reifier's state: the conditions recorded inside `∇`, and the `∇` and `jvp` nested in
+others. -/
 structure St where
   /-- The conditions recorded inside `∇`. -/
   conds : Array Cond := #[]
+  /-- The `∇` and `jvp` nested in others. -/
+  seconds : Array Second := #[]
 
 /-- The reifier's monad: the context, and the state. -/
 abbrev M := ReaderT Ctx (StateRefT St TermElabM)

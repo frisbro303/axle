@@ -50,6 +50,9 @@ open scoped Matrix
   definition, or the declaration fails showing them.
 - `jvp f x v` is Mathlib's `fderiv ℝ f x v` for tensors of any shape, compiled by forward mode (`tan`,
   `tan_spec`), with the same conditions as `∇`.
+- A `∇` or `jvp` may be inside another, for second derivatives such as `jvp (fun x => ∇ f x) x v`.
+  The inner one's operations must be differentiable twice over (`DiffAt2`), which asks `0 < x` for
+  `Real.sqrt x`, and `diffAt_back` and `diffAt_tan` prove its derivative is then differentiable.
 - A function may return a tuple of tensors, `A × B × …`, compiled to one program with several results
   (`Body`, with the `let`s in front of the tuple shared by all of them).
 - `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out, or a tuple of tensors), `f.stablehlo`,
@@ -289,6 +292,21 @@ condition as `∇`, that every operation is differentiable at its inputs, with t
 @[jit] def dExp (x v : ℝ^[3]) : ℝ^[3] := jvp (fun x => ⊞ i => Real.exp (x i)) x v
 ```
 
+### Second derivatives
+
+A gradient or a derivative along a direction can itself be differentiated, so a Hessian times a
+vector is `jvp (fun x => ∇ f x) x v`, or `∇ (fun x => ⟪∇ f x, v⟫) x`. The inner derivative's
+operations must then be differentiable twice over. That asks the same as for `∇`, except that
+`Real.sqrt x` needs `0 < x`, since the derivative of `Real.sqrt` divides by `2 √x`. `positivity`
+proves it for `Real.sqrt (‖x‖₂² + 1)`, and `differentiable_by` otherwise. `diffAt_back` and
+`diffAt_tan` prove, for every program, that its backward pass and tangent are then differentiable.
+A third derivative is not compiled.
+
+```lean
+@[jit] def hvp (x v : ℝ^[3]) : ℝ^[3] :=
+  jvp (fun x => ∇ (fun x => ∑ i, Real.exp (x i)) x) x v
+```
+
 ### Several results
 
 A function can return a tuple of tensors, such as `ℝ × ℝ^[2]`. It compiles to one program with
@@ -463,6 +481,11 @@ is never zero.
 
 `jvp f x v` compiles to the tangent of forward-mode differentiation (`tan`). `tan_spec` proves it
 computes Mathlib's derivative along `v`, under the same condition.
+
+A derivative inside another is differentiated in turn. `diffAt_back` and `diffAt_tan` prove that
+the backward pass and the tangent of a program are differentiable at their inputs where the
+program's operations are differentiable twice over (`DiffAt2`), so that `back_gradient` and
+`tan_spec` apply to them.
 
 ### Axle's axioms
 
@@ -1251,6 +1274,42 @@ Axle.tan_spec {W : Type} [NormedAddCommGroup W] [NormedSpace ℝ W] {Γ Δ : Ctx
 **The tangent computes the derivative along the direction**, along every family of
 environments, for every program made of operations and shared values that are differentiable at
 their inputs, given that the tangents of its variables are their derivatives.
+
+#### `Axle.DiffAt2`
+
+```lean
+Axle.DiffAt2 {Γ : Ctx} : Env Γ → {t : Shape} → Expr Γ t → Prop
+```
+
+**Every operation of `e` is differentiable twice over** at its inputs, in `ρ`, as `DiffAt` asks,
+and `Real.sqrt x` at `x > 0`, so that `e`'s backward pass and tangent are differentiable too.
+
+#### `Axle.diffAt_back`
+
+```lean
+Axle.diffAt_back {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ)
+  (x : Idx Δ (Kind.tensor sx)) (ρ : Env Δ) {t : Shape} (e : Expr Γ t)
+  (ct : Expr Δ t) :
+  DiffAt2 (Env.pull (fun {k} => f) ρ) e →
+    DiffAt ρ ct → DiffAt ρ (back (fun {k} => f) x e ct)
+```
+
+**The backward pass of a program differentiable twice over is differentiable** at its inputs,
+given a differentiable cotangent.
+
+#### `Axle.diffAt_tan`
+
+```lean
+Axle.diffAt_tan {Γ Δ : Ctx} (f : Rename Γ Δ)
+  (T : {s : Shape} → Idx Γ (Kind.tensor s) → Expr Δ s) (ρ : Env Δ)
+  (hT : ∀ {s : Shape} (y : Idx Γ (Kind.tensor s)), DiffAt ρ (T y)) {t : Shape}
+  (e : Expr Γ t) :
+  DiffAt2 (Env.pull (fun {k} => f) ρ) e →
+    DiffAt ρ (tan (fun {k} => f) (fun {s} => T) e)
+```
+
+**The tangent of a program differentiable twice over is differentiable** at its inputs, given
+differentiable tangents of its variables.
 
 #### `Axle.DiffAt`
 

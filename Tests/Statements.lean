@@ -114,6 +114,22 @@ info: @Axle.Reify.jvp_view : ∀ {Γ : Axle.Ctx} (ρ : Axle.Env Γ) (s t : Axle.
 #guard_msgs in #check @Axle.Reify.jvp_view
 
 /--
+info: @Axle.diffAt_back : ∀ {Γ Δ : Axle.Ctx} {sx : Axle.Shape} (f : Axle.Rename Γ Δ) (x : Axle.Idx Δ (Axle.Kind.tensor sx))
+  (ρ : Axle.Env Δ) {t : Axle.Shape} (e : Axle.Expr Γ t) (ct : Axle.Expr Δ t),
+  Axle.DiffAt2 (Axle.Env.pull (fun {k} => f) ρ) e → Axle.DiffAt ρ ct → Axle.DiffAt ρ (Axle.back (fun {k} => f) x e ct)
+-/
+#guard_msgs in #check @Axle.diffAt_back
+
+/--
+info: @Axle.diffAt_tan : ∀ {Γ Δ : Axle.Ctx} (f : Axle.Rename Γ Δ)
+  (T : {s : Axle.Shape} → Axle.Idx Γ (Axle.Kind.tensor s) → Axle.Expr Δ s) (ρ : Axle.Env Δ),
+  (∀ {s : Axle.Shape} (y : Axle.Idx Γ (Axle.Kind.tensor s)), Axle.DiffAt ρ (T y)) →
+    ∀ {t : Axle.Shape} (e : Axle.Expr Γ t),
+      Axle.DiffAt2 (Axle.Env.pull (fun {k} => f) ρ) e → Axle.DiffAt ρ (Axle.tan (fun {k} => f) (fun {s} => T) e)
+-/
+#guard_msgs in #check @Axle.diffAt_tan
+
+/--
 info: @Axle.nabla_vector : ∀ {n : ℕ} (f : (Fin n → ℝ) → ℝ) (x : Fin n → ℝ), ∇ f x = fun j => (fderiv ℝ f x) (Pi.single j 1)
 -/
 #guard_msgs in #check @Axle.nabla_vector

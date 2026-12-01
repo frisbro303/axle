@@ -56,6 +56,11 @@ is never zero.
 `jvp f x v` compiles to the tangent of forward-mode differentiation (`tan`). `tan_spec` proves it
 computes Mathlib's derivative along `v`, under the same condition.
 
+A derivative inside another is differentiated in turn. `diffAt_back` and `diffAt_tan` prove that
+the backward pass and the tangent of a program are differentiable at their inputs where the
+program's operations are differentiable twice over (`DiffAt2`), so that `back_gradient` and
+`tan_spec` apply to them.
+
 ## Axle's axioms
 
 The axioms are in `Axle/Trusted/Axioms.lean`, in three parts.

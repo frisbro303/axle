@@ -67,6 +67,21 @@ condition as `∇`, that every operation is differentiable at its inputs, with t
 @[jit] def dExp (x v : ℝ^[3]) : ℝ^[3] := jvp (fun x => ⊞ i => Real.exp (x i)) x v
 ```
 
+## Second derivatives
+
+A gradient or a derivative along a direction can itself be differentiated, so a Hessian times a
+vector is `jvp (fun x => ∇ f x) x v`, or `∇ (fun x => ⟪∇ f x, v⟫) x`. The inner derivative's
+operations must then be differentiable twice over. That asks the same as for `∇`, except that
+`Real.sqrt x` needs `0 < x`, since the derivative of `Real.sqrt` divides by `2 √x`. `positivity`
+proves it for `Real.sqrt (‖x‖₂² + 1)`, and `differentiable_by` otherwise. `diffAt_back` and
+`diffAt_tan` prove, for every program, that its backward pass and tangent are then differentiable.
+A third derivative is not compiled.
+
+```lean
+@[jit] def hvp (x v : ℝ^[3]) : ℝ^[3] :=
+  jvp (fun x => ∇ (fun x => ∑ i, Real.exp (x i)) x) x v
+```
+
 ## Several results
 
 A function can return a tuple of tensors, such as `ℝ × ℝ^[2]`. It compiles to one program with
