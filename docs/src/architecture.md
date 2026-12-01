@@ -25,7 +25,7 @@ declare axioms. No trusted layer depends on `Axle/Program` or `Axle/Reify`.
 ## The reifier
 
 To reify is to turn something abstract into data. Lean elaborates a definition into a term built
-from Mathlib's functions, and that term cannot run. The reifier (`Axle/Reify/Reify.lean`) walks it
+from Mathlib's functions, and that term cannot run. The reifier (`Axle/Reify/`) walks it
 and builds a program, an `Expr` that Axle can compile. Some constructs and what they become follow.
 
 | Mathlib term | Program |

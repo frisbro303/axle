@@ -37,11 +37,12 @@ functionality compiles to existing operations and touches neither the trusted ba
 
 ## Adding a construct to `@[jit]`
 
-`@[jit]` compiles a term by one rule per construct (`Axle/Reify/Reify.lean`), each with a lemma
-(`Axle/Reify/Rules.lean`). For a construct existing operations compute, such as `Real.cosh x`, follow these steps.
+`@[jit]` compiles a term by one rule per construct (`Axle/Reify/Structural.lean` for whole tensors,
+`Axle/Reify/Indexed.lean` under index variables), each with a lemma (`Axle/Reify/Rules.lean`). For a construct existing operations compute, such as `Real.cosh x`, follow these steps.
 
 1. Prove the lemma that the expression the rule builds, viewed as Mathlib's types, is the construct.
-2. Add the rule. It must be decided by the shape of the term, without search.
+2. Add the rule, a function given the reifier's recursive calls (`Rec`), and call it from
+   `Axle/Reify/Reify.lean`. It must be decided by the shape of the term, without search.
 3. Add a function using it to `Tests/Jit.lean`, run on XLA, and a row to `docs/src/functions.md`.
 
 The kernel checks what the reifier assembles, so a wrong rule fails rather than miscompiles.

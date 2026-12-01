@@ -67,7 +67,7 @@ open scoped Matrix
 | `Axle/Trusted/Axioms.lean` | Axle's axioms: each operation, programs, XLA |
 | `Axle/Trusted/Runtime` | running on XLA through PJRT, and the C bridge (trusted) |
 | `Axle/Program` | programs (`Expr`, `FOp`, `Program`), the compiler and `Expr.compile_spec`, the backward pass and `back_gradient`, `Program.run` and `Program.xla_eq` |
-| `Axle/Reify` | notation, the reifier (one rule per construct, `Reify.lean`, with lemmas in `Rules.lean`), gradients, `@[jit]` (`Command.lean`) |
+| `Axle/Reify` | notation, the reifier (one rule per construct, in `Structural.lean` for whole tensors and `Indexed.lean` under index variables, with lemmas in `Rules.lean`, dispatched by `Reify.lean`), `∇` and its conditions (`Differentiable.lean`), `@[jit]` (`Command.lean`) |
 | `Tests` | golden texts (`Ops`), runs on XLA (`Run`, `Jit`), and the checks |
 | `docs` | the pages (`src/*.md`) of the mdBook site, its diagrams in Typst, `agents.md`, `build.sh`, and `generate.lean`, which writes the reference, the axioms and `AGENTS.md` |
 | `Bench` | benchmarks, and `render.py` for the README's table and the performance page |
@@ -97,7 +97,8 @@ reference, compiling examples). `docs/src/invariants.md` lists each with what ch
 
 ## Common changes
 
-- A new construct for `@[jit]` needs a rule in `Axle/Reify/Reify.lean`, its lemma in `Rules.lean`, a test
+- A new construct for `@[jit]` needs a rule in `Axle/Reify/Structural.lean` or `Indexed.lean`, taking the
+  recursive calls `Rec` and called from `Reify.lean`, its lemma in `Rules.lean`, a test
   in `Tests/Jit.lean`, a row in `docs/src/functions.md`.
 - A new operation needs `FOp` and `FOp.meaning`, `FOp.emit` and its proof, the backward pass with its
   derivative and where Mathlib's `DifferentiableAt` holds (`UnaryFn.differentiableAt_iff`), and if the
@@ -355,7 +356,7 @@ declare axioms. No trusted layer depends on `Axle/Program` or `Axle/Reify`.
 ### The reifier
 
 To reify is to turn something abstract into data. Lean elaborates a definition into a term built
-from Mathlib's functions, and that term cannot run. The reifier (`Axle/Reify/Reify.lean`) walks it
+from Mathlib's functions, and that term cannot run. The reifier (`Axle/Reify/`) walks it
 and builds a program, an `Expr` that Axle can compile. Some constructs and what they become follow.
 
 | Mathlib term | Program |

@@ -6,7 +6,7 @@ open scoped Matrix
 
 /-! # The rules of the reifier
 
-The reifier (`Axle/Reify/Reify.lean`) builds a program from a Mathlib function, one rule per
+The reifier (`Axle/Reify/`) builds a program from a Mathlib function, one rule per
 construct. Each rule has a lemma here, proven once: the expression the rule builds, viewed as
 Mathlib's types (`Value.view`), is the construct, given that the expressions for its arguments are
 its arguments. The reifier assembles these lemmas into a proof that the program is the function,
