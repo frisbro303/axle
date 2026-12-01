@@ -654,7 +654,7 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
     let gradable := mkApp3 (mkConst ``gradCheck) (shapeE sx) k b
     let gv ← withTransparency .all <| whnf gradable
     unless gv.isConstOf ``Bool.true do
-      unsupported m!"Axle can differentiate only functions without `|·|`, `Real.sqrt`, division by a non-constant, or loops:{indentExpr t}"
+      unsupported m!"Axle cannot show that this function is differentiable at every input, since a `|·|`, `Real.sqrt` or divisor in it may be zero, or it has a loop:{indentExpr t}"
     let hg ← mkExpectedTypeHint (← mkEqRefl (mkConst ``Bool.true))
       (← mkEq gradable (mkConst ``Bool.true))
     let e := mkApp4 (mkConst ``gradE) (shapeE sx) k rx.e b

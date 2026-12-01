@@ -46,7 +46,9 @@ func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tensor<2xf3
 proves it computes Mathlib's gradient where every operation has a derivative. The proof takes the
 derivative along a family of environments in which several variables vary at once, so that a
 shared value, such as a `let`, is computed once and its cotangent flows back through it. `@[jit]`
-checks a decidable sufficient condition, `gradCheck`, inside `f.run_computes`.
+checks a decidable sufficient condition, `gradCheck`, inside `f.run_computes`. It includes that
+every `|·|`, `Real.sqrt` and divisor is never zero, whatever the inputs, which a sign analysis
+(`sgnOf`) shows and `sgnOf_holds` proves.
 
 ## Axle's axioms
 

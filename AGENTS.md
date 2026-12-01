@@ -277,8 +277,13 @@ weights `W`.
 `@[jit]` compiles `∇` by reverse-mode differentiation, proven to be Mathlib's gradient where every
 operation has a derivative. A `let` or a square inside the function is computed once and shared by
 the backward pass. The backward pass is simplified before it is compiled, so it adds no zeros
-and multiplies by no ones (`Expr.simp`, proven to compute the same function). It differentiates only functions without `|·|`, `Real.sqrt`, division by a
-non-constant, or loops, and rejects others.
+and multiplies by no ones (`Expr.simp`, proven to compute the same function). 
+`|·|`, `Real.sqrt` and division have no derivative where their argument, or the divisor, is zero.
+`@[jit]` differentiates a function with them when it can show that this never happens, whatever the
+inputs, by a sign analysis proven sound (`sgnOf_holds`). It knows that constants of one sign,
+`Real.exp`, squares and `‖x‖₂²` have a sign, and so do sums, products and quotients of positive or
+nonnegative values. So `Real.sqrt (‖x‖₂² + 1)` and `Real.exp a / (1 + Real.exp a)` are
+differentiated, and `|x i|` is not. A function with a loop is not differentiated either.
 
 ### Errors
 
@@ -396,7 +401,9 @@ func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tensor<2xf3
 proves it computes Mathlib's gradient where every operation has a derivative. The proof takes the
 derivative along a family of environments in which several variables vary at once, so that a
 shared value, such as a `let`, is computed once and its cotangent flows back through it. `@[jit]`
-checks a decidable sufficient condition, `gradCheck`, inside `f.run_computes`.
+checks a decidable sufficient condition, `gradCheck`, inside `f.run_computes`. It includes that
+every `|·|`, `Real.sqrt` and divisor is never zero, whatever the inputs, which a sign analysis
+(`sgnOf`) shows and `sgnOf_holds` proves.
 
 ### Axle's axioms
 
@@ -1118,11 +1125,30 @@ outside their binder, other than `x`.
 #### `Axle.Gradable`
 
 ```lean
-Axle.Gradable {t : Axle.Shape} : Axle.Expr t → Bool
+Axle.Gradable (Γ : Axle.Signs) {t : Axle.Shape} : Axle.Expr t → Bool
 ```
 
-A program whose gradient the reifier compiles, made of operations and shared values, with no
-absolute value, square root or sign, and dividing only by nonzero constants.
+A program whose gradient the reifier compiles: made of operations and shared values, taking
+the absolute value, square root or sign only of values that are never zero, and dividing only by
+values that are never zero, as `sgnOf` shows, with `Γ` for the values `share` names.
+
+#### `Axle.sgnOf`
+
+```lean
+Axle.sgnOf (Γ : Axle.Signs) {s : Axle.Shape} : Axle.Expr s → Axle.Sgn
+```
+
+What is known of every entry of `e`, whatever its inputs, with `Γ` for the values `share`
+names.
+
+#### `Axle.sgnOf_holds`
+
+```lean
+Axle.sgnOf_holds (Γ : Axle.Signs) (ρ : Axle.NEnv) (hΓ : Γ.Holds ρ) {s : Axle.Shape}
+  (e : Axle.Expr s) (i : Axle.Index s) : (Axle.sgnOf Γ e).Holds (Axle.Expr.eval ρ e i)
+```
+
+
 
 #### `Axle.StableHLO.Op.meaning`
 

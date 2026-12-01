@@ -88,8 +88,25 @@ noncomputable def sq (v : ℝ^[3]) : ℝ := ⟪v, v⟫
   IO.println (repr (← step.run (ft := .f64) (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 2])
     (.ofList [1, 1, 1])))
 
+/-! `|·|`, `Real.sqrt` and division are differentiated where their arguments are never zero, which
+a sign analysis shows from how they are built: here `‖x‖₂² + 1` and `1 + Real.exp (x i)` are
+positive. -/
+
+@[jit] def dnorm (x : ℝ^[3]) : ℝ^[3] := ∇ (fun x => Real.sqrt (‖x‖₂² + 1)) x
+
+@[jit] def dsigmoid (x : ℝ^[3]) : ℝ^[3] :=
+  ∇ (fun x => ∑ i, Real.exp (x i) / (1 + Real.exp (x i))) x
+
+/-- info: [0.000000, 0.408248, 0.816497] -/
+#guard_msgs in #eval do IO.println (repr (← dnorm.run (ft := .f64) (.ofList [0, 1, 2])))
+
+/-- info: [0.250000, 0.196612, 0.104994] -/
+#guard_msgs in #eval do IO.println (repr (← dsigmoid.run (ft := .f64) (.ofList [0, 1, 2])))
+
+/-! `|x i|` can be zero, where it has no derivative, so its gradient is rejected. -/
+
 /--
-error: Axle can differentiate only functions without `|·|`, `Real.sqrt`, division by a non-constant, or loops:
+error: Axle cannot show that this function is differentiable at every input, since a `|·|`, `Real.sqrt` or divisor in it may be zero, or it has a loop:
   ∇ (fun x => ∑ i, |x i|) x
 
 `@[jit]` compiles the constructs listed at https://frisbro303.github.io/axle/functions.html
