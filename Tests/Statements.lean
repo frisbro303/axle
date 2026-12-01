@@ -91,6 +91,29 @@ info: @Axle.Reify.grad_view : ∀ {Γ : Axle.Ctx} (ρ : Axle.Env Γ) (s : Axle.S
 #guard_msgs in #check @Axle.Reify.grad_view
 
 /--
+info: @Axle.tan_spec : ∀ {W : Type} [inst : NormedAddCommGroup W] [inst_1 : NormedSpace ℝ W] {Γ Δ : Axle.Ctx}
+  (F : Axle.Family W Δ) (f : Axle.Rename Γ Δ) (dw : W)
+  (T : {s : Axle.Shape} → Axle.Idx Γ (Axle.Kind.tensor s) → Axle.Expr Δ s),
+  (∀ {s : Axle.Shape} (y : Axle.Idx Γ (Axle.Kind.tensor s)), Axle.Expr.eval (F.E F.w0) (T y) = (F.D (f y)) dw) →
+    ∀ {t : Axle.Shape} (e : Axle.Expr Γ t),
+      Axle.Supported e = true →
+        Axle.DiffAt (Axle.Env.pull (fun {k} => f) (F.E F.w0)) e → Axle.TanSpec F (fun {k} => f) dw (fun {s} => T) e
+-/
+#guard_msgs in #check @Axle.tan_spec
+
+/--
+info: @Axle.Reify.jvp_view : ∀ {Γ : Axle.Ctx} (ρ : Axle.Env Γ) (s t : Axle.Shape) (a dv : Axle.Expr Γ s)
+  (b : Axle.Expr (Axle.Kind.tensor s :: Γ) t) (X V : Axle.View s) (φ : Axle.View s → Axle.View t),
+  (Axle.Expr.eval ρ a).view = X →
+    (Axle.Expr.eval ρ dv).view = V →
+      (∀ (u : Axle.Value s), (Axle.Expr.eval (u, ρ) b).view = φ u.view) →
+        Axle.Supported b = true →
+          Axle.DiffAt (Axle.Expr.eval ρ a, ρ) b →
+            (Axle.Expr.eval ρ (Axle.Reify.jvpE s t a dv b)).view = Axle.jvpView φ X V
+-/
+#guard_msgs in #check @Axle.Reify.jvp_view
+
+/--
 info: @Axle.nabla_vector : ∀ {n : ℕ} (f : (Fin n → ℝ) → ℝ) (x : Fin n → ℝ), ∇ f x = fun j => (fderiv ℝ f x) (Pi.single j 1)
 -/
 #guard_msgs in #check @Axle.nabla_vector

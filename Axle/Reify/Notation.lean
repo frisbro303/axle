@@ -131,4 +131,33 @@ theorem nabla_vector {n : ℕ} (f : (Fin n → ℝ) → ℝ) (x : Fin n → ℝ)
     exact Pi.single_eq_of_ne (show ((k, ()) : Fin n × Unit) ≠ (j, ()) from
       fun h => hk (congrArg Prod.fst h)) 1
 
+/-- The derivative of a function of tensors of shape `s` to tensors of shape `t`, read as Mathlib's
+types, at `x` along `v`. -/
+noncomputable def jvpView {s t : Shape} (f : View s → View t) (x v : View s) : View t :=
+  Value.view (fderiv ℝ (fun w : Value s => Value.ofView (f w.view)) (Value.ofView x) (Value.ofView v))
+
+/-- `jvp f x v` is the derivative of `f` at `x` along `v`, Mathlib's `fderiv ℝ f x v`, for `x`, `v`
+and `f x` tensors of any shape, real numbers, vectors, matrices or tensors of higher rank. Where `f`
+is not differentiable, Mathlib's derivative, and so this, is `0`. -/
+noncomputable def jvp {α β : Type} {s t : Shape} [HasShape α s] [HasShape β t] (f : α → β)
+    (x v : α) : β :=
+  HasShape.ofView (jvpView (fun w => HasShape.toView (f (HasShape.ofView w))) (HasShape.toView x)
+    (HasShape.toView v))
+
+/-- On vectors, `jvp f x v` is Mathlib's `fderiv ℝ f x v`. -/
+theorem jvp_vector {m n : ℕ} (f : (Fin n → ℝ) → (Fin m → ℝ)) (x v : Fin n → ℝ) :
+    jvp f x v = fderiv ℝ f x v := by
+  show Value.view (fderiv ℝ ((viewCLE m).symm ∘ f ∘ viewCLE n) (Value.ofView (s := [n]) x)
+    (Value.ofView (s := [n]) v)) = _
+  rw [ContinuousLinearEquiv.comp_fderiv, ContinuousLinearEquiv.comp_right_fderiv]
+  rfl
+
+/-- On a function of a vector to a number, `jvp f x v` is Mathlib's `fderiv ℝ f x v`. -/
+theorem jvp_scalar {n : ℕ} (f : (Fin n → ℝ) → ℝ) (x v : Fin n → ℝ) :
+    jvp f x v = fderiv ℝ f x v := by
+  show Value.view (s := []) (fderiv ℝ ((ContinuousLinearEquiv.funUnique Unit ℝ ℝ).symm ∘ f ∘ viewCLE n)
+    (Value.ofView (s := [n]) x) (Value.ofView (s := [n]) v)) = _
+  rw [ContinuousLinearEquiv.comp_fderiv, ContinuousLinearEquiv.comp_right_fderiv]
+  rfl
+
 end Axle

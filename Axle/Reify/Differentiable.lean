@@ -158,13 +158,14 @@ def substConds (before : Nat) (xs vs : Array Lean.Expr) : M Unit := do
     return { c with goal := ← subst c.goal, imp := ← subst c.imp }
   modify fun st => { st with conds }
 
-/-- For `∇` in the term `t`, of the program `b` with the variable of `∇` innermost, in the context
+/-- For `∇` or `jvp` in the term `t`, of the program `b` of shape `out` with the variable
+differentiated innermost, in the context
 `Γu` and environment `ρu`, where that variable's view `w` is the user's variable `wName : wTy`:
 check that `b` can be differentiated, prove the conditions recorded inside it, and prove that `b`
 is differentiable at its inputs (`DiffAt ρu b`). -/
-def gradDiffAt (t : Lean.Expr) (Γ : Lean.Expr) (sx : List Nat) (Γu ρu b w : Lean.Expr) (wName : Name)
+def gradDiffAt (t : Lean.Expr) (out : List Nat) (Γu ρu b w : Lean.Expr) (wName : Name)
     (wTy : Lean.Expr) : M Lean.Expr := do
-  let gv ← withTransparency .all <| whnf (mkApp3 (mkConst ``gradCheck) Γ (shapeE sx) b)
+  let gv ← withTransparency .all <| whnf (mkApp3 (mkConst ``Supported) Γu (shapeE out) b)
   unless gv.isConstOf ``Bool.true do
     unsupported m!"Axle cannot differentiate a function with a loop:{indentExpr t}"
   let (found, left) ← proveConds (← get).conds w wName wTy
@@ -173,7 +174,7 @@ def gradDiffAt (t : Lean.Expr) (Γ : Lean.Expr) (sx : List Nat) (Γu ρu b w : L
     unsupported m!"Axle differentiates `|x|` and `Real.sqrt x` where `x ≠ 0`, and `x / y` where `y ≠ 0`. For{indentExpr t}\n`positivity` did not prove{goals}\n\nProve it with `differentiable_by` after the definition."
   let hd ← try diffAtProof found Γu ρu b 100000
     catch _ => unsupported m!"Axle cannot differentiate{indentExpr t}"
-  mkExpectedTypeHint hd (mkApp4 (mkConst ``DiffAt) Γu ρu (shapeE []) b)
+  mkExpectedTypeHint hd (mkApp4 (mkConst ``DiffAt) Γu ρu (shapeE out) b)
 
 /-- `∇ φ x`, the term `t`, with `rec` the reifier's recursive calls: the backward pass of `φ`'s
 program, proven to compute the gradient (`grad_view`), once `φ`'s operations are proven
@@ -201,7 +202,7 @@ def reifyNabla (t : Lean.Expr) (rec : Rec) : M R := do
         unsupported m!"Axle supports `∇` of functions to real numbers only:{indentExpr t}"
       if rb.e.containsFVar u.fvarId! then
         unsupported m!"Axle cannot differentiate{indentExpr t}"
-      let hd ← gradDiffAt t Γ sx (← ctxE) (← read).ρ rb.e w wName wTy
+      let hd ← gradDiffAt t [] (← ctxE) (← read).ρ rb.e w wName wTy
       return (rb.e, ← mkLambdaFVars #[u] rb.pf, ← mkLambdaFVars #[u] hd)
   modify fun st => { st with conds := saved }
   let gradable := mkApp3 (mkConst ``gradCheck) Γ (shapeE sx) b
@@ -211,5 +212,43 @@ def reifyNabla (t : Lean.Expr) (rec : Rec) : M R := do
   let hdA := hd.beta #[mkApp4 (mkConst ``Axle.Expr.eval) Γ ρ (shapeE sx) rx.e]
   let pf := mkAppN (mkConst ``grad_view) #[Γ, ρ, shapeE sx, rx.e, b, x, φ, rx.pf, hb, hg, hdA]
   return ⟨sx, e, ← restate sx e pf t⟩
+
+/-- `jvp φ x v`, the term `t`, with `rec` the reifier's recursive calls: the tangent of `φ`'s program
+along `v`, proven to compute the derivative (`jvp_view`), once `φ`'s operations are proven
+differentiable at their inputs (`gradDiffAt`). -/
+def reifyJvp (t : Lean.Expr) (rec : Rec) : M R := do
+  let ρ := (← read).ρ
+  let Γ ← ctxE
+  let (φ, x, v) := (t.getArg! 6, t.getArg! 7, t.getArg! 8)
+  let rx ← rec.closed x
+  let rv ← rec.closed v
+  let sx := rx.dims
+  unless rv.dims == sx do unsupported m!"Axle cannot compile{indentExpr t}"
+  let vecTy := mkApp (mkConst ``Value) (shapeE sx)
+  let (wName, wTy) ← match φ with
+    | .lam n ty _ _ => pure (n, ty)
+    | _ => do pure (`x, (← whnf (← inferType φ)).bindingDomain!)
+  let saved := (← get).conds
+  modify fun st => { st with conds := #[] }
+  let (b, out, hb, hd) ← withLocalDeclD `u vecTy fun u => do
+    let w := mkApp2 (mkConst ``Value.view) (shapeE sx) u
+    withVar (kindT sx) u fun depth => do
+      let leaf : Leaf := ⟨w, depth, ← mkEqRefl w⟩
+      let rb ← withReader (fun c => { c with leaves := c.leaves.push leaf, inGrad := true })
+        (rec.closed (mkApp φ w).headBeta)
+      if rb.e.containsFVar u.fvarId! then
+        unsupported m!"Axle cannot differentiate{indentExpr t}"
+      let hd ← gradDiffAt t rb.dims (← ctxE) (← read).ρ rb.e w wName wTy
+      return (rb.e, rb.dims, ← mkLambdaFVars #[u] rb.pf, ← mkLambdaFVars #[u] hd)
+  modify fun st => { st with conds := saved }
+  let Γu := mkApp3 (mkConst ``List.cons [Level.zero]) (mkConst ``Kind) (kindT sx) Γ
+  let supported := mkApp3 (mkConst ``Supported) Γu (shapeE out) b
+  let hg ← mkExpectedTypeHint (← mkEqRefl (mkConst ``Bool.true))
+    (← mkEq supported (mkConst ``Bool.true))
+  let e := mkAppN (mkConst ``jvpE) #[Γ, shapeE sx, shapeE out, rx.e, rv.e, b]
+  let hdA := hd.beta #[mkApp4 (mkConst ``Axle.Expr.eval) Γ ρ (shapeE sx) rx.e]
+  let pf := mkAppN (mkConst ``jvp_view)
+    #[Γ, ρ, shapeE sx, shapeE out, rx.e, rv.e, b, x, v, φ, rx.pf, rv.pf, hb, hg, hdA]
+  return ⟨out, e, ← restate out e pf t⟩
 
 end Axle.Reify

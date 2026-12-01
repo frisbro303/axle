@@ -125,5 +125,5 @@ end Axle.Tests.Architecture
 
 /-! The check, on the actual sources. -/
 
-/-- info: "27 modules respect the layers" -/
+/-- info: "28 modules respect the layers" -/
 #guard_msgs in #eval Axle.Tests.Architecture.checkArchitecture

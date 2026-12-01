@@ -102,7 +102,7 @@ def reifyClosed (fuel : Nat) (t : Lean.Expr) : M R := do
   if t'.isLambda then return ← reifyT fuel #[] t ds
   unsupported m!"Axle cannot compile{indentExpr t}"
 
-/-- The constructs on whole tensors: names, entries at loop counters, loops, `let`, `∇`, and
+/-- The constructs on whole tensors: names, entries at loop counters, loops, `let`, `∇`, `jvp`, and
 Mathlib's operations on vectors and matrices (`Axle/Reify/Structural.lean`). -/
 def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
   match fuel with
@@ -114,6 +114,7 @@ def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
   if let some r ← loopRule rec' t then return r
   if let some r ← letRule rec' t then return r
   if t.isAppOfArity ``Axle.nabla 5 then return some (← reifyNabla t rec')
+  if t.isAppOfArity ``Axle.jvp 9 then return some (← reifyJvp t rec')
   wholeRule rec' t
 
 end

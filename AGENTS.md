@@ -48,6 +48,8 @@ open scoped Matrix
   every input, so that each operation is differentiable (`DiffAt`). `@[jit]` states these goals in
   the user's terms and tries `positivity`. Others are proven by `differentiable_by tac` after the
   definition, or the declaration fails showing them.
+- `jvp f x v` is Mathlib's `fderiv ℝ f x v` for tensors of any shape, compiled by forward mode (`tan`,
+  `tan_spec`), with the same conditions as `∇`.
 - A function may return a tuple of tensors, `A × B × …`, compiled to one program with several results
   (`Body`, with the `let`s in front of the tuple shared by all of them).
 - `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out, or a tuple of tensors), `f.stablehlo`,
@@ -260,6 +262,7 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
 | `let y := v; e` | `v` computed once |
 | `f^[n] x`, `Fin.foldl n (fun x i => e) x₀` | `n` steps, as one loop |
 | `∇ f x` | the gradient of `f` at `x`, for `x` a vector, a matrix or a tensor of any rank |
+| `jvp f x v` | the derivative of `f` at `x` along `v`, Mathlib's `fderiv ℝ f x v`, for `f x` of any shape |
 | your own definitions | compiled where they are used |
 
 Indices can be read in any order, each at most once. Inside `⊞ i j k => …`, `T[k, i, j]`, `M[i, k]`
@@ -273,6 +276,18 @@ A `⊞ b` whose body has a `let`, a loop or `∇` is compiled once, for one posi
 as a whole (`Expr.vmap`). So `⊞ b => ∇ (fun w => (⟪X b, w⟫ - y b) ^ 2) w` gives the gradient for each
 example as batched operations, and `⊞ b => f^[n] (x₀ b)` runs one loop over a batch of states. The
 body reads the batch through terms `T b`, with `b` last.
+
+### Derivatives along a direction
+
+`jvp f x v` is the derivative of `f` at `x` along `v`, Mathlib's `fderiv ℝ f x v` (`jvp_vector`), for
+`x`, `v` and `f x` tensors of any shape, so it gives the Jacobian of `f` applied to `v`. `@[jit]`
+compiles it by forward-mode differentiation, proven to compute it (`tan_spec`) under the same
+condition as `∇`, that every operation is differentiable at its inputs, with the same goals for
+`|·|`, `Real.sqrt` and division.
+
+```lean
+@[jit] def dExp (x v : ℝ^[3]) : ℝ^[3] := jvp (fun x => ⊞ i => Real.exp (x i)) x v
+```
 
 ### Several results
 
@@ -445,6 +460,9 @@ checks a decidable sufficient condition, `gradCheck`, inside `f.run_computes`. T
 operation is differentiable at its inputs (`DiffAt`) is proven per function, from goals in your
 terms that `positivity` or your `differentiable_by` proves, that every `|·|`, `Real.sqrt` and divisor
 is never zero.
+
+`jvp f x v` compiles to the tangent of forward-mode differentiation (`tan`). `tan_spec` proves it
+computes Mathlib's derivative along `v`, under the same condition.
 
 ### Axle's axioms
 
@@ -865,6 +883,44 @@ Axle.gradView {s : Shape} (f : View s → ℝ) (x : View s) : View s
 The gradient of a function of a tensor of shape `s`, read as Mathlib's types: at each position,
 the derivative of `f` along the tensor that is `1` there and `0` elsewhere.
 
+#### `Axle.jvp`
+
+```lean
+Axle.jvp {α β : Type} {s t : Shape} [HasShape α s] [HasShape β t] (f : α → β)
+  (x v : α) : β
+```
+
+`jvp f x v` is the derivative of `f` at `x` along `v`, Mathlib's `fderiv ℝ f x v`, for `x`, `v`
+and `f x` tensors of any shape, real numbers, vectors, matrices or tensors of higher rank. Where `f`
+is not differentiable, Mathlib's derivative, and so this, is `0`.
+
+#### `Axle.jvp_vector`
+
+```lean
+Axle.jvp_vector {m n : ℕ} (f : (Fin n → ℝ) → Fin m → ℝ) (x v : Fin n → ℝ) :
+  jvp f x v = (fderiv ℝ f x) v
+```
+
+On vectors, `jvp f x v` is Mathlib's `fderiv ℝ f x v`.
+
+#### `Axle.jvp_scalar`
+
+```lean
+Axle.jvp_scalar {n : ℕ} (f : (Fin n → ℝ) → ℝ) (x v : Fin n → ℝ) :
+  jvp f x v = (fderiv ℝ f x) v
+```
+
+On a function of a vector to a number, `jvp f x v` is Mathlib's `fderiv ℝ f x v`.
+
+#### `Axle.jvpView`
+
+```lean
+Axle.jvpView {s t : Shape} (f : View s → View t) (x v : View s) : View t
+```
+
+The derivative of a function of tensors of shape `s` to tensors of shape `t`, read as Mathlib's
+types, at `x` along `v`.
+
 #### `Axle.HasShape`
 
 ```lean
@@ -1166,6 +1222,35 @@ Axle.back_gradient {Γ : Ctx} {sx : Shape} {ρ : Env Γ} {v : Value sx}
 
 **The backward pass computes the gradient** of a scalar program made of operations and shared
 values that are differentiable at their inputs, with respect to its innermost variable.
+
+#### `Axle.tan`
+
+```lean
+Axle.tan {Γ Δ : Ctx} (f : Rename Γ Δ)
+  (T : {s : Shape} → Idx Γ (Kind.tensor s) → Expr Δ s) {t : Shape} :
+  Expr Γ t → Expr Δ t
+```
+
+**The tangent of `e`**, given the tangents `T` of its variables, with `f` renaming its
+variables into theirs. Programs that are not made of operations alone (`Supported`) get `0`.
+
+#### `Axle.tan_spec`
+
+```lean
+Axle.tan_spec {W : Type} [NormedAddCommGroup W] [NormedSpace ℝ W] {Γ Δ : Ctx}
+  (F : Family W Δ) (f : Rename Γ Δ) (dw : W)
+  (T : {s : Shape} → Idx Γ (Kind.tensor s) → Expr Δ s) :
+  (∀ {s : Shape} (y : Idx Γ (Kind.tensor s)),
+      Expr.eval (F.E F.w0) (T y) = (F.D (f y)) dw) →
+    ∀ {t : Shape} (e : Expr Γ t),
+      Supported e = true →
+        DiffAt (Env.pull (fun {k} => f) (F.E F.w0)) e →
+          TanSpec F (fun {k} => f) dw (fun {s} => T) e
+```
+
+**The tangent computes the derivative along the direction**, along every family of
+environments, for every program made of operations and shared values that are differentiable at
+their inputs, given that the tangents of its variables are their derivatives.
 
 #### `Axle.DiffAt`
 

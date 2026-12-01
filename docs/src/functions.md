@@ -40,6 +40,7 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
 | `let y := v; e` | `v` computed once |
 | `f^[n] x`, `Fin.foldl n (fun x i => e) x₀` | `n` steps, as one loop |
 | `∇ f x` | the gradient of `f` at `x`, for `x` a vector, a matrix or a tensor of any rank |
+| `jvp f x v` | the derivative of `f` at `x` along `v`, Mathlib's `fderiv ℝ f x v`, for `f x` of any shape |
 | your own definitions | compiled where they are used |
 
 Indices can be read in any order, each at most once. Inside `⊞ i j k => …`, `T[k, i, j]`, `M[i, k]`
@@ -53,6 +54,18 @@ A `⊞ b` whose body has a `let`, a loop or `∇` is compiled once, for one posi
 as a whole (`Expr.vmap`). So `⊞ b => ∇ (fun w => (⟪X b, w⟫ - y b) ^ 2) w` gives the gradient for each
 example as batched operations, and `⊞ b => f^[n] (x₀ b)` runs one loop over a batch of states. The
 body reads the batch through terms `T b`, with `b` last.
+
+## Derivatives along a direction
+
+`jvp f x v` is the derivative of `f` at `x` along `v`, Mathlib's `fderiv ℝ f x v` (`jvp_vector`), for
+`x`, `v` and `f x` tensors of any shape, so it gives the Jacobian of `f` applied to `v`. `@[jit]`
+compiles it by forward-mode differentiation, proven to compute it (`tan_spec`) under the same
+condition as `∇`, that every operation is differentiable at its inputs, with the same goals for
+`|·|`, `Real.sqrt` and division.
+
+```lean
+@[jit] def dExp (x v : ℝ^[3]) : ℝ^[3] := jvp (fun x => ⊞ i => Real.exp (x i)) x v
+```
 
 ## Several results
 

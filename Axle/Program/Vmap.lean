@@ -43,11 +43,6 @@ inductive Batch (n : ℕ) : Ctx → Ctx → Type
   /-- The innermost variable, one tensor per position. -/
   | batch {Γ Γ' : Ctx} {s : Shape} : Batch n Γ Γ' → Batch n (.tensor s :: Γ) (.tensor (n :: s) :: Γ')
 
-/-- A variable of `k' :: Γ`: the innermost, of kind `k'`, or one of `Γ`. -/
-def Idx.split : {Γ : Ctx} → {k k' : Kind} → Idx (k' :: Γ) k → PSum (k' = k) (Idx Γ k)
-  | _, _, _, .here => .inl rfl
-  | _, _, _, .there y => .inr y
-
 /-- A variable holding a tensor, in the batch: a batch of tensors, or one tensor for all. -/
 def Batch.var {n : ℕ} : {Γ Γ' : Ctx} → Batch n Γ Γ' → {s : Shape} → Idx Γ (.tensor s) →
     Expr Γ' (n :: s)

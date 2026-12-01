@@ -99,6 +99,11 @@ inductive Idx : Ctx → Kind → Type
   | [] => Unit
   | k :: Γ => k.Val × Env Γ
 
+/-- A variable of `k' :: Γ`: the innermost, of kind `k'`, or one of `Γ`. -/
+def Idx.split : {Γ : Ctx} → {k k' : Kind} → Idx (k' :: Γ) k → PSum (k' = k) (Idx Γ k)
+  | _, _, _, .here => .inl rfl
+  | _, _, _, .there y => .inr y
+
 /-- `ρ`, with the value `v` of one more variable in front. -/
 abbrev Env.push {Γ : Ctx} {k : Kind} (v : k.Val) (ρ : Env Γ) : Env (k :: Γ) := (v, ρ)
 

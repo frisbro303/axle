@@ -83,6 +83,36 @@ for all of them. -/
 #guard_msgs in #eval do
   IO.println (repr (← lossAndGrad.run (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 2]) (.ofList [1, 1, 1])))
 
+/-! Forward mode: `jvp f x v` is Mathlib's derivative of `f` at `x` along `v`, compiled to the tangent
+of `f`'s program, proven to compute it. -/
+
+@[jit] def dLinear (X : ℝ^[3, 2]) (w v : ℝ^[2]) : ℝ^[3] := jvp (fun w => X * w) w v
+
+@[jit] def dExp (x v : ℝ^[3]) : ℝ^[3] := jvp (fun x => ⊞ i => Real.exp (x i)) x v
+
+@[jit] def dSoft (x v : ℝ^[3]) : ℝ^[3] := jvp (fun x => ⊞ i => Real.sqrt (x i ^ 2 + 1)) x v
+
+@[jit] def dLossAlong (X : ℝ^[3, 2]) (w v : ℝ^[2]) (y : ℝ^[3]) : ℝ := jvp (fun w => loss X w y) w v
+
+/-- info: [1.000000, 2.000000, 3.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← dLinear.run (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 2]) (.ofList [1, 2])))
+
+/-- info: [1.000000, 2.718282, 7.389056] -/
+#guard_msgs in #eval do
+  IO.println (repr (← dExp.run (ft := .f64) (.ofList [0, 1, 2]) (.ofList [1, 1, 1])))
+
+/-- info: [0.000000, 0.707107, 0.894427] -/
+#guard_msgs in #eval do
+  IO.println (repr (← dSoft.run (ft := .f64) (.ofList [0, 1, 2]) (.ofList [1, 1, 1])))
+
+/-! Along `v`, the derivative of `loss` is its gradient, `[4, 6]`, paired with `v`. -/
+
+/-- info: [10.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← dLossAlong.run (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 2]) (.ofList [1, 1])
+    (.ofList [1, 1, 1])))
+
 /-- A step of gradient descent. -/
 @[jit] def step (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ^[2] :=
   w - (0.1 : ℝ) • ∇ (fun w => loss X w y) w

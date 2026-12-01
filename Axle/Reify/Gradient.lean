@@ -1,6 +1,7 @@
 import Axle.Reify.Rules
 import Axle.Reify.Notation
 import Axle.Program.GradCorrect
+import Axle.Program.Forward
 import Axle.Program.Simp
 
 /-! # Gradients of reified functions
@@ -132,6 +133,52 @@ theorem grad_view {Γ : Ctx} (ρ : Env Γ) (s : Shape) (a : Expr Γ s) (b : Expr
   have : (fun w : Value s => Expr.eval (w, ρ) b ()) = fun w => φ w.view :=
     funext hb
   rw [this, view_gradientOf, ha]
+
+/-- The tangents for `jvp f a dv`: `dv` for `f`'s argument, the innermost variable, and `0` for the
+others. -/
+def jvpTangents {Γ : Ctx} {s : Shape} (dv : Expr Γ s) :
+    ∀ {r : Shape}, Idx (.tensor s :: Γ) (.tensor r) → Expr (.tensor s :: Γ) r :=
+  fun x => match x.split with
+    | .inl h => (Kind.tensor.inj h) ▸ dv.weaken
+    | .inr _ => .cst _ 0
+
+/-- `jvp f a dv` compiled: `a` shared, and the tangent of `f`'s expression `b`, in which the shared
+`a` is the innermost variable, along `dv`, simplified (`Expr.simp`). -/
+def jvpE {Γ : Ctx} (s t : Shape) (a dv : Expr Γ s) (b : Expr (.tensor s :: Γ) t) : Expr Γ t :=
+  Expr.share a (tan (fun y => y) (jvpTangents dv) b).simp
+
+theorem jvp_view {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s) (b : Expr (.tensor s :: Γ) t)
+    (X V : View s) (φ : View s → View t) (ha : (a.eval ρ).view = X) (hv : (dv.eval ρ).view = V)
+    (hb : ∀ u : Value s, (b.eval (u, ρ)).view = φ u.view)
+    (hg : Supported b = true) (hd : DiffAt (a.eval ρ, ρ) b) :
+    ((jvpE s t a dv b).eval ρ).view = jvpView φ X V := by
+  let F := Family.single ρ (a.eval ρ)
+  have hT : ∀ {r : Shape} (y : Idx (.tensor s :: Γ) (.tensor r)),
+      (jvpTangents dv y).eval (F.E F.w0) = F.D ((fun y => y) y) (dv.eval ρ) := by
+    intro r y
+    cases y with
+    | here => exact Expr.eval_weaken (k := .tensor s) dv ρ (a.eval ρ)
+    | there y =>
+      show (Expr.cst _ 0).eval (F.E F.w0) = 0
+      funext i
+      simp
+  obtain ⟨D, hD, ht⟩ := tan_spec F (fun y => y) (dv.eval ρ) (jvpTangents dv) hT b hg
+    (by rw [show F.E F.w0 = (a.eval ρ, ρ) from rfl, Env.pull_id]; exact hd)
+  have hf : (fun w : Value s => Value.ofView (φ w.view)) = fun w => b.eval (w, ρ) := by
+    funext w
+    rw [← hb w, Value.ofView_view]
+  have hD' : HasFDerivAt (fun w : Value s => b.eval (w, ρ)) (ContinuousLinearMap.pi D) (a.eval ρ) :=
+    hasFDerivAt_pi.2 fun i => by
+      have := hD i
+      simp only [F, Family.single, Env.pull_id] at this
+      exact this
+  show (Expr.eval (a.eval ρ, ρ) (tan (fun y => y) (jvpTangents dv) b).simp).view = _
+  rw [Expr.simp_eval]
+  unfold jvpView
+  rw [hf, ← ha, ← hv, Value.ofView_view, Value.ofView_view, hD'.fderiv]
+  congr 1
+  funext i
+  exact ht i
 
 end Reify
 

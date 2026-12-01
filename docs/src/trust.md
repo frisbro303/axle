@@ -53,6 +53,9 @@ operation is differentiable at its inputs (`DiffAt`) is proven per function, fro
 terms that `positivity` or your `differentiable_by` proves, that every `|·|`, `Real.sqrt` and divisor
 is never zero.
 
+`jvp f x v` compiles to the tangent of forward-mode differentiation (`tan`). `tan_spec` proves it
+computes Mathlib's derivative along `v`, under the same condition.
+
 ## Axle's axioms
 
 The axioms are in `Axle/Trusted/Axioms.lean`, in three parts.
