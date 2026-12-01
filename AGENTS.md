@@ -316,6 +316,9 @@ as it builds it, and names the lemma and the term where it went wrong. Please re
 
 - Sizes must be numbers. Loops are limited to 2³¹ steps, since their counter is a 32-bit integer.
 - `f X w y` with real arguments cannot be evaluated in Lean. `f.run` is how it runs.
+- `∇` needs every `|x|` and `Real.sqrt x` inside it to have `x ≠ 0`, and every divisor to be nonzero,
+  at every input. Where that is false, as for an L1 loss `∑ i, |r i|`, use a smooth version such as
+  `Real.sqrt (r i ^ 2 + ε)`, which `positivity` proves differentiable.
 - Results are exact in the theorems and rounded on XLA. [Trust](https://frisbro303.github.io/axle/trust.html) lists where they
   differ.
 
