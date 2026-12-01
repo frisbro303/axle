@@ -312,4 +312,20 @@ theorem Exprs.compile_specOK {r : List TensorType} : {Γc : Ctx} → {ss : List 
 
 end
 
+/-- The kinds of StableHLO operation a body compiles to. -/
+def Body.kinds : {Γ : Ctx} → {outs : List Shape} → Body Γ outs → List OpKind
+  | _, _, .ret es => Exprs.kinds es
+  | _, _, .share v b => v.kinds ++ b.kinds
+
+/-- **The operations of a compiled body compute their meanings**, if its kinds are `OK`. -/
+theorem Body.compile_specOK : {Γc : Ctx} → {outs : List Shape} → (b : Body Γc outs) →
+    (Γ : Scope) → (σ : VarMap ft Γc Γ) → KindsOK b.kinds → {p : Prog Γ (outs.map (ty ft))} →
+    b.compile ft Γ σ = some p → p.SpecOK
+  | _, _, .ret es, Γ, σ, hk, _, h => Exprs.compile_specOK es Γ σ hk (fun _ _ _ _ hq => by
+      simp only [Option.some.injEq] at hq
+      subst hq
+      trivial) h
+  | _, _, .share v b, Γ, σ, hk, _, h =>
+    Expr.compile_specOK v Γ σ hk.left (fun Δ _ _ _ hp => Body.compile_specOK b Δ _ hk.right hp) h
+
 end Axle

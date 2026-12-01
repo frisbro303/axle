@@ -48,7 +48,9 @@ open scoped Matrix
   every input, so that each operation is differentiable (`DiffAt`). `@[jit]` states these goals in
   the user's terms and tries `positivity`. Others are proven by `differentiable_by tac` after the
   definition, or the declaration fails showing them.
-- `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out), `f.stablehlo`,
+- A function may return a tuple of tensors, `A × B × …`, compiled to one program with several results
+  (`Body`, with the `let`s in front of the tuple shared by all of them).
+- `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out, or a tuple of tensors), `f.stablehlo`,
   `f.program`, `f.run_computes` (the program is `f`, standard axioms only), `f.run_spec` (what
   `f.run` returns is `f`, from Axle's axioms) and `f.compiles` (`f.run` does not fail before
   reaching XLA).

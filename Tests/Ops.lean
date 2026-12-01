@@ -22,51 +22,51 @@ def v1 {Γ : Ctx} {k : Kind} {s : Shape} : Expr (k :: .tensor s :: Γ) s := .var
 def v2 {Γ : Ctx} {k k' : Kind} {s : Shape} : Expr (k :: k' :: .tensor s :: Γ) s :=
   .var (.there (.there .here))
 
-def opConst : Program [] [2] := ⟨.cst [2] (1 / 2)⟩
-def opEye : Program [] [2, 2] := ⟨.op (.eye 2) .nil⟩
-def opNeg : Program [[2]] [2] := ⟨.un .negate v0⟩
-def opAbs : Program [[2]] [2] := ⟨.un .abs v0⟩
-def opSqrt : Program [[2]] [2] := ⟨.un .sqrt v0⟩
-def opExp : Program [[2]] [2] := ⟨.un .exponential v0⟩
-def opSign : Program [[2]] [2] := ⟨.un .sign v0⟩
-def opAdd : Program [[2], [2]] [2] := ⟨.bin .add v0 v1⟩
-def opSub : Program [[2], [2]] [2] := ⟨.bin .subtract v0 v1⟩
-def opMul : Program [[2], [2]] [2] := ⟨.bin .multiply v0 v1⟩
-def opDiv : Program [[2], [2]] [2] := ⟨.bin .divide v0 v1⟩
-def opScale : Program [[], [2]] [2] :=
-  ⟨.bin .multiply (.op (.broadcast [2] []) (.cons v0 .nil)) v1⟩
-def opMatmul : Program [[2, 3], [3, 4]] [2, 4] :=
-  ⟨.op (.contract [] [2] [3] [4]) (.cons v0 (.cons v1 .nil))⟩
-def opMulVec : Program [[2, 3], [3]] [2] :=
-  ⟨.op (.contract [] [2] [3] []) (.cons v0 (.cons v1 .nil))⟩
-def opDot : Program [[3], [3]] [] := ⟨.op (.contract [] [] [3] []) (.cons v0 (.cons v1 .nil))⟩
-def opTranspose : Program [[2, 3]] [3, 2] := ⟨.op (.transpose [] [2] [3]) (.cons v0 .nil)⟩
-def opSum : Program [[2, 3]] [] := ⟨.op (.sum [] [2, 3]) (.cons v0 .nil)⟩
-def opReshape : Program [[2, 3]] [6] := ⟨.op (.reshape [2, 3] [6] rfl) (.cons v0 .nil)⟩
+def opConst : Program [] [[2]] := .one (.cst [2] (1 / 2))
+def opEye : Program [] [[2, 2]] := .one (.op (.eye 2) .nil)
+def opNeg : Program [[2]] [[2]] := .one (.un .negate v0)
+def opAbs : Program [[2]] [[2]] := .one (.un .abs v0)
+def opSqrt : Program [[2]] [[2]] := .one (.un .sqrt v0)
+def opExp : Program [[2]] [[2]] := .one (.un .exponential v0)
+def opSign : Program [[2]] [[2]] := .one (.un .sign v0)
+def opAdd : Program [[2], [2]] [[2]] := .one (.bin .add v0 v1)
+def opSub : Program [[2], [2]] [[2]] := .one (.bin .subtract v0 v1)
+def opMul : Program [[2], [2]] [[2]] := .one (.bin .multiply v0 v1)
+def opDiv : Program [[2], [2]] [[2]] := .one (.bin .divide v0 v1)
+def opScale : Program [[], [2]] [[2]] :=
+  .one (.bin .multiply (.op (.broadcast [2] []) (.cons v0 .nil)) v1)
+def opMatmul : Program [[2, 3], [3, 4]] [[2, 4]] :=
+  .one (.op (.contract [] [2] [3] [4]) (.cons v0 (.cons v1 .nil)))
+def opMulVec : Program [[2, 3], [3]] [[2]] :=
+  .one (.op (.contract [] [2] [3] []) (.cons v0 (.cons v1 .nil)))
+def opDot : Program [[3], [3]] [[]] := .one (.op (.contract [] [] [3] []) (.cons v0 (.cons v1 .nil)))
+def opTranspose : Program [[2, 3]] [[3, 2]] := .one (.op (.transpose [] [2] [3]) (.cons v0 .nil))
+def opSum : Program [[2, 3]] [[]] := .one (.op (.sum [] [2, 3]) (.cons v0 .nil))
+def opReshape : Program [[2, 3]] [[6]] := .one (.op (.reshape [2, 3] [6] rfl) (.cons v0 .nil))
 
 /-- Matrix products of two batches of matrices, one per batch position. -/
-def opBatchMatmul : Program [[5, 2, 3], [5, 3, 4]] [5, 2, 4] :=
-  ⟨.op (.contract [5] [2] [3] [4]) (.cons v0 (.cons v1 .nil))⟩
+def opBatchMatmul : Program [[5, 2, 3], [5, 3, 4]] [[5, 2, 4]] :=
+  .one (.op (.contract [5] [2] [3] [4]) (.cons v0 (.cons v1 .nil)))
 
 /-- A batch of matrices, each transposed. -/
-def opBatchTranspose : Program [[5, 2, 3]] [5, 3, 2] := ⟨.op (.transpose [5] [2] [3]) (.cons v0 .nil)⟩
+def opBatchTranspose : Program [[5, 2, 3]] [[5, 3, 2]] := .one (.op (.transpose [5] [2] [3]) (.cons v0 .nil))
 
 /-- `M x + b`. -/
-def affine : Program [[2, 2], [2], [2]] [2] :=
-  ⟨.bin .add (.op (.contract [] [2] [2] []) (.cons v0 (.cons v1 .nil))) v2⟩
+def affine : Program [[2, 2], [2], [2]] [[2]] :=
+  .one (.bin .add (.op (.contract [] [2] [2] []) (.cons v0 (.cons v1 .nil))) v2)
 
 /-- `y ← y + Xᵢ`: a loop over the rows of a matrix. -/
-def rowSum : Program [[3, 2]] [2] :=
-  ⟨.loop 3 (.cst [2] 0) (.bin .add v1 (.index (v2 (s := [3, 2])) .here))⟩
+def rowSum : Program [[3, 2]] [[2]] :=
+  .one (.loop 3 (.cst [2] 0) (.bin .add v1 (.index (v2 (s := [3, 2])) .here)))
 
 /-- `y ← y + tᵢ`: a loop over the entries of a vector. -/
-def runningSum : Program [[5], []] [] :=
-  ⟨.loop 5 v1 (.bin .add v1 (.index (v2 (s := [5])) .here))⟩
+def runningSum : Program [[5], []] [[]] :=
+  .one (.loop 5 v1 (.bin .add v1 (.index (v2 (s := [5])) .here)))
 
 /-- `v ⊙ v` computed once and used twice. -/
-def shared : Program [[3]] [] :=
-  ⟨.share (t := [3]) (.bin .multiply v0 v0)
-    (.bin .add (.op (.sum [] [3]) (.cons v0 .nil)) (.op (.contract [] [] [3] []) (.cons v0 (.cons v0 .nil))))⟩
+def shared : Program [[3]] [[]] :=
+  .one (.share (t := [3]) (.bin .multiply v0 v0)
+    (.bin .add (.op (.sum [] [3]) (.cons v0 .nil)) (.op (.contract [] [] [3] []) (.cons v0 (.cons v0 .nil)))))
 
 /-! ## Each operation -/
 
@@ -418,9 +418,14 @@ def exprsKinds {Γ : Ctx} {ss : List Shape} : Exprs Γ ss → List String
 
 end
 
+/-- The kinds in a body. -/
+def bodyKinds {Γ : Ctx} {outs : List Shape} : Body Γ outs → List String
+  | .ret es => exprsKinds es
+  | .share v b => "share" :: exprKinds v ++ bodyKinds b
+
 /-- The kinds of a program, as an expression and, compiled, in StableHLO. -/
-def kinds {ins : List Shape} {out : Shape} (P : Program ins out) : List String × List String :=
-  (exprKinds P.body, match P.compile .f32 with | some p => progKinds p | none => [])
+def kinds {ins outs : List Shape} (P : Program ins outs) : List String × List String :=
+  (bodyKinds P.body, match P.compile .f32 with | some p => progKinds p | none => [])
 
 /-- Every program above. -/
 def golden : List (List String × List String) :=

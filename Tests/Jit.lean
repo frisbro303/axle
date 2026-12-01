@@ -72,6 +72,17 @@ noncomputable def sq (v : ℝ^[3]) : ℝ := ⟪v, v⟫
 
 @[jit] def dsum (x : ℝ^[3]) : ℝ^[3] := ∇ (fun x => ∑ i, (Real.exp (x i) / 2 + x i ^ 2)) x
 
+/-! Several results, one program: a tuple of tensors, with the `let`s in front of it computed once
+for all of them. -/
+
+@[jit] def lossAndGrad (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ × ℝ^[2] :=
+  let r := X * w - y
+  (⟪r, r⟫, ∇ (fun w => loss X w y) w)
+
+/-- info: ([5.000000], [4.000000, 6.000000]) -/
+#guard_msgs in #eval do
+  IO.println (repr (← lossAndGrad.run (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 2]) (.ofList [1, 1, 1])))
+
 /-- A step of gradient descent. -/
 @[jit] def step (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ^[2] :=
   w - (0.1 : ℝ) • ∇ (fun w => loss X w y) w

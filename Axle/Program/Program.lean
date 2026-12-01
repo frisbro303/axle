@@ -4,8 +4,8 @@ import Axle.Trusted.Axioms
 
 /-! # Programs
 
-A program has inputs of shapes `ins`, which are the variables in scope of its expression, the first
-innermost, and a result of shape `out`. `Program.meaning` is the function of real tensors it computes, and
+A program has inputs of shapes `ins`, which are the variables in scope of its body, the first
+innermost, and results of shapes `outs`. `Program.meaning` is the function of real tensors it computes, and
 `Program.compile` the StableHLO program it compiles to, which computes the same
 (`Program.compile_meaning`). `Program.run` runs that StableHLO on XLA, through PJRT. What it returns
 is `Program.xla`, and `Program.xla_eq` proves that is the program's meaning, from Axle's one
@@ -15,10 +15,14 @@ namespace Axle
 
 open StableHLO
 
-/-- **A program**, with inputs of shapes `ins` and a result of shape `out`. -/
-structure Program (ins : List Shape) (out : Shape) where
-  /-- The expression for the result, with the inputs in scope. -/
-  body : Expr (ins.map .tensor) out
+/-- **A program**, with inputs of shapes `ins` and results of shapes `outs`. -/
+structure Program (ins outs : List Shape) where
+  /-- The body computing the results, with the inputs in scope. -/
+  body : Body (ins.map .tensor) outs
+
+/-- A program with one result, computed by the expression `e`. -/
+def Program.one {ins : List Shape} {out : Shape} (e : Expr (ins.map .tensor) out) : Program ins [out] :=
+  ⟨e⟩
 
 /-! ## Meaning -/
 
@@ -54,8 +58,8 @@ theorem ValueFn.uncurry_curry {R : Type} : (ins : List Shape) → (g : Values in
 
 /-- **What a program means**, the function of real tensors it computes, taking its inputs one by
 one. -/
-noncomputable def Program.meaning {ins : List Shape} {out : Shape} (P : Program ins out) :
-    ValueFn ins (Value out) :=
+noncomputable def Program.meaning {ins outs : List Shape} (P : Program ins outs) :
+    ValueFn ins (Values outs) :=
   ValueFn.curry ins fun xs => P.body.eval (inputEnv ins xs)
 
 /-! ## Compiling -/
@@ -68,23 +72,18 @@ def inputVars (ft : FloatType) : (ins : List Shape) → VarMap ft (ins.map .tens
 /-- **The StableHLO program** `P` compiles to, computing in `ft`, or `none` if `P` has a loop of `2³¹`
 steps or more. `Program.compile_isSome` proves it compiles otherwise (`Program.Bound`), and `@[jit]`
 proves that for every program it builds (`f.compiles`). -/
-def Program.compile {ins : List Shape} {out : Shape} (ft : FloatType) (P : Program ins out) :
-    Option (Prog (ins.map (ty ft)) [ty ft out]) :=
-  P.body.compile ft _ (inputVars ft ins) fun _ _ v => some (.ret (.cons v .nil))
+def Program.compile {ins outs : List Shape} (ft : FloatType) (P : Program ins outs) :
+    Option (Prog (ins.map (ty ft)) (outs.map (ty ft))) :=
+  P.body.compile ft _ (inputVars ft ins)
 
 /-- **`P` compiles** when every loop has fewer than `2³¹` steps. -/
-def Program.Bound {ins : List Shape} {out : Shape} (P : Program ins out) : Bool :=
+def Program.Bound {ins outs : List Shape} (P : Program ins outs) : Bool :=
   P.body.Bound
 
 /-- **Bound programs compile**, in every float type. -/
-theorem Program.compile_isSome {ins : List Shape} {out : Shape} (P : Program ins out)
+theorem Program.compile_isSome {ins outs : List Shape} (P : Program ins outs)
     (h : P.Bound) (ft : FloatType) : (P.compile ft).isSome :=
-  Expr.compile_isSome P.body _ _ h fun _ _ _ => rfl
-
-/-- Values of tensors, as StableHLO values. -/
-def toVals (ft : FloatType) : {ss : List Shape} → Values ss → Vals (ss.map (ty ft))
-  | [], _ => ()
-  | _ :: _, vs => Vals.cons vs.1 (toVals ft vs.2)
+  Body.compile_isSome P.body _ _ h
 
 theorem inputVars_agrees (ft : FloatType) : (ins : List Shape) → (xs : Values ins) →
     VarMap.Agrees (inputVars ft ins) (inputEnv ins xs) (toVals ft xs)
@@ -95,15 +94,11 @@ theorem inputVars_agrees (ft : FloatType) : (ins : List Shape) → (xs : Values 
 
 /-- **What runs is what the program means.** The StableHLO program `P` compiles to, the one
 `P.run` runs, computes `P.meaning` on every input. -/
-theorem Program.compile_meaning {ins : List Shape} {out : Shape} (ft : FloatType)
-    (P : Program ins out) {p : Prog (ins.map (ty ft)) [ty ft out]} (h : P.compile ft = some p)
-    (xs : Values ins) : p.meaning (toVals ft xs) = Vals.single (ValueFn.uncurry ins P.meaning xs) := by
+theorem Program.compile_meaning {ins outs : List Shape} (ft : FloatType)
+    (P : Program ins outs) {p : Prog (ins.map (ty ft)) (outs.map (ty ft))} (h : P.compile ft = some p)
+    (xs : Values ins) : p.meaning (toVals ft xs) = toVals ft (ValueFn.uncurry ins P.meaning xs) := by
   rw [Program.meaning, ValueFn.uncurry_curry]
-  exact Expr.compile_spec P.body _ _ _ (inputEnv ins xs) _ (fun V => Vals.single V)
-    (inputVars_agrees ft ins xs) (fun _ _ _ _ p' _ hp' => by
-      simp only [Option.some.injEq] at hp'
-      subst hp'
-      rfl) h
+  exact Body.compile_spec P.body _ _ (inputEnv ins xs) _ (inputVars_agrees ft ins xs) h
 
 namespace StableHLO
 
@@ -152,49 +147,45 @@ end StableHLO
 /-- **What `P.run` returns**, on exact values, when it returns. That is what XLA computes
 (`StableHLO.exec`) running the StableHLO `P` compiles to, in `ft`. If `P` does not compile, `P.run`
 fails instead of returning, and this is `P.meaning`. -/
-noncomputable def Program.xla {ins : List Shape} {out : Shape} (ft : FloatType)
-    (P : Program ins out) : ValueFn ins (Value out) :=
+noncomputable def Program.xla {ins outs : List Shape} (ft : FloatType)
+    (P : Program ins outs) : ValueFn ins (Values outs) :=
   ValueFn.curry ins fun xs =>
     match P.compile ft with
-    | some p => (StableHLO.exec p (toVals ft xs)).1
+    | some p => ofVals ft (StableHLO.exec p (toVals ft xs))
     | none => ValueFn.uncurry ins P.meaning xs
 
 /-- **What runs computes the program.** What `P.run` returns, when it returns, is `P.meaning`. This
 follows from `StableHLO.xla_computes`, which rests on Axle's axioms, that XLA computes the meaning of
 the StableHLO Axle prints. -/
-theorem Program.xla_eq {ins : List Shape} {out : Shape} (ft : FloatType) (P : Program ins out) :
+theorem Program.xla_eq {ins outs : List Shape} (ft : FloatType) (P : Program ins outs) :
     P.xla ft = P.meaning := by
   rw [← ValueFn.curry_uncurry ins P.meaning, Program.xla]
   congr 1
   funext xs
   split
   · next p h =>
-    rw [StableHLO.xla_computes, Program.compile_meaning ft P h xs]
-    rfl
+    rw [StableHLO.xla_computes, Program.compile_meaning ft P h xs, ofVals_toVals]
   · rfl
 
 /-- The operations of the StableHLO a program compiles to compute their meanings, if its kinds
 are `OK`. -/
-theorem Program.compile_specOK {ins : List Shape} {out : Shape} {ft : FloatType}
-    (P : Program ins out) (h : KindsOK P.body.kinds) {p : Prog (ins.map (ty ft)) [ty ft out]}
-    (hp : P.compile ft = some p) : p.SpecOK :=
-  Expr.compile_specOK P.body _ _ h (fun _ _ _ q hq => by
-    simp only [Option.some.injEq] at hq
-    subst hq
-    trivial) hp
+theorem Program.compile_specOK {ins outs : List Shape} {ft : FloatType}
+    (P : Program ins outs) (h : KindsOK P.body.kinds)
+    {p : Prog (ins.map (ty ft)) (outs.map (ty ft))} (hp : P.compile ft = some p) : p.SpecOK :=
+  Body.compile_specOK P.body _ _ h hp
 
 /-- **What runs computes the program**, from the axioms about the kinds of operation it compiles to:
 what `P.run` returns is `P.meaning`. `@[jit]` proves `f.run_spec` this way, so that
 `#print axioms f.run_spec` lists only the axioms `f` needs. -/
-theorem Program.xla_eq_kinds {ins : List Shape} {out : Shape} (ft : FloatType) (P : Program ins out)
+theorem Program.xla_eq_kinds {ins outs : List Shape} (ft : FloatType) (P : Program ins outs)
     (h : KindsOK P.body.kinds) : P.xla ft = P.meaning := by
   rw [← ValueFn.curry_uncurry ins P.meaning, Program.xla]
   congr 1
   funext xs
   split
   · next p hp =>
-    rw [StableHLO.xla_computes_of p (P.compile_specOK h hp), Program.compile_meaning ft P hp xs]
-    rfl
+    rw [StableHLO.xla_computes_of p (P.compile_specOK h hp), Program.compile_meaning ft P hp xs,
+      ofVals_toVals]
   · rfl
 
 /-! ## Running -/
@@ -218,21 +209,34 @@ class RunsIn (ft : FloatType) : Prop
 @[default_instance] instance : RunsIn .f32 := ⟨⟩
 instance : RunsIn .f64 := ⟨⟩
 
-/-- **Run a program on XLA**, in the float type of its tensors (`f32` by default). It runs the
-StableHLO the program compiles to (`Program.compile_meaning`), compiled by XLA once and cached. -/
-def Program.run {ins : List Shape} {out : Shape} {ft : FloatType} [RunsIn ft] {G : Type}
-    [Curry ft ins (IO (Tensor out ft)) G] (P : Program ins out) : G :=
+/-- The results of a program, `Tensors ft outs`, as what `run` returns: one tensor for one result,
+and a tuple of tensors for several. -/
+class Results (ft : FloatType) (outs : List Shape) (R : outParam Type) where
+  /-- The results, as `R`. -/
+  ofTensors : Tensors ft outs → R
+
+instance {ft : FloatType} {s : Shape} : Results ft [s] (Tensor s ft) := ⟨fun ts => ts.1⟩
+
+instance {ft : FloatType} {s s' : Shape} {ss : List Shape} {R : Type} [Results ft (s' :: ss) R] :
+    Results ft (s :: s' :: ss) (Tensor s ft × R) := ⟨fun ts => (ts.1, Results.ofTensors ts.2)⟩
+
+/-- **Run a program on XLA**, in the float type of its tensors (`f32` by default), returning one
+tensor for one result and a tuple for several. It runs the StableHLO the program compiles to
+(`Program.compile_meaning`), compiled by XLA once and cached. -/
+def Program.run {ins outs : List Shape} {ft : FloatType} [RunsIn ft] {R G : Type}
+    [Results ft outs R] [Curry ft ins (IO R) G] (P : Program ins outs) : G :=
   let text := (P.compile ft).map (·.toModule)
   Curry.curry (ft := ft) (ins := ins) fun xs => do
     match text with
-    | some text => return (← StableHLO.Prog.run.runModule (r := [out]) ft text xs).1
-    | none => throw (IO.userError "axle: the program does not compile: it reads a name it never bound, or has a loop of 2^31 steps or more")
+    | some text =>
+      return Results.ofTensors (← StableHLO.Prog.run.runModule (r := outs) ft text xs)
+    | none => throw (IO.userError "axle: the program does not compile: it has a loop of 2^31 steps or more")
 
 /-- The StableHLO module `P.run` runs, in `ft`. -/
-def Program.stablehlo {ins : List Shape} {out : Shape} {ft : FloatType} [RunsIn ft]
-    (P : Program ins out) : String :=
+def Program.stablehlo {ins outs : List Shape} {ft : FloatType} [RunsIn ft]
+    (P : Program ins outs) : String :=
   match P.compile ft with
   | some p => p.toModule
-  | none => "axle: the program does not compile: it reads a name it never bound, or has a loop of 2^31 steps or more"
+  | none => "axle: the program does not compile: it has a loop of 2^31 steps or more"
 
 end Axle

@@ -48,7 +48,9 @@ open scoped Matrix
   every input, so that each operation is differentiable (`DiffAt`). `@[jit]` states these goals in
   the user's terms and tries `positivity`. Others are proven by `differentiable_by tac` after the
   definition, or the declaration fails showing them.
-- `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out), `f.stablehlo`,
+- A function may return a tuple of tensors, `A × B × …`, compiled to one program with several results
+  (`Body`, with the `let`s in front of the tuple shared by all of them).
+- `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out, or a tuple of tensors), `f.stablehlo`,
   `f.program`, `f.run_computes` (the program is `f`, standard axioms only), `f.run_spec` (what
   `f.run` returns is `f`, from Axle's axioms) and `f.compiles` (`f.run` does not fail before
   reaching XLA).
@@ -223,7 +225,7 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
 
 | Declaration | What it is |
 |---|---|
-| `f.run` | `f` on XLA, from `Tensor`s to a `Tensor`, in `IO` |
+| `f.run` | `f` on XLA, from `Tensor`s to a `Tensor`, or a tuple of them, in `IO` |
 | `f.stablehlo` | the StableHLO `f.run` runs |
 | `f.program` | the program `@[jit]` built from `f` |
 | `f.run_computes` | `f.program` computes `f`, checked by Lean's kernel |
@@ -271,6 +273,17 @@ A `⊞ b` whose body has a `let`, a loop or `∇` is compiled once, for one posi
 as a whole (`Expr.vmap`). So `⊞ b => ∇ (fun w => (⟪X b, w⟫ - y b) ^ 2) w` gives the gradient for each
 example as batched operations, and `⊞ b => f^[n] (x₀ b)` runs one loop over a batch of states. The
 body reads the batch through terms `T b`, with `b` last.
+
+### Several results
+
+A function can return a tuple of tensors, such as `ℝ × ℝ^[2]`. It compiles to one program with
+several results, and `f.run` returns a tuple of `Tensor`s. A `let` in front of the tuple is computed
+once, for all of the results.
+
+```lean
+@[jit] def lossAndGrad (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ × ℝ^[2] :=
+  (‖X * w - y‖₂², ∇ (fun w => ‖X * w - y‖₂²) w)
+```
 
 ### Gradients
 
@@ -959,16 +972,16 @@ What `@[jit]` builds, `f.program`, which `f.run_computes` says computes `f`.
 #### `Axle.Program`
 
 ```lean
-Axle.Program (ins : List Axle.Shape) (out : Axle.Shape) : Type
+Axle.Program (ins outs : List Axle.Shape) : Type
 ```
 
-**A program**, with inputs of shapes `ins` and a result of shape `out`.
+**A program**, with inputs of shapes `ins` and results of shapes `outs`.
 
 #### `Axle.Program.meaning`
 
 ```lean
-Axle.Program.meaning {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program ins out) :
-  Axle.ValueFn ins (Axle.Value out)
+Axle.Program.meaning {ins outs : List Axle.Shape} (P : Axle.Program ins outs) :
+  Axle.ValueFn ins (Axle.Values outs)
 ```
 
 **What a program means**, the function of real tensors it computes, taking its inputs one by
@@ -977,9 +990,11 @@ one.
 #### `Axle.Program.compile`
 
 ```lean
-Axle.Program.compile {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.StableHLO.FloatType)
-  (P : Axle.Program ins out) :
-  Option (Axle.StableHLO.Prog (List.map (Axle.StableHLO.ty ft) ins) [Axle.StableHLO.ty ft out])
+Axle.Program.compile {ins outs : List Axle.Shape} (ft : Axle.StableHLO.FloatType)
+  (P : Axle.Program ins outs) :
+  Option
+    (Axle.StableHLO.Prog (List.map (Axle.StableHLO.ty ft) ins)
+      (List.map (Axle.StableHLO.ty ft) outs))
 ```
 
 **The StableHLO program** `P` compiles to, computing in `ft`, or `none` if `P` has a loop of `2³¹`
@@ -989,11 +1004,13 @@ proves that for every program it builds (`f.compiles`).
 #### `Axle.Program.compile_meaning`
 
 ```lean
-Axle.Program.compile_meaning {ins : List Axle.Shape} {out : Axle.Shape}
-  (ft : Axle.StableHLO.FloatType) (P : Axle.Program ins out)
-  {p : Axle.StableHLO.Prog (List.map (Axle.StableHLO.ty ft) ins) [Axle.StableHLO.ty ft out]}
+Axle.Program.compile_meaning {ins outs : List Axle.Shape} (ft : Axle.StableHLO.FloatType)
+  (P : Axle.Program ins outs)
+  {p :
+    Axle.StableHLO.Prog (List.map (Axle.StableHLO.ty ft) ins)
+      (List.map (Axle.StableHLO.ty ft) outs)}
   (h : Axle.Program.compile ft P = some p) (xs : Axle.Values ins) :
-  p.meaning (Axle.toVals ft xs) = Axle.StableHLO.Vals.single (Axle.ValueFn.uncurry ins P.meaning xs)
+  p.meaning (Axle.toVals ft xs) = Axle.toVals ft (Axle.ValueFn.uncurry ins P.meaning xs)
 ```
 
 **What runs is what the program means.** The StableHLO program `P` compiles to, the one
@@ -1002,7 +1019,7 @@ Axle.Program.compile_meaning {ins : List Axle.Shape} {out : Axle.Shape}
 #### `Axle.Program.Bound`
 
 ```lean
-Axle.Program.Bound {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program ins out) : Bool
+Axle.Program.Bound {ins outs : List Axle.Shape} (P : Axle.Program ins outs) : Bool
 ```
 
 **`P` compiles** when every loop has fewer than `2³¹` steps.
@@ -1010,7 +1027,7 @@ Axle.Program.Bound {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program 
 #### `Axle.Program.compile_isSome`
 
 ```lean
-Axle.Program.compile_isSome {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program ins out)
+Axle.Program.compile_isSome {ins outs : List Axle.Shape} (P : Axle.Program ins outs)
   (h : P.Bound = true) (ft : Axle.StableHLO.FloatType) : (Axle.Program.compile ft P).isSome = true
 ```
 
@@ -1019,19 +1036,19 @@ Axle.Program.compile_isSome {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle
 #### `Axle.Program.run`
 
 ```lean
-Axle.Program.run {ins : List Axle.Shape} {out : Axle.Shape} {ft : Axle.StableHLO.FloatType}
-  [Axle.RunsIn ft] {G : Type} [Axle.Curry ft ins (IO (Axle.Tensor out ft)) G]
-  (P : Axle.Program ins out) : G
+Axle.Program.run {ins outs : List Axle.Shape} {ft : Axle.StableHLO.FloatType} [Axle.RunsIn ft]
+  {R G : Type} [Axle.Results ft outs R] [Axle.Curry ft ins (IO R) G] (P : Axle.Program ins outs) : G
 ```
 
-**Run a program on XLA**, in the float type of its tensors (`f32` by default). It runs the
-StableHLO the program compiles to (`Program.compile_meaning`), compiled by XLA once and cached.
+**Run a program on XLA**, in the float type of its tensors (`f32` by default), returning one
+tensor for one result and a tuple for several. It runs the StableHLO the program compiles to
+(`Program.compile_meaning`), compiled by XLA once and cached.
 
 #### `Axle.Program.stablehlo`
 
 ```lean
-Axle.Program.stablehlo {ins : List Axle.Shape} {out : Axle.Shape} {ft : Axle.StableHLO.FloatType}
-  [Axle.RunsIn ft] (P : Axle.Program ins out) : String
+Axle.Program.stablehlo {ins outs : List Axle.Shape} {ft : Axle.StableHLO.FloatType} [Axle.RunsIn ft]
+  (P : Axle.Program ins outs) : String
 ```
 
 The StableHLO module `P.run` runs, in `ft`.
@@ -1039,8 +1056,8 @@ The StableHLO module `P.run` runs, in `ft`.
 #### `Axle.Program.xla`
 
 ```lean
-Axle.Program.xla {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.StableHLO.FloatType)
-  (P : Axle.Program ins out) : Axle.ValueFn ins (Axle.Value out)
+Axle.Program.xla {ins outs : List Axle.Shape} (ft : Axle.StableHLO.FloatType)
+  (P : Axle.Program ins outs) : Axle.ValueFn ins (Axle.Values outs)
 ```
 
 **What `P.run` returns**, on exact values, when it returns. That is what XLA computes
@@ -1050,8 +1067,8 @@ fails instead of returning, and this is `P.meaning`.
 #### `Axle.Program.xla_eq`
 
 ```lean
-Axle.Program.xla_eq {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.StableHLO.FloatType)
-  (P : Axle.Program ins out) : Axle.Program.xla ft P = P.meaning
+Axle.Program.xla_eq {ins outs : List Axle.Shape} (ft : Axle.StableHLO.FloatType)
+  (P : Axle.Program ins outs) : Axle.Program.xla ft P = P.meaning
 ```
 
 **What runs computes the program.** What `P.run` returns, when it returns, is `P.meaning`. This

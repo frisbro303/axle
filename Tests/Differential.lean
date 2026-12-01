@@ -274,7 +274,7 @@ def cases (ft : FloatType) (seed : Nat) : List Case :=
 
 /-- A compiled program of `Tests/Ops.lean`, on generated inputs. -/
 def program (ft : FloatType) (seed : Nat) {ins : List Shape} {out : Shape} (name : String)
-    (P : Program ins out) : List Case :=
+    (P : Program ins [out]) : List Case :=
   match P.compile ft with
   | some p => [⟨name, ft, ins, out, p, ins.zipIdx.map fun (s, j) => values seed (40 + j) s.prod⟩]
   | none => []

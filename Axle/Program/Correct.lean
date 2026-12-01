@@ -229,6 +229,37 @@ theorem Exprs.compile_spec {r : List TensorType} : {Γc : Ctx} → {ss : List Sh
 
 end
 
+theorem toVals_ofVals (ft : FloatType) : {ss : List Shape} → (v : Vals (ss.map (ty ft))) →
+    toVals ft (ofVals ft v) = v
+  | [], () => rfl
+  | _ :: ss, (_, v) => by
+    show (_, toVals ft (ofVals ft v)) = _
+    rw [toVals_ofVals ft v]
+    rfl
+
+theorem ofVals_toVals (ft : FloatType) : {ss : List Shape} → (v : Values ss) →
+    ofVals ft (toVals ft v) = v
+  | [], () => rfl
+  | _ :: ss, (_, v) => by
+    show (_, ofVals ft (toVals ft v)) = _
+    rw [ofVals_toVals ft v]
+    rfl
+
+/-- **A compiled body means what the body does.** -/
+theorem Body.compile_spec : {Γc : Ctx} → {outs : List Shape} → (b : Body Γc outs) → (Γ : Scope) →
+    (σ : VarMap ft Γc Γ) → (ρE : Env Γc) → (ρ : Vals Γ) → {p : Prog Γ (outs.map (ty ft))} →
+    σ.Agrees ρE ρ → b.compile ft Γ σ = some p → p.meaning ρ = toVals ft (b.eval ρE)
+  | _, _, .ret es, Γ, σ, ρE, ρ, p, hσ, hp => by
+    refine Exprs.compile_spec es Γ σ _ ρE ρ (toVals ft) hσ (fun _ _ xs ρ' p' _ hp' => ?_) hp
+    simp only [Option.some.injEq] at hp'
+    subst hp'
+    exact (toVals_ofVals ft _).symm
+  | _, _, .share v b, Γ, σ, ρE, ρ, p, hσ, hp => by
+    refine Expr.compile_spec v Γ σ _ ρE ρ (fun V => toVals ft (b.eval (V, ρE))) hσ
+      (fun Δ f x ρ' p' hf hp' => ?_) hp
+    exact Body.compile_spec b Δ _ (x.get ρ', ρE) ρ'
+      (VarMap.Agrees.cons (VarMap.Agrees.rename hσ hf) rfl) hp'
+
 /-! ## Compiling fails only on long loops -/
 
 mutual
@@ -324,5 +355,18 @@ theorem Exprs.compile_isSome {r : List TensorType} : {Γc : Ctx} → {ss : List 
       Exprs.compile_isSome es Δ _ hb.2 fun _ _ _ => hK _ _ _
 
 end
+
+/-- Every loop of the body has fewer than `2³¹` steps. -/
+def Body.Bound : {Γ : Ctx} → {outs : List Shape} → Body Γ outs → Bool
+  | _, _, .ret es => Exprs.Bound es
+  | _, _, .share v b => v.Bound && b.Bound
+
+/-- **Bound bodies compile.** -/
+theorem Body.compile_isSome : {Γc : Ctx} → {outs : List Shape} → (b : Body Γc outs) → (Γ : Scope) →
+    (σ : VarMap ft Γc Γ) → b.Bound → (b.compile ft Γ σ).isSome
+  | _, _, .ret es, Γ, σ, hb => Exprs.compile_isSome es Γ σ hb fun _ _ _ => rfl
+  | _, _, .share v b, Γ, σ, hb => by
+    simp only [Body.Bound, Bool.and_eq_true] at hb
+    exact Expr.compile_isSome v Γ σ hb.1 fun Δ f x => Body.compile_isSome b Δ _ hb.2
 
 end Axle

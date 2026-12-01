@@ -187,6 +187,23 @@ noncomputable def Exprs.eval : {Γ : Ctx} → Env Γ → {ss : List Shape} → E
 
 end
 
+/-- **The body of a program**: its results, after values computed once, which every result may
+read. -/
+inductive Body : Ctx → List Shape → Type
+  /-- The results. -/
+  | ret {Γ : Ctx} {outs : List Shape} (es : Exprs Γ outs) : Body Γ outs
+  /-- `v`, computed once, as the innermost variable of the rest. -/
+  | share {Γ : Ctx} {outs : List Shape} {t : Shape} (v : Expr Γ t) (b : Body (.tensor t :: Γ) outs) :
+      Body Γ outs
+
+/-- What a body means, its results. -/
+noncomputable def Body.eval : {Γ : Ctx} → Env Γ → {outs : List Shape} → Body Γ outs → Values outs
+  | _, ρ, _, .ret es => Exprs.eval ρ es
+  | _, ρ, _, .share v b => b.eval (v.eval ρ, ρ)
+
+/-- One expression, as a body with one result. -/
+instance {Γ : Ctx} {s : Shape} : Coe (Expr Γ s) (Body Γ [s]) := ⟨fun e => .ret (.cons e .nil)⟩
+
 /-! ## Renaming -/
 
 /-- A renaming from the scope `Γ` to `Δ`: each variable of `Γ` as one of `Δ`, of the same kind. -/

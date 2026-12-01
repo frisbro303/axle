@@ -5,7 +5,7 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
 
 | Declaration | What it is |
 |---|---|
-| `f.run` | `f` on XLA, from `Tensor`s to a `Tensor`, in `IO` |
+| `f.run` | `f` on XLA, from `Tensor`s to a `Tensor`, or a tuple of them, in `IO` |
 | `f.stablehlo` | the StableHLO `f.run` runs |
 | `f.program` | the program `@[jit]` built from `f` |
 | `f.run_computes` | `f.program` computes `f`, checked by Lean's kernel |
@@ -53,6 +53,17 @@ A `⊞ b` whose body has a `let`, a loop or `∇` is compiled once, for one posi
 as a whole (`Expr.vmap`). So `⊞ b => ∇ (fun w => (⟪X b, w⟫ - y b) ^ 2) w` gives the gradient for each
 example as batched operations, and `⊞ b => f^[n] (x₀ b)` runs one loop over a batch of states. The
 body reads the batch through terms `T b`, with `b` last.
+
+## Several results
+
+A function can return a tuple of tensors, such as `ℝ × ℝ^[2]`. It compiles to one program with
+several results, and `f.run` returns a tuple of `Tensor`s. A `let` in front of the tuple is computed
+once, for all of the results.
+
+```lean
+@[jit] def lossAndGrad (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ × ℝ^[2] :=
+  (‖X * w - y‖₂², ∇ (fun w => ‖X * w - y‖₂²) w)
+```
 
 ## Gradients
 

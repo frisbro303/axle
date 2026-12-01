@@ -29,6 +29,11 @@ def ofVals (ft : FloatType) : {ss : List Shape} → Vals (ss.map (ty ft)) → Va
   | [], _ => ()
   | _ :: _, v => (v.1, ofVals ft v.2)
 
+/-- Values of tensors, as StableHLO values. -/
+def toVals (ft : FloatType) : {ss : List Shape} → Values ss → Vals (ss.map (ty ft))
+  | [], _ => ()
+  | _ :: _, vs => Vals.cons vs.1 (toVals ft vs.2)
+
 /-- What comes after something with a result of type `t` in scope `Δ`: the rest of the program,
 in a scope `Δ'` that extends `Δ`, from the variable holding the result. -/
 abbrev Cont (Δ : Scope) (t : TensorType) (r : List TensorType) : Type :=
@@ -143,5 +148,12 @@ def Exprs.compile (ft : FloatType) {r : List TensorType} : {Γc : Ctx} → {ss :
       Exprs.compile ft es Δ (fun y => f (σ y)) fun Δ' g xs => K Δ' (fun v => g (f v)) (.cons (g x) xs)
 
 end
+
+/-- **Compile a body**: the program computing its results, with its variables at `σ`. -/
+def Body.compile (ft : FloatType) : {Γc : Ctx} → {outs : List Shape} → Body Γc outs → (Γ : Scope) →
+    VarMap ft Γc Γ → Option (Prog Γ (outs.map (ty ft)))
+  | _, _, .ret es, Γ, σ => Exprs.compile ft es Γ σ fun _ _ xs => some (.ret xs)
+  | _, _, .share v b, Γ, σ =>
+    v.compile ft Γ σ fun Δ f x => b.compile ft Δ (VarMap.cons x fun y => f (σ y))
 
 end Axle

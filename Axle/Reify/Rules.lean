@@ -378,15 +378,30 @@ theorem vmap_view {n : ℕ} {Γb : Ctx} (β : Batch n Γb Γ) {s : Shape} (e : E
 
 /-! ## The function a program is -/
 
-/-- From the reifier's proof, for every input `xs`, that the program's value viewed as Mathlib's
-types is `B xs`: the program means `B`. -/
-theorem meaning_eq {ins : List Shape} {out : Shape} (P : Program ins out)
-    (B : Values ins → View out) (h : ∀ xs, (P.body.eval (inputEnv ins xs)).view = B xs) :
-    P.meaning = ValueFn.curry ins fun xs => Value.ofView (B xs) := by
+/-! ## Bodies -/
+
+theorem body_ret_nil : (Body.ret (Γ := Γ) .nil).eval ρ = () := rfl
+
+theorem body_ret_cons {s : Shape} {ss : List Shape} (e : Expr Γ s) (es : Exprs Γ ss) (X : View s)
+    (R : Values ss) (h : (e.eval ρ).view = X) (hs : (Body.ret es).eval ρ = R) :
+    (Body.ret (.cons e es)).eval ρ = (Value.ofView X, R) := by
+  show (e.eval ρ, (Body.ret es).eval ρ) = _
+  rw [hs, ← h, Value.ofView_view]
+
+theorem body_share {t : Shape} {outs : List Shape} (v : Expr Γ t) (b : Body (.tensor t :: Γ) outs)
+    (R : Values outs) (h : b.eval (v.eval ρ, ρ) = R) : (Body.share v b).eval ρ = R :=
+  h
+
+/-! ## The function a program is -/
+
+/-- From the reifier's proof, for every input `xs`, that the program's results are `B xs`: the
+program means `B`. -/
+theorem meaning_eq {ins outs : List Shape} (P : Program ins outs) (B : Values ins → Values outs)
+    (h : ∀ xs, P.body.eval (inputEnv ins xs) = B xs) : P.meaning = ValueFn.curry ins B := by
   unfold Program.meaning
   congr 1
   funext xs
-  rw [← h, Value.ofView_view]
+  exact h xs
 
 end Reify
 

@@ -34,37 +34,33 @@ info: @Axle.Expr.compile_spec : ∀ {ft : Axle.StableHLO.FloatType} {r : List Ax
 #guard_msgs in #check @Axle.Expr.compile_spec
 
 /--
-info: @Axle.Program.compile_meaning : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.StableHLO.FloatType)
-  (P : Axle.Program ins out) {p : Axle.StableHLO.Prog (List.map (Axle.StableHLO.ty ft) ins) [Axle.StableHLO.ty ft out]},
+info: @Axle.Program.compile_meaning : ∀ {ins outs : List Axle.Shape} (ft : Axle.StableHLO.FloatType)
+  (P : Axle.Program ins outs)
+  {p : Axle.StableHLO.Prog (List.map (Axle.StableHLO.ty ft) ins) (List.map (Axle.StableHLO.ty ft) outs)},
   Axle.Program.compile ft P = some p →
-    ∀ (xs : Axle.Values ins),
-      p.meaning (Axle.toVals ft xs) = Axle.StableHLO.Vals.single (Axle.ValueFn.uncurry ins P.meaning xs)
+    ∀ (xs : Axle.Values ins), p.meaning (Axle.toVals ft xs) = Axle.toVals ft (Axle.ValueFn.uncurry ins P.meaning xs)
 -/
 #guard_msgs in #check @Axle.Program.compile_meaning
 
 /--
-info: def Axle.Program.meaning : {ins : List Axle.Shape} →
-  {out : Axle.Shape} → Axle.Program ins out → Axle.ValueFn ins (Axle.Value out) :=
-fun {ins} {out} P => Axle.ValueFn.curry ins fun xs => Axle.Expr.eval (Axle.inputEnv ins xs) P.body
+info: def Axle.Program.meaning : {ins outs : List Axle.Shape} → Axle.Program ins outs → Axle.ValueFn ins (Axle.Values outs) :=
+fun {ins outs} P => Axle.ValueFn.curry ins fun xs => Axle.Body.eval (Axle.inputEnv ins xs) P.body
 -/
 #guard_msgs in #print Axle.Program.meaning
 
 /--
-info: def Axle.Program.run : {ins : List Axle.Shape} →
-  {out : Axle.Shape} →
-    {ft : Axle.StableHLO.FloatType} →
-      [Axle.RunsIn ft] → {G : Type} → [Axle.Curry ft ins (IO (Axle.Tensor out ft)) G] → Axle.Program ins out → G :=
-fun {ins} {out} {ft} [Axle.RunsIn ft] {G} [Axle.Curry ft ins (IO (Axle.Tensor out ft)) G] P =>
+info: def Axle.Program.run : {ins outs : List Axle.Shape} →
+  {ft : Axle.StableHLO.FloatType} →
+    [Axle.RunsIn ft] →
+      {R G : Type} → [Axle.Results ft outs R] → [Axle.Curry ft ins (IO R) G] → Axle.Program ins outs → G :=
+fun {ins outs} {ft} [Axle.RunsIn ft] {R G} [Axle.Results ft outs R] [Axle.Curry ft ins (IO R) G] P =>
   have text := Option.map (fun x => x.toModule) (Axle.Program.compile ft P);
   Axle.Curry.curry fun xs =>
     match text with
     | some text => do
       let __do_lift ← Axle.StableHLO.Prog.run.runModule ft text xs
-      pure __do_lift.1
-    | none =>
-      throw
-        (IO.userError
-          "axle: the program does not compile: it reads a name it never bound, or has a loop of 2^31 steps or more")
+      pure (Axle.Results.ofTensors __do_lift)
+    | none => throw (IO.userError "axle: the program does not compile: it has a loop of 2^31 steps or more")
 -/
 #guard_msgs in #print Axle.Program.run
 
@@ -113,10 +109,9 @@ info: @Axle.Expr.simp_eval : ∀ {Γ : Axle.Ctx} (ρ : Axle.Env Γ) {s : Axle.Sh
 #guard_msgs in #check @Axle.Expr.simp_eval
 
 /--
-info: @Axle.Reify.meaning_eq : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program ins out)
-  (B : Axle.Values ins → Axle.View out),
-  (∀ (xs : Axle.Values ins), (Axle.Expr.eval (Axle.inputEnv ins xs) P.body).view = B xs) →
-    P.meaning = Axle.ValueFn.curry ins fun xs => Axle.Value.ofView (B xs)
+info: @Axle.Reify.meaning_eq : ∀ {ins outs : List Axle.Shape} (P : Axle.Program ins outs)
+  (B : Axle.Values ins → Axle.Values outs),
+  (∀ (xs : Axle.Values ins), Axle.Body.eval (Axle.inputEnv ins xs) P.body = B xs) → P.meaning = Axle.ValueFn.curry ins B
 -/
 #guard_msgs in #check @Axle.Reify.meaning_eq
 
@@ -124,11 +119,10 @@ info: @Axle.Reify.meaning_eq : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (P
 info: Axle.Tests.Jit.loss.run_computes :
   Axle.Tests.Jit.loss.program.meaning =
     Axle.ValueFn.curry [[3, 2], [2], [3]] fun ys =>
-      Axle.Value.ofView
-        (let X := ys.1.view;
-        let w := ys.2.1.view;
-        let y := ys.2.2.1.view;
-        Axle.Tests.Jit.loss X w y)
+      let X := ys.1.view;
+      let w := ys.2.1.view;
+      let y := ys.2.2.1.view;
+      (Axle.Value.ofView (Axle.Tests.Jit.loss X w y), ())
 -/
 #guard_msgs in #check Axle.Tests.Jit.loss.run_computes
 
@@ -263,18 +257,18 @@ info: @Axle.StableHLO.xla_implements_spec : ∀ {ins out : List Axle.StableHLO.T
 #guard_msgs in #check @Axle.StableHLO.xla_implements_spec
 
 /--
-info: def Axle.Program.xla : {ins : List Axle.Shape} →
-  {out : Axle.Shape} → Axle.StableHLO.FloatType → Axle.Program ins out → Axle.ValueFn ins (Axle.Value out) :=
-fun {ins} {out} ft P =>
+info: def Axle.Program.xla : {ins outs : List Axle.Shape} →
+  Axle.StableHLO.FloatType → Axle.Program ins outs → Axle.ValueFn ins (Axle.Values outs) :=
+fun {ins outs} ft P =>
   Axle.ValueFn.curry ins fun xs =>
     match Axle.Program.compile ft P with
-    | some p => (Axle.StableHLO.exec p (Axle.toVals ft xs)).1
+    | some p => Axle.ofVals ft (Axle.StableHLO.exec p (Axle.toVals ft xs))
     | none => Axle.ValueFn.uncurry ins P.meaning xs
 -/
 #guard_msgs in #print Axle.Program.xla
 
 /--
-info: @Axle.Program.compile_isSome : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (P : Axle.Program ins out),
+info: @Axle.Program.compile_isSome : ∀ {ins outs : List Axle.Shape} (P : Axle.Program ins outs),
   P.Bound = true → ∀ (ft : Axle.StableHLO.FloatType), (Axle.Program.compile ft P).isSome = true
 -/
 #guard_msgs in #check @Axle.Program.compile_isSome
@@ -286,14 +280,14 @@ info: Axle.Tests.Jit.loss.compiles (ft : Axle.StableHLO.FloatType) :
 #guard_msgs in #check Axle.Tests.Jit.loss.compiles
 
 /--
-info: @Axle.Program.xla_eq : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.StableHLO.FloatType)
-  (P : Axle.Program ins out), Axle.Program.xla ft P = P.meaning
+info: @Axle.Program.xla_eq : ∀ {ins outs : List Axle.Shape} (ft : Axle.StableHLO.FloatType) (P : Axle.Program ins outs),
+  Axle.Program.xla ft P = P.meaning
 -/
 #guard_msgs in #check @Axle.Program.xla_eq
 
 /--
-info: @Axle.Program.xla_eq_kinds : ∀ {ins : List Axle.Shape} {out : Axle.Shape} (ft : Axle.StableHLO.FloatType)
-  (P : Axle.Program ins out), Axle.KindsOK P.body.kinds → Axle.Program.xla ft P = P.meaning
+info: @Axle.Program.xla_eq_kinds : ∀ {ins outs : List Axle.Shape} (ft : Axle.StableHLO.FloatType) (P : Axle.Program ins outs),
+  Axle.KindsOK P.body.kinds → Axle.Program.xla ft P = P.meaning
 -/
 #guard_msgs in #check @Axle.Program.xla_eq_kinds
 
@@ -301,10 +295,9 @@ info: @Axle.Program.xla_eq_kinds : ∀ {ins : List Axle.Shape} {out : Axle.Shape
 info: Axle.Tests.Jit.loss.run_spec (ft : Axle.StableHLO.FloatType) :
   Axle.Program.xla ft Axle.Tests.Jit.loss.program =
     Axle.ValueFn.curry [[3, 2], [2], [3]] fun ys =>
-      Axle.Value.ofView
-        (let X := ys.1.view;
-        let w := ys.2.1.view;
-        let y := ys.2.2.1.view;
-        Axle.Tests.Jit.loss X w y)
+      let X := ys.1.view;
+      let w := ys.2.1.view;
+      let y := ys.2.2.1.view;
+      (Axle.Value.ofView (Axle.Tests.Jit.loss X w y), ())
 -/
 #guard_msgs in #check Axle.Tests.Jit.loss.run_spec

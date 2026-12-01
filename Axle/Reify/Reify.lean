@@ -128,9 +128,75 @@ def components (xs : Lean.Expr) : List (List Nat) → List Lean.Expr
       (mkApp (mkConst ``Value) (shapeE s)) (mkApp (mkConst ``Values) (toExpr rest)) xs
     fst :: components snd rest
 
-/-- The shapes of a function's arguments, as many as are tensors, and of its result. -/
+/-- The shapes of a function's results: one tensor, or a tuple `A × B × …` of tensors. -/
+def resultsOf (ty : Lean.Expr) : Nat → MetaM (Option (List (List Nat)))
+  | 0 => return none
+  | fuel + 1 => do
+    let ty ← whnfR ty
+    if ty.isAppOfArity ``Prod 2 then
+      let some ds ← dimsOf (ty.getArg! 0) | return none
+      let some rest ← resultsOf (ty.getArg! 1) fuel | return none
+      return some (ds :: rest)
+    return (← dimsOf ty).map ([·])
+
+/-- The components of the tuple `t` of `n` results, `(a, b, …)`. -/
+def components? (t : Lean.Expr) : Nat → Option (List Lean.Expr)
+  | 0 => none
+  | 1 => some [t]
+  | n + 1 =>
+    if t.isAppOfArity ``Prod.mk 4 then (components? (t.getArg! 3) n).map (t.getArg! 2 :: ·)
+    else none
+
+/-- **The body of a program with the results `outs`**, from the term `t`: each component of the
+tuple `t` reified, after the `let`s in front of it, which every result may read. Returns the body,
+its results in the user's terms, and a proof that the body computes them. -/
+def reifyBody (outs : List (List Nat)) : Nat → Lean.Expr → M (Lean.Expr × Lean.Expr × Lean.Expr)
+  | 0, _ => unsupported m!"Axle cannot compile a term this deep"
+  | fuel + 1, t => do
+    let Γ ← ctxE
+    let ρ := (← read).ρ
+    let outsE : Lean.Expr := toExpr outs
+    if outs.length > 1 then
+      if let .letE n ty v body _ := t then
+        let rv ← reifyClosed fuel v
+        let value := mkApp4 (mkConst ``Axle.Expr.eval) Γ ρ (shapeE rv.dims) rv.e
+        let (inner, R, pfB) ← withLocalDeclD n ty fun y =>
+          withVar (kindT rv.dims) value fun d => do
+            let Γ' ← ctxE
+            let ρ' := (← read).ρ
+            let argE := mkApp3 (mkConst ``Axle.Expr.var) Γ' (shapeE rv.dims) (← idxAt d)
+            withLocalDeclD `h (← viewEq Γ' ρ' rv.dims argE y) fun hy => do
+              let before := (← get).conds.size
+              let (inner, R, pf) ← withReader (fun c => { c with leaves := c.leaves.push ⟨y, d, hy⟩ })
+                (reifyBody outs fuel (body.instantiate1 y))
+              let hv ← mkExpectedTypeHint rv.pf (← viewEq Γ' ρ' rv.dims argE v)
+              substConds before #[y, hy] #[v, hv]
+              return (inner, R.replaceFVar y v, (← mkLambdaFVars #[y, hy] pf).beta #[v, hv])
+        let b := mkAppN (mkConst ``Body.share) #[Γ, outsE, shapeE rv.dims, rv.e, inner]
+        let pf := mkAppN (mkConst ``body_share) #[Γ, ρ, shapeE rv.dims, outsE, rv.e, inner, R, pfB]
+        return (b, R, pf)
+    let some comps := components? t outs.length
+      | match ← unfold? t with
+        | some t' => reifyBody outs fuel t'
+        | none => unsupported m!"Axle compiles a function with several results when it is a tuple of them, after `let`s:{indentExpr t}"
+    let rs ← comps.mapM fun c => reifyClosed fuel c
+    let mut es := mkApp (mkConst ``Exprs.nil) Γ
+    let mut R := Lean.mkConst ``Unit.unit
+    let mut pf := mkApp2 (mkConst ``body_ret_nil) Γ ρ
+    let mut rest : List (List Nat) := []
+    for ((r, c), ds) in ((rs.zip comps).zip outs).reverse do
+      let X := c
+      let es' := mkAppN (mkConst ``Exprs.cons) #[Γ, shapeE ds, toExpr rest, r.e, es]
+      pf := mkAppN (mkConst ``body_ret_cons)
+        #[Γ, ρ, shapeE ds, toExpr rest, r.e, es, X, R, r.pf, pf]
+      R ← mkAppM ``Prod.mk #[mkApp2 (mkConst ``Value.ofView) (shapeE ds) X, R]
+      es := es'
+      rest := ds :: rest
+    return (mkApp3 (mkConst ``Body.ret) Γ outsE es, R, pf)
+
+/-- The shapes of a function's arguments, as many as are tensors, and of its results. -/
 def arity (ty : Lean.Expr) (acc : List (List Nat)) (fuel : Nat := 64) :
-    MetaM (List (List Nat) × List Nat) := do
+    MetaM (List (List Nat) × List (List Nat)) := do
   match fuel with
   | 0 => unsupported m!"Axle cannot compile a function of so many arguments"
   | fuel + 1 =>
@@ -139,8 +205,8 @@ def arity (ty : Lean.Expr) (acc : List (List Nat)) (fuel : Nat := 64) :
     if !body.hasLooseBVars then
       if let some ds ← dimsOf dom then
         return ← arity body (acc ++ [ds]) fuel
-  match ← dimsOf ty with
-  | some out => return (acc, out)
+  match ← resultsOf ty fuel with
+  | some outs => return (acc, outs)
   | none => unsupported m!"Axle cannot compile a function to{indentExpr ty}"
 
 /-- Bind each input's view, `x := xs.1.view`, under the name of the function's parameter, so that
@@ -151,11 +217,12 @@ def withViews {α : Type} : List (Name × Lean.Expr) → Array Lean.Expr →
   | (n, v) :: rest, acc, k => do
     withLetDecl n (← inferType v) v fun x => withViews rest (acc.push x) k
 
-/-- Reify the function `f`: its program `P`, the function `g` on values that is `f` read through
-`Value.view`, and a proof of `P.meaning = g`. `tactic` is the user's `differentiable_by`. -/
+/-- Reify the function `f`: its program `P`, the function `g` on values that is `f`, with its results
+read through `Value.view`, and a proof of `P.meaning = g`. `tactic` is the user's `differentiable_by`. -/
 def reifyFn (f : Lean.Expr) (tactic : Option Syntax := none) :
     TermElabM (Lean.Expr × Lean.Expr × Lean.Expr) := do
-  let (ins, out) ← arity (← inferType f) []
+  let (ins, outs) ← arity (← inferType f) []
+  let outsE : Lean.Expr := toExpr outs
   let insE : Lean.Expr := toExpr ins
   let valuesTy := mkApp (mkConst ``Values) insE
   let names ← forallBoundedTelescope (← inferType f) ins.length fun xs _ =>
@@ -171,17 +238,16 @@ def reifyFn (f : Lean.Expr) (tactic : Option Syntax := none) :
     let leaves ← (params.zip (List.range ins.length).toArray).mapM fun (term, k) => do
       return ({ term, depth := ins.length - 1 - k, proof := ← mkEqRefl term } : Leaf)
     let start : Ctx := { kinds := kinds.reverse.toArray, ρ, leaves, tactic }
-    let r ← try (reifyClosed 100000 body).run start |>.run' {}
+    let (b, R, h) ← try (reifyBody outs 100000 body).run start |>.run' {}
       catch ex => match ex with
         | .error .. => if isAxleError ex then throw ex else internal ex.toMessageData
         | _ => throw ex
-    let P := mkApp3 (mkConst ``Program.mk) insE (shapeE out) r.e
-    let B ← mkLambdaFVars #[xs] (← mkLetFVars params body)
-    let h ← mkLambdaFVars #[xs] (← mkLetFVars params r.pf)
-    let pf := mkAppN (mkConst ``meaning_eq) #[insE, shapeE out, P, B, h]
-    let g ← mkAppOptM ``ValueFn.curry #[mkApp (mkConst ``Value) (shapeE out), insE,
-      ← withLocalDeclD `ys valuesTy fun ys => do
-        mkLambdaFVars #[ys] (mkApp2 (mkConst ``Value.ofView) (shapeE out) (B.beta #[ys]))]
+    let P := mkApp3 (mkConst ``Program.mk) insE outsE b
+    let B ← mkLambdaFVars #[xs] (← mkLetFVars params R)
+    let h ← mkLambdaFVars #[xs] (← mkLetFVars params h)
+    let pf := mkAppN (mkConst ``meaning_eq) #[insE, outsE, P, B, h]
+    let g ← mkAppOptM ``ValueFn.curry #[mkApp (mkConst ``Values) outsE, insE,
+      ← withLocalDeclD `ys valuesTy fun ys => do mkLambdaFVars #[ys] (B.beta #[ys])]
     return (P, g, pf)
 
 end Axle.Reify
