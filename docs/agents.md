@@ -73,7 +73,7 @@ open scoped Matrix
 | `Axle/Trusted/Print` | programs as StableHLO text (trusted, core Lean only) |
 | `Axle/Trusted/Axioms.lean` | Axle's axioms: each operation, programs, XLA |
 | `Axle/Trusted/Runtime` | running on XLA through PJRT, and the C bridge (trusted) |
-| `Axle/Program` | programs (`Expr`, `FOp`, `Program`), the compiler and `Expr.compile_spec`, the backward pass and `back_gradient`, `Program.run` and `Program.xla_eq` |
+| `Axle/Program` | programs (`Expr`, `Body`, `FOp`, `Program`), the compiler and `Expr.compile_spec`, the backward pass and `back_gradient`, the tangent and `tan_spec` (`Forward.lean`), second derivatives (`Second.lean`), `Program.run` and `Program.xla_eq` |
 | `Axle/Reify` | notation, the reifier (one rule per construct, in `Structural.lean` for whole tensors and `Indexed.lean` under index variables, with lemmas in `Rules.lean`, dispatched by `Reify.lean`), `∇` and its conditions (`Differentiable.lean`), `@[jit]` (`Command.lean`) |
 | `Tests` | golden texts (`Ops`), runs on XLA (`Run`, `Jit`), and the checks |
 | `docs` | the pages (`src/*.md`) of the mdBook site, its diagrams in Typst, `agents.md`, `build.sh`, and `generate.lean`, which writes the reference, the axioms and `AGENTS.md` |

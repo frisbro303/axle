@@ -30,7 +30,8 @@ theorem loss_nonneg (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : 0 ≤ loss X 
 
 `loss` is a Mathlib function, so theorems about it are Mathlib theorems. `@[jit]` compiles it to
 `loss.run` and proves `loss.run_spec`, that what `loss.run` returns is `loss`, from Axle's axioms. `∇` is
-reverse-mode differentiation, proven to compute Mathlib's gradient. Running needs no proofs.
+reverse-mode differentiation, proven to compute Mathlib's gradient, `jvp` forward mode, proven to
+compute Mathlib's derivative, and either can be differentiated again. Running needs no proofs.
 
 ## Performance
 

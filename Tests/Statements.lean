@@ -85,7 +85,7 @@ info: @Axle.Reify.grad_view : ∀ {Γ : Axle.Ctx} (ρ : Axle.Env Γ) (s : Axle.S
   (b : Axle.Expr (Axle.Kind.tensor s :: Γ) []) (X : Axle.View s) (φ : Axle.View s → ℝ),
   (Axle.Expr.eval ρ a).view = X →
     (∀ (u : Axle.Value s), (Axle.Expr.eval (u, ρ) b).view = φ u.view) →
-      Axle.Reify.gradCheck b = true →
+      Axle.Supported b = true →
         Axle.DiffAt (Axle.Expr.eval ρ a, ρ) b → (Axle.Expr.eval ρ (Axle.Reify.gradE s a b)).view = Axle.gradView φ X
 -/
 #guard_msgs in #check @Axle.Reify.grad_view

@@ -73,7 +73,7 @@ open scoped Matrix
 | `Axle/Trusted/Print` | programs as StableHLO text (trusted, core Lean only) |
 | `Axle/Trusted/Axioms.lean` | Axle's axioms: each operation, programs, XLA |
 | `Axle/Trusted/Runtime` | running on XLA through PJRT, and the C bridge (trusted) |
-| `Axle/Program` | programs (`Expr`, `FOp`, `Program`), the compiler and `Expr.compile_spec`, the backward pass and `back_gradient`, `Program.run` and `Program.xla_eq` |
+| `Axle/Program` | programs (`Expr`, `Body`, `FOp`, `Program`), the compiler and `Expr.compile_spec`, the backward pass and `back_gradient`, the tangent and `tan_spec` (`Forward.lean`), second derivatives (`Second.lean`), `Program.run` and `Program.xla_eq` |
 | `Axle/Reify` | notation, the reifier (one rule per construct, in `Structural.lean` for whole tensors and `Indexed.lean` under index variables, with lemmas in `Rules.lean`, dispatched by `Reify.lean`), `∇` and its conditions (`Differentiable.lean`), `@[jit]` (`Command.lean`) |
 | `Tests` | golden texts (`Ops`), runs on XLA (`Run`, `Jit`), and the checks |
 | `docs` | the pages (`src/*.md`) of the mdBook site, its diagrams in Typst, `agents.md`, `build.sh`, and `generate.lean`, which writes the reference, the axioms and `AGENTS.md` |
@@ -388,7 +388,7 @@ this.
 | Layer | What it holds |
 |---|---|
 | `Axle/Reify` | Notation, the reifier, and `@[jit]`. |
-| `Axle/Program` | Programs, the compiler and its proof, reverse-mode differentiation and its proof, and running. |
+| `Axle/Program` | Programs, the compiler and its proof, reverse- and forward-mode differentiation with their proofs, and running. |
 | `Axle/Trusted/Runtime` | Running StableHLO on XLA through PJRT, and its C bridge. |
 | `Axle/Trusted/Axioms` | Axle's axioms. |
 | `Axle/Trusted/Print` | Programs as StableHLO text. Core Lean only. |
@@ -474,7 +474,8 @@ func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tensor<2xf3
 proves it computes Mathlib's gradient where every operation has a derivative. The proof takes the
 derivative along a family of environments in which several variables vary at once, so that a
 shared value, such as a `let`, is computed once and its cotangent flows back through it. `@[jit]`
-checks a decidable sufficient condition, `gradCheck`, inside `f.run_computes`. That every
+checks that the function is made of operations and shared values, without loops (`Supported`),
+inside `f.run_computes`. That every
 operation is differentiable at its inputs (`DiffAt`) is proven per function, from goals in your
 terms that `positivity` or your `differentiable_by` proves, that every `|·|`, `Real.sqrt` and divisor
 is never zero.
@@ -731,7 +732,7 @@ check is never edited to make it pass. A change to one is declared with `Checks:
 | No `unsafe`, `opaque` (so no `partial`), `@[extern]` or `@[implemented_by]` outside `Axle/Trusted/Runtime/`. | `Tests/Trust.lean`, `Tests/Hygiene.lean` | build |
 | Nothing skips checking. There is no `debug.skipKernelTC`, `maxHeartbeats`, disabled linter, `@[nolint]` or `#exit`. These leave no trace in the environment, so the source is read. | `Tests/Hygiene.lean` | build |
 | Lean's kernel accepts every module, replayed from scratch. | `leanchecker` | CI |
-| The statements of the guarantees are pinned. They are `Expr.compile_spec`, `Program.compile_meaning`, `Program.compile_isSome`, `back_gradient`, `view_gradientOf`, `grad_view`, `meaning_eq`, every axiom, `Program.xla_eq`, the definitions of `Program.meaning`, `Program.run` and `Program.xla`, and the theorems `@[jit]` declares. A failing proof is fixed, never its statement weakened. | `Tests/Statements.lean` | build |
+| The statements of the guarantees are pinned. They are `Expr.compile_spec`, `Program.compile_meaning`, `Program.compile_isSome`, `Expr.simp_eval`, `Expr.vmap_eval`, `back_gradient`, `view_gradientOf`, `nabla_vector`, `grad_view`, `tan_spec`, `jvp_view`, `diffAt_back`, `diffAt_tan`, `meaning_eq`, every axiom, `Program.xla_eq`, `Program.xla_eq_kinds`, the definitions of `Program.meaning`, `Program.run` and `Program.xla`, and the theorems `@[jit]` declares. A failing proof is fixed, never its statement weakened. | `Tests/Statements.lean` | build |
 | Each guarantee uses only the axioms it should. | `Tests/Meaning.lean` | build |
 | The trusted base is exactly `Axle/Trusted/`, and no trusted layer depends on the rest. | `Tests/Architecture.lean` | build |
 | Each trusted file says what is trusted about it. | `Tests/Trust.lean` | build |

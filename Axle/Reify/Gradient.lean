@@ -194,11 +194,6 @@ meta def evalNormSq : PositivityExt where eval {u α} _ pα? e :=
     pure (.nonnegative q(Axle.normSq_nonneg $x))
   | _, _, _ => throwError "not ‖x‖₂²"
 
-/-- What `@[jit]` checks of the program `b` before it compiles `∇` of it: `b` is made of
-operations and shared values (`Supported`), without loops. That its operations are differentiable
-is proven separately. -/
-def gradCheck {Γ : Ctx} {s : Shape} (b : Expr (.tensor s :: Γ) []) : Bool := Supported b
-
 /-- `∇ f a` compiled: `a` shared, and the backward pass of `f`'s expression `b`, in which the shared
 `a` is the innermost variable, simplified (`Expr.simp`). -/
 def gradE {Γ : Ctx} (s : Shape) (a : Expr Γ s) (b : Expr (.tensor s :: Γ) []) : Expr Γ s :=
@@ -207,7 +202,7 @@ def gradE {Γ : Ctx} (s : Shape) (a : Expr Γ s) (b : Expr (.tensor s :: Γ) [])
 theorem grad_view {Γ : Ctx} (ρ : Env Γ) (s : Shape) (a : Expr Γ s) (b : Expr (.tensor s :: Γ) [])
     (X : View s) (φ : View s → ℝ) (ha : (a.eval ρ).view = X)
     (hb : ∀ u : Value s, (b.eval (u, ρ)).view = φ u.view)
-    (hg : gradCheck b = true) (hd : DiffAt (a.eval ρ, ρ) b) :
+    (hg : Supported b = true) (hd : DiffAt (a.eval ρ, ρ) b) :
     ((gradE s a b).eval ρ).view = gradView φ X := by
   show (Expr.eval (a.eval ρ, ρ) (back (fun y => y) .here b (Expr.cst [] 1)).simp).view = _
   rw [Expr.simp_eval, back_gradient b hg hd]

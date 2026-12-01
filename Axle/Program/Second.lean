@@ -340,9 +340,6 @@ end
 
 /-! ## Simplifying keeps a program differentiable -/
 
-theorem diffAt_of_const? {Γ : Ctx} (ρ : Env Γ) {s : Shape} (e : Expr Γ s) {q : ℚ}
-    (_h : e.const? = some q) : DiffAt ρ (Expr.cst (Γ := Γ) s q) := trivial
-
 theorem diffAt_simpBinary {Γ : Ctx} (ρ : Env Γ) {s : Shape} (f : BinaryFn) (a b : Expr Γ s)
     (ha : DiffAt ρ a) (hb : DiffAt ρ b)
     (hd : ∀ i, DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2) (a.eval ρ i, b.eval ρ i)) :

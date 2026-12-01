@@ -11,7 +11,7 @@ this.
 | Layer | What it holds |
 |---|---|
 | `Axle/Reify` | Notation, the reifier, and `@[jit]`. |
-| `Axle/Program` | Programs, the compiler and its proof, reverse-mode differentiation and its proof, and running. |
+| `Axle/Program` | Programs, the compiler and its proof, reverse- and forward-mode differentiation with their proofs, and running. |
 | `Axle/Trusted/Runtime` | Running StableHLO on XLA through PJRT, and its C bridge. |
 | `Axle/Trusted/Axioms` | Axle's axioms. |
 | `Axle/Trusted/Print` | Programs as StableHLO text. Core Lean only. |

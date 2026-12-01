@@ -332,7 +332,8 @@ def reifyNabla (t : Lean.Expr) (rec : Rec) : M R := do
       return (rb.e, ← mkLambdaFVars #[u] rb.pf, ← mkLambdaFVars #[u] hd,
         ← hs.mapM (mkLambdaFVars #[u] ·))
   modify fun st => { st with conds := saved }
-  let gradable := mkApp3 (mkConst ``gradCheck) Γ (shapeE sx) b
+  let Γu := mkApp3 (mkConst ``List.cons [Level.zero]) (mkConst ``Kind) (kindT sx) Γ
+  let gradable := mkApp3 (mkConst ``Supported) Γu (shapeE []) b
   let hg ← mkExpectedTypeHint (← mkEqRefl (mkConst ``Bool.true))
     (← mkEq gradable (mkConst ``Bool.true))
   let e := mkApp4 (mkConst ``gradE) Γ (shapeE sx) rx.e b
