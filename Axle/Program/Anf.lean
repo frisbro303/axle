@@ -146,44 +146,6 @@ theorem Expr.anf_eval {Γ : Ctx} (ρ : Env Γ) {s : Shape} (e : Expr Γ s) : e.a
 
 /-! ## Still differentiated -/
 
-/-- Every expression of `es` has what `c` asks at its inputs. -/
-def DiffWithArgs (c : Smoothness) {Γ : Ctx} (ρ : Env Γ) : {ss : List Shape} → Exprs Γ ss → Prop
-  | _, .nil => True
-  | _, .cons e es => DiffWith c ρ e ∧ DiffWithArgs c ρ es
-
-theorem DiffWithOp.args {c : Smoothness} {Γ : Ctx} {ρ : Env Γ} : {ins : List Shape} → {t : Shape} →
-    (o : FOp ins t) → (args : Exprs Γ ins) → DiffWithOp c ρ o args → DiffWithArgs c ρ args
-  | _, _, .const .., .nil, _ => trivial
-  | _, _, .eye _, .nil, _ => trivial
-  | _, _, .unary .., .cons _ .nil, h => ⟨h.1, trivial⟩
-  | _, _, .binary .., .cons _ (.cons _ .nil), h => ⟨h.1, h.2.1, trivial⟩
-  | _, _, .broadcast .., .cons _ .nil, h => ⟨h, trivial⟩
-  | _, _, .contract .., .cons _ (.cons _ .nil), h => ⟨h.1, h.2, trivial⟩
-  | _, _, .transpose .., .cons _ .nil, h => ⟨h, trivial⟩
-  | _, _, .sum .., .cons _ .nil, h => ⟨h, trivial⟩
-  | _, _, .reshape .., .cons _ .nil, h => ⟨h, trivial⟩
-
-/-- An operation applied to other arguments with the same values, each with what `c` asks, has
-what `c` asks too. -/
-theorem DiffWithOp.congr {c : Smoothness} {Γ Δ : Ctx} {ρ : Env Γ} {τ : Env Δ} :
-    {ins : List Shape} → {t : Shape} → (o : FOp ins t) → (args : Exprs Γ ins) → (xs : Exprs Δ ins) →
-    DiffWithOp c ρ o args → DiffWithArgs c τ xs → Exprs.eval τ xs = Exprs.eval ρ args →
-    DiffWithOp c τ o xs
-  | _, _, .const .., .nil, .nil, _, _, _ => trivial
-  | _, _, .eye _, .nil, .nil, _, _, _ => trivial
-  | _, _, .unary .., .cons a .nil, .cons x .nil, h, hx, he => by
-    have ha : x.eval τ = a.eval ρ := congrArg Prod.fst he
-    exact ⟨hx.1, fun i => by rw [ha]; exact h.2 i⟩
-  | _, _, .binary .., .cons a (.cons b .nil), .cons x (.cons y .nil), h, hx, he => by
-    have ha : x.eval τ = a.eval ρ := congrArg Prod.fst he
-    have hb : y.eval τ = b.eval ρ := congrArg (fun p => p.2.1) he
-    exact ⟨hx.1, hx.2.1, fun i => by rw [ha, hb]; exact h.2.2 i⟩
-  | _, _, .broadcast .., .cons _ .nil, .cons _ .nil, _, hx, _ => hx.1
-  | _, _, .contract .., .cons _ (.cons _ .nil), .cons _ (.cons _ .nil), _, hx, _ => ⟨hx.1, hx.2.1⟩
-  | _, _, .transpose .., .cons _ .nil, .cons _ .nil, _, hx, _ => hx.1
-  | _, _, .sum .., .cons _ .nil, .cons _ .nil, _, hx, _ => hx.1
-  | _, _, .reshape .., .cons _ .nil, .cons _ .nil, _, hx, _ => hx.1
-
 theorem DiffWith.bindAtom {c : Smoothness} {Δ : Ctx} {t r : Shape} (a : Expr Δ t)
     (body : ∀ {Δ' : Ctx}, Rename Δ Δ' → Idx Δ' (.tensor t) → Expr Δ' r) (τ : Env Δ)
     (ha : DiffWith c τ a)

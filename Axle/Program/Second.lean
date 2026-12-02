@@ -135,6 +135,84 @@ theorem DiffWithOp.rename {c : Smoothness} {Γ Δ : Ctx} {f : Rename Γ Δ} {ρ 
 
 end
 
+/-- Every expression of `es` has what `c` asks at its inputs. -/
+def DiffWithArgs (c : Smoothness) {Γ : Ctx} (ρ : Env Γ) : {ss : List Shape} → Exprs Γ ss → Prop
+  | _, .nil => True
+  | _, .cons e es => DiffWith c ρ e ∧ DiffWithArgs c ρ es
+
+theorem DiffWithOp.args {c : Smoothness} {Γ : Ctx} {ρ : Env Γ} : {ins : List Shape} → {t : Shape} →
+    (o : FOp ins t) → (args : Exprs Γ ins) → DiffWithOp c ρ o args → DiffWithArgs c ρ args
+  | _, _, .const .., .nil, _ => trivial
+  | _, _, .eye _, .nil, _ => trivial
+  | _, _, .unary .., .cons _ .nil, h => ⟨h.1, trivial⟩
+  | _, _, .binary .., .cons _ (.cons _ .nil), h => ⟨h.1, h.2.1, trivial⟩
+  | _, _, .broadcast .., .cons _ .nil, h => ⟨h, trivial⟩
+  | _, _, .contract .., .cons _ (.cons _ .nil), h => ⟨h.1, h.2, trivial⟩
+  | _, _, .transpose .., .cons _ .nil, h => ⟨h, trivial⟩
+  | _, _, .sum .., .cons _ .nil, h => ⟨h, trivial⟩
+  | _, _, .reshape .., .cons _ .nil, h => ⟨h, trivial⟩
+
+/-- An operation applied to other arguments with the same values, each with what `c` asks, has
+what `c` asks too. -/
+theorem DiffWithOp.congr {c : Smoothness} {Γ Δ : Ctx} {ρ : Env Γ} {τ : Env Δ} :
+    {ins : List Shape} → {t : Shape} → (o : FOp ins t) → (args : Exprs Γ ins) → (xs : Exprs Δ ins) →
+    DiffWithOp c ρ o args → DiffWithArgs c τ xs → Exprs.eval τ xs = Exprs.eval ρ args →
+    DiffWithOp c τ o xs
+  | _, _, .const .., .nil, .nil, _, _, _ => trivial
+  | _, _, .eye _, .nil, .nil, _, _, _ => trivial
+  | _, _, .unary .., .cons a .nil, .cons x .nil, h, hx, he => by
+    have ha : x.eval τ = a.eval ρ := congrArg Prod.fst he
+    exact ⟨hx.1, fun i => by rw [ha]; exact h.2 i⟩
+  | _, _, .binary .., .cons a (.cons b .nil), .cons x (.cons y .nil), h, hx, he => by
+    have ha : x.eval τ = a.eval ρ := congrArg Prod.fst he
+    have hb : y.eval τ = b.eval ρ := congrArg (fun p => p.2.1) he
+    exact ⟨hx.1, hx.2.1, fun i => by rw [ha, hb]; exact h.2.2 i⟩
+  | _, _, .broadcast .., .cons _ .nil, .cons _ .nil, _, hx, _ => hx.1
+  | _, _, .contract .., .cons _ (.cons _ .nil), .cons _ (.cons _ .nil), _, hx, _ => ⟨hx.1, hx.2.1⟩
+  | _, _, .transpose .., .cons _ .nil, .cons _ .nil, _, hx, _ => hx.1
+  | _, _, .sum .., .cons _ .nil, .cons _ .nil, _, hx, _ => hx.1
+  | _, _, .reshape .., .cons _ .nil, .cons _ .nil, _, hx, _ => hx.1
+
+mutual
+
+theorem DiffWith.rename? {c : Smoothness} {Γ Δ : Ctx} {f : PRename Γ Δ} {ρ : Env Γ} {ρ' : Env Δ}
+    (hf : PRename.Agrees f ρ ρ') : {t : Shape} → (e : Expr Γ t) → (e' : Expr Δ t) →
+    DiffWith c ρ e → e.rename? f = some e' → DiffWith c ρ' e'
+  | _, .var _, e', _, he => by
+    simp only [Expr.rename?, Option.map_eq_some_iff] at he
+    obtain ⟨_, _, rfl⟩ := he
+    trivial
+  | _, .op o args, e', h, he => by
+    simp only [Expr.rename?, Option.map_eq_some_iff] at he
+    obtain ⟨xs, hxs, rfl⟩ := he
+    exact DiffWithOp.congr o args xs h
+      (DiffWithArgs.rename? hf args xs (DiffWithOp.args o args h) hxs)
+      (Exprs.eval_rename? hf args xs hxs)
+  | _, .index .., _, h, _ => h.elim
+  | _, .share v body, e', h, he => by
+    simp only [Expr.rename?, Option.bind_eq_some_iff, Option.map_eq_some_iff] at he
+    obtain ⟨v', hv, b', hb, rfl⟩ := he
+    refine ⟨DiffWith.rename? hf v v' h.1 hv, ?_⟩
+    show DiffWith c (v'.eval ρ', ρ') b'
+    rw [Expr.eval_rename? hf v v' hv]
+    exact DiffWith.rename? (PRename.Agrees.lift hf _) body b' h.2 hb
+  | _, .loop .., _, h, _ => h.elim
+
+theorem DiffWithArgs.rename? {c : Smoothness} {Γ Δ : Ctx} {f : PRename Γ Δ} {ρ : Env Γ}
+    {ρ' : Env Δ} (hf : PRename.Agrees f ρ ρ') : {ss : List Shape} → (es : Exprs Γ ss) →
+    (es' : Exprs Δ ss) → DiffWithArgs c ρ es → Exprs.rename? f es = some es' →
+    DiffWithArgs c ρ' es'
+  | _, .nil, es', _, he => by
+    simp only [Exprs.rename?, Option.some.injEq] at he
+    subst he
+    trivial
+  | _, .cons e es, es', h, he => by
+    simp only [Exprs.rename?, Option.bind_eq_some_iff, Option.map_eq_some_iff] at he
+    obtain ⟨e', he', ys, hys, rfl⟩ := he
+    exact ⟨DiffWith.rename? hf e e' h.1 he', DiffWithArgs.rename? hf es ys h.2 hys⟩
+
+end
+
 theorem DiffAt.rename {Γ Δ : Ctx} {f : Rename Γ Δ} {ρ : Env Γ} {ρ' : Env Δ}
     (hf : Rename.Agrees f ρ ρ') {t : Shape} (e : Expr Γ t) (h : DiffAt ρ e) :
     DiffAt ρ' (e.rename f) :=
@@ -474,8 +552,10 @@ theorem diffWith_shareSimp {s t : Shape} (v : Expr Γ t) (body : Expr (.tensor t
     DiffWith c ρ (shareSimp v body) := by
   unfold shareSimp
   split
-  · exact hv
-  · exact ⟨hv, hb⟩
+  · next b hb' => exact DiffWith.rename? (PRename.Agrees.drop (k := .tensor t) ρ (v.eval ρ)) body b hb hb'
+  · split
+    · exact hv
+    · exact ⟨hv, hb⟩
 
 end Simp
 
