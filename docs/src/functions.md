@@ -7,6 +7,8 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
 |---|---|
 | `f.run` | `f` on XLA, from `Tensor`s to a `Tensor`, or a tuple of them, in `IO` |
 | `f.stablehlo` | the StableHLO `f.run` runs |
+| `f.modules` | that StableHLO in each float type, printed once |
+| `f.run_eq` | `f.run` is `Program.run f.program`, checked by Lean's kernel |
 | `f.program` | the program `@[jit]` built from `f` |
 | `f.run_computes` | `f.program` computes `f`, checked by Lean's kernel |
 | `f.run_spec` | what `f.run` returns is `f`, from Axle's [axioms](trust.md) |
@@ -14,7 +16,7 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
 | `f.certified` | `f.program` compiles and uses only the operations whose axioms `f.run_spec` rests on, checked by Lean's kernel, which evaluates the program once for both |
 
 `f.run` computes in `f32`, or in `f64` for `f64` tensors or with `f.run (ft := .f64)`. Its
-StableHLO is printed once for each float type, and compiled by XLA on the first call.
+StableHLO is printed once for each float type (`f.modules`), and compiled by XLA on the first call.
 
 ## Types
 
