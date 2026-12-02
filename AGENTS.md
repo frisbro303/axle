@@ -354,7 +354,11 @@ differentiable_by
 
 The goal is about each operation, not about the function as a whole. `x ^ 2 / x` is `x` in Mathlib,
 where `0 / 0 = 0`, but its divisor is zero at `0`, where the backward pass gives `0` rather than
-`1`. So `|x i|` and `x ^ 2 / x` are not differentiated, and neither is a function with a loop.
+`1`. So `|x i|` and `x ^ 2 / x` are not differentiated.
+
+`∇` and `jvp` do not differentiate through loops, `f^[n] x` and `Fin.foldl`. This is a choice, not
+a gap to be filled. A loop can compute a gradient, as in gradient descent, but a function with a
+loop inside `∇` or `jvp` is an error at the declaration.
 
 This is how the gradient is guaranteed. Where an operation can meet a point at which it has no
 derivative, there is no gradient to guarantee, and other frameworks return some value there without
