@@ -26,16 +26,15 @@ def scalarRule (rec : Rec) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) :
   if let some (f, x) := unFn? b then
     let r ← rec.scalar Γ x
     let s := shapeE ds
-    let e := mkApp4 (mkConst ``un) (← ctxE) s (mkConst f) r.e
-    recordUnary f ds (← lam Γ x) r
+    let e ← recordUnary (mkApp4 (mkConst ``un) (← ctxE) s (mkConst f) r.e) f ds (← lam Γ x) r
     let pf ← mkAppM ``unary_view #[(← read).ρ, mkConst f, r.e, ← lam Γ x, r.pf]
     return some ⟨ds, e, ← restate ds e pf target⟩
   if let some (f, x, y) := binFn? b then
     let rx ← rec.scalar Γ x
     let ry ← rec.scalar Γ y
     let s := shapeE ds
-    let e := mkApp5 (mkConst ``bin) (← ctxE) s (mkConst f) rx.e ry.e
-    recordDivide f ds (← lam Γ y) rx ry
+    let e ← recordDivide (mkApp5 (mkConst ``bin) (← ctxE) s (mkConst f) rx.e ry.e) f ds
+      (← lam Γ y) rx ry
     let pf ← mkAppM ``binary_view
       #[(← read).ρ, mkConst f, rx.e, ry.e, ← lam Γ x, ← lam Γ y, rx.pf, ry.pf]
     return some ⟨ds, e, ← restate ds e pf target⟩

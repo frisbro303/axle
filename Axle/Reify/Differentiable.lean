@@ -4,9 +4,11 @@ import Axle.Reify.Monad
 
 Inside `∇`, every `|x|` and `Real.sqrt x` needs `x ≠ 0`, and every `x / y` needs `y ≠ 0`, for the
 function's operations to be differentiable at their inputs (`DiffAt`). The rules for them record
-these as goals in the user's terms (`recordCond`). At `∇` (`reifyNabla`) the goals are proven by
-`positivity` or the user's `differentiable_by` (`proveConds`), and `DiffAt` is assembled from them,
-operation by operation (`diffAtProof`). -/
+these as goals in the user's terms (`recordCond`), and the operation's node in the program carries
+the goal's position (`tagged`). At `∇` (`reifyNabla`) the goals are proven by `positivity` or the
+user's `differentiable_by` (`proveConds`), and `DiffAt` is assembled operation by operation
+(`diffAtProof`), each node giving the proof of its own condition. Nothing is looked up by comparing
+terms. -/
 
 namespace Axle.Reify
 
@@ -35,61 +37,48 @@ def allPosGoal (ds : List Nat) (X : Lean.Expr) (depth : Nat := 0) : MetaM Lean.E
     withLocalDeclD name (mkApp (mkConst ``Fin) (mkNatLit d)) fun i => do
       mkForallFVars #[i] (← allPosGoal ds (mkApp X i).headBeta (depth + 1))
 
-/-- Inside `∇`, record the goal `goal` about the user's term for `arg`, which `imp`, applied to a
-proof of it, turns into the operation's condition, and `twice`, inside a nested `∇` or `jvp`, into
-its condition to be differentiable twice over. -/
-def recordCond (goal arg imp : Lean.Expr) (twice : Option Lean.Expr) : M Unit := do
-  unless (← read).inGrad do return
-  let c : Cond := { goal, ρ := (← read).ρ, arg, imp, twice }
-  modify fun st => { st with conds := st.conds.push c }
+/-- Inside `∇`, record the goal `goal`, which `imp`, applied to a proof of it, turns into the
+condition of the operation `e`, and `twice`, inside a nested `∇` or `jvp`, into its condition to be
+differentiable twice over. Returns `e`, carrying the condition's position. -/
+def recordCond (e goal imp : Lean.Expr) (twice : Option Lean.Expr) : M Lean.Expr := do
+  unless (← read).inGrad do return e
+  let k := (← get).conds.size
+  modify fun st => { st with conds := st.conds.push { goal, imp, twice } }
+  return tagged condKey k e
 
-/-- Inside `∇`, for `|X|` or `Real.sqrt X` with `X` reified as `r`, record that `X` must be
-nonzero, or for `Real.sqrt X` inside a nested `∇` or `jvp`, positive. -/
-def recordUnary (f : Name) (ds : List Nat) (X : Lean.Expr) (r : R) : M Unit := do
+/-- Inside `∇`, for the operation `e`, `|X|` or `Real.sqrt X` with `X` reified as `r`, record that
+`X` must be nonzero, or for `Real.sqrt X` inside a nested `∇` or `jvp`, positive. -/
+def recordUnary (e : Lean.Expr) (f : Name) (ds : List Nat) (X : Lean.Expr) (r : R) : M Lean.Expr := do
   let (Γ, ρ, strong) := (← ctxE, (← read).ρ, (← read).strong)
   if f == ``StableHLO.UnaryFn.abs then
     let twice := if strong then
       some (mkAppN (mkConst ``abs_twice) #[Γ, ρ, shapeE ds, r.e, X, r.pf]) else none
-    recordCond (← allNeGoal ds X) r.e (mkAppN (mkConst ``unary_differentiableAt)
+    recordCond e (← allNeGoal ds X) (mkAppN (mkConst ``unary_differentiableAt)
       #[Γ, ρ, mkConst f, shapeE ds, r.e, X, r.pf]) twice
   else if f == ``StableHLO.UnaryFn.sqrt then
     if strong then
-      recordCond (← allPosGoal ds X) r.e
+      recordCond e (← allPosGoal ds X)
         (mkAppN (mkConst ``sqrt_differentiableAt) #[Γ, ρ, shapeE ds, r.e, X, r.pf])
         (some (mkAppN (mkConst ``sqrt_twice) #[Γ, ρ, shapeE ds, r.e, X, r.pf]))
     else
-      recordCond (← allNeGoal ds X) r.e (mkAppN (mkConst ``unary_differentiableAt)
+      recordCond e (← allNeGoal ds X) (mkAppN (mkConst ``unary_differentiableAt)
         #[Γ, ρ, mkConst f, shapeE ds, r.e, X, r.pf]) none
+  else return e
 
-/-- Inside `∇`, for `x / Y` with `x` and `Y` reified as `rx` and `ry`, record that `Y` must be
-nonzero. -/
-def recordDivide (f : Name) (ds : List Nat) (Y : Lean.Expr) (rx ry : R) : M Unit := do
-  unless f == ``StableHLO.BinaryFn.divide do return
+/-- Inside `∇`, for the operation `e`, `x / Y` with `x` and `Y` reified as `rx` and `ry`, record
+that `Y` must be nonzero. -/
+def recordDivide (e : Lean.Expr) (f : Name) (ds : List Nat) (Y : Lean.Expr) (rx ry : R) :
+    M Lean.Expr := do
+  unless f == ``StableHLO.BinaryFn.divide do return e
   let (Γ, ρ, strong) := (← ctxE, (← read).ρ, (← read).strong)
   let twice := if strong then
     some (mkAppN (mkConst ``divide_twice) #[Γ, ρ, shapeE ds, ry.e, Y, ry.pf]) else none
-  recordCond (← allNeGoal ds Y) ry.e (mkAppN (mkConst ``divide_differentiableAt)
+  recordCond e (← allNeGoal ds Y) (mkAppN (mkConst ``divide_differentiableAt)
     #[Γ, ρ, shapeE ds, rx.e, ry.e, Y, ry.pf]) twice
-
-/-- The first of `xs` whose key, by `key`, is `a` in the environment `ρ`. It looks for the same
-term first, and only then for one equal by definition, since telling environments apart by
-definition unfolds them, at a cost that grows with every `let` they hold. -/
-def findIn {α : Type} (xs : Array α) (key : α → Lean.Expr × Lean.Expr) (a ρ : Lean.Expr) :
-    MetaM (Option α) := do
-  let ρ ← instantiateMVars ρ
-  for x in xs do
-    let (k, r) := key x
-    if k == a && (← instantiateMVars r) == ρ then return some x
-  for x in xs do
-    let (k, r) := key x
-    if k == a && (← isDefEq r ρ) then return some x
-  return none
 
 /-- A condition, proven: the proof of the operation's condition, and inside a nested `∇` or `jvp`,
 of its condition to be differentiable twice over. -/
 structure Proven where
-  /-- The condition. -/
-  cond : Cond
   /-- A proof of the operation's condition. -/
   atom : Lean.Expr
   /-- A proof of its condition to be differentiable twice over, if recorded. -/
@@ -105,20 +94,25 @@ def exprsList (xs : Lean.Expr) : Nat → MetaM (List Lean.Expr)
     return []
 
 /-- **A proof that every operation of the program `e` has what `c` asks at its inputs in `ρ`**
-(`DiffWith c`), operation by operation. `cond` finds the proof of the condition of an operation that
-needs one, `|·|`, `Real.sqrt` and division, from its argument, and `nested` the proof for a `∇` or
-`jvp` inside `e`, which only `DiffAt` has. -/
-def diffWithProof (c : Lean.Expr) (cond : Lean.Expr → Lean.Expr → MetaM Lean.Expr)
-    (nested : Option (Lean.Expr → Lean.Expr → Lean.Expr → MetaM (Option Lean.Expr)))
+(`DiffWith c`), operation by operation. The node of an operation that needs a condition, `|·|`,
+`Real.sqrt` and division, carries the position of its condition, whose proof `cond` gives. The node
+of a `∇` or `jvp` inside `e` carries the position of its proof, which `nested` gives. Only `DiffAt` has them,
+and for `DiffAt2` `nested` is the derivative `e` is inside, named in the error. `fuel` bounds the
+depth of `e`. -/
+def diffWithProof (c : Lean.Expr) (cond : Nat → MetaM Lean.Expr)
+    (nested : Lean.Expr ⊕ (Nat → Lean.Expr → Lean.Expr → Lean.Expr → MetaM Lean.Expr))
     (Γ ρ e : Lean.Expr) : Nat → MetaM Lean.Expr
-  | 0 => throwError "a program too deep to differentiate"
+  | 0 => internal m!"a program deeper than Axle differentiates"
   | fuel + 1 => do
-    match nested with
-    | some nested => if let some p ← nested Γ ρ e then return p
-    | none =>
-      if e.isAppOfArity ``gradE 4 || e.isAppOfArity ``jvpE 6 then
-        throwError "a derivative of a derivative of a derivative"
-    let e ← whnf e
+    if let some k := tagOf? secondKey e then
+      match nested with
+      | .inr nested => return ← nested k Γ ρ e.consumeMData
+      | .inl t => unsupported m!"Axle differentiates a derivative only of a function without a derivative inside:{indentExpr t}"
+    let tag := tagOf? condKey e
+    let condOf : MetaM Lean.Expr := do
+      let some k := tag | internal m!"an operation that needs a condition carries none"
+      cond k
+    let e ← whnf e.consumeMData
     let args := e.getAppArgs
     let rec' (Γ ρ a : Lean.Expr) := diffWithProof c cond nested Γ ρ a fuel
     match e.getAppFn.constName? with
@@ -144,12 +138,12 @@ def diffWithProof (c : Lean.Expr) (cond : Lean.Expr → Lean.Expr → MetaM Lean
         let f ← whnf oa[0]!
         if f.isConstOf ``StableHLO.UnaryFn.negate || f.isConstOf ``StableHLO.UnaryFn.exponential then
           return mkAppN (mkConst ``diffWith_unary_total) #[c, Γ, ρ, oa[0]!, oa[1]!, a, ← rec' a, yes]
-        return mkAppN (mkConst ``diffWith_unary) #[c, Γ, ρ, oa[0]!, oa[1]!, a, ← rec' a, ← cond a ρ]
+        return mkAppN (mkConst ``diffWith_unary) #[c, Γ, ρ, oa[0]!, oa[1]!, a, ← rec' a, ← condOf]
       | some ``FOp.binary, [a, b] =>
         let f ← whnf oa[0]!
         if f.isConstOf ``StableHLO.BinaryFn.divide then
           return mkAppN (mkConst ``diffWith_binary)
-            #[c, Γ, ρ, oa[0]!, oa[1]!, a, b, ← rec' a, ← rec' b, ← cond b ρ]
+            #[c, Γ, ρ, oa[0]!, oa[1]!, a, b, ← rec' a, ← rec' b, ← condOf]
         return mkAppN (mkConst ``diffWith_binary_total)
           #[c, Γ, ρ, oa[0]!, oa[1]!, a, b, ← rec' a, ← rec' b, yes]
       | some ``FOp.broadcast, [a] =>
@@ -163,49 +157,43 @@ def diffWithProof (c : Lean.Expr) (cond : Lean.Expr → Lean.Expr → MetaM Lean
         return mkAppN (mkConst ``diffWith_sum) #[c, Γ, ρ, oa[0]!, oa[1]!, a, ← rec' a]
       | some ``FOp.reshape, [a] =>
         return mkAppN (mkConst ``diffWith_reshape) #[c, Γ, ρ, oa[0]!, oa[1]!, oa[2]!, a, ← rec' a]
-      | _, _ => throwError "an operation that cannot be differentiated"
-    | _ => throwError "a program that cannot be differentiated"
+      | _, _ => internal m!"an operation the proof that a program is differentiable does not know"
+    | _ => internal m!"a program the proof that it is differentiable does not know:{indentExpr e}"
 
 /-- **A proof that the program `e` is differentiable at its inputs in `ρ`** (`DiffAt`), operation
-by operation. `found` holds the proven conditions of the operations that need one, `|·|`,
-`Real.sqrt` and division, and `seconds` the proofs for nested derivatives. -/
+by operation, from the proven conditions `found` and the proofs `seconds` for nested derivatives,
+which the program's nodes give the positions of. -/
 def diffAtProof (found : Array Proven) (seconds : Array Second) (Γ ρ e : Lean.Expr) :
     Nat → MetaM Lean.Expr
-  | 0 => throwError "a program too deep to differentiate"
+  | 0 => internal m!"a program deeper than Axle differentiates"
   | fuel + 1 =>
-    let cond (a ρ : Lean.Expr) : MetaM Lean.Expr := do
-      let some p ← findIn found (fun p => (p.cond.arg, p.cond.ρ)) a ρ
-        | throwError "an operation without its condition"
+    let cond (k : Nat) : MetaM Lean.Expr := do
+      let some p := found[k]? | internal m!"an operation without its condition"
       return p.atom
-    let nested (Γ ρ e : Lean.Expr) : MetaM (Option Lean.Expr) := do
-      let second : MetaM Second := do
-        let some sc ← findIn seconds (fun sc => (sc.node, sc.ρ)) e ρ
-          | throwError "a nested derivative without its proof"
-        return sc
+    let nested (k : Nat) (Γ ρ e : Lean.Expr) : MetaM Lean.Expr := do
+      let some sc := seconds[k]? | internal m!"a nested derivative without its proof"
       if e.isAppOfArity ``gradE 4 then
         let (s, a, b) := (e.getArg! 1, e.getArg! 2, e.getArg! 3)
-        let sc ← second
-        return some (mkAppN (mkConst ``diffAt_gradE) #[Γ, ρ, s, a, b,
-          ← diffAtProof found seconds Γ ρ a fuel, sc.pf.beta #[mkApp4 (mkConst ``Axle.Expr.eval) Γ ρ s a]])
+        return mkAppN (mkConst ``diffAt_gradE) #[Γ, ρ, s, a, b,
+          ← diffAtProof found seconds Γ ρ a fuel, sc.pf.beta #[mkApp4 (mkConst ``Axle.Expr.eval) Γ ρ s a]]
       if e.isAppOfArity ``jvpE 6 then
         let (s, t, a, dv, b) := (e.getArg! 1, e.getArg! 2, e.getArg! 3, e.getArg! 4, e.getArg! 5)
-        let sc ← second
-        return some (mkAppN (mkConst ``diffAt_jvpE) #[Γ, ρ, s, t, a, dv, b,
+        return mkAppN (mkConst ``diffAt_jvpE) #[Γ, ρ, s, t, a, dv, b,
           ← diffAtProof found seconds Γ ρ a fuel, ← diffAtProof found seconds Γ ρ dv fuel,
-          sc.pf.beta #[mkApp4 (mkConst ``Axle.Expr.eval) Γ ρ s a]])
-      return none
-    diffWithProof (mkConst ``Smoothness.once) cond (some nested) Γ ρ e fuel
+          sc.pf.beta #[mkApp4 (mkConst ``Axle.Expr.eval) Γ ρ s a]]
+      internal m!"a nested derivative that is neither `∇` nor `jvp`"
+    diffWithProof (mkConst ``Smoothness.once) cond (.inr nested) Γ ρ e fuel
 
 /-- **A proof that the program `e` is differentiable twice over in `ρ`** (`DiffAt2`), operation by
 operation, from the conditions `found` proven for it. A `∇` or `jvp` inside it would need its
-derivatives differentiable three times over, which Axle does not prove. -/
-def diffAt2Proof (found : Array Proven) (Γ ρ e : Lean.Expr) (fuel : Nat) : MetaM Lean.Expr :=
-  let cond (a ρ : Lean.Expr) : MetaM Lean.Expr := do
-    let some p ← findIn (found.filter (·.twice.isSome)) (fun p => (p.cond.arg, p.cond.ρ)) a ρ
-      | throwError "an operation without its condition"
-    let some t := p.twice | throwError "an operation without its condition"
+derivatives differentiable three times over, which Axle does not prove, and is an error naming the
+derivative `t`. -/
+def diffAt2Proof (found : Array Proven) (t Γ ρ e : Lean.Expr) (fuel : Nat) : MetaM Lean.Expr :=
+  let cond (k : Nat) : MetaM Lean.Expr := do
+    let some p := found[k]? | internal m!"an operation without its condition"
+    let some t := p.twice | internal m!"an operation without its condition to be differentiable twice over"
     return t
-  diffWithProof (mkConst ``Smoothness.twice) cond none Γ ρ e fuel
+  diffWithProof (mkConst ``Smoothness.twice) cond (.inl t) Γ ρ e fuel
 
 /-- Prove each condition's goal by `positivity`, or else by the user's `differentiable_by` tactic,
 with `w`, the variable of `∇`, in place of its view `view`. Returns the conditions with proofs of
@@ -241,7 +229,7 @@ def proveConds (conds : Array Cond) (view : Lean.Expr) (wName : Name) (wTy : Lea
     match result with
     | .inl p =>
       let g := p.beta #[view]
-      found := found.push ⟨c, mkApp c.imp g, c.twice.map (mkApp · g)⟩
+      found := found.push ⟨mkApp c.imp g, c.twice.map (mkApp · g)⟩
     | .inr msg => left := left.push msg
   return (found, left)
 
@@ -276,12 +264,10 @@ def gradDiffAt (t : Lean.Expr) (out : List Nat) (Γu ρu b w : Lean.Expr) (wName
   unless left.isEmpty do
     let goals := left.foldl (fun m g => m ++ g) MessageData.nil
     unsupported m!"Axle differentiates `|x|` and `Real.sqrt x` where `x ≠ 0`, and `x / y` where `y ≠ 0`. For{indentExpr t}\n`positivity` did not prove{goals}\n\nProve it with `differentiable_by` after the definition."
-  let hd ← try diffAtProof found (← get).seconds Γu ρu b 100000
-    catch _ => unsupported m!"Axle cannot differentiate{indentExpr t}"
+  let hd ← diffAtProof found (← get).seconds Γu ρu b 100000
   let hd ← mkExpectedTypeHint hd (mkApp4 (mkConst ``DiffAt) Γu ρu (shapeE out) b)
   unless (← read).strong do return (hd, none)
-  let hs ← try diffAt2Proof found Γu ρu b 100000
-    catch _ => unsupported m!"Axle differentiates a derivative only of a function without a derivative inside:{indentExpr t}"
+  let hs ← diffAt2Proof found t Γu ρu b 100000
   return (hd, some (← mkExpectedTypeHint hs (mkApp4 (mkConst ``DiffAt2) Γu ρu (shapeE out) b)))
 
 /-- `∇ φ x`, the term `t`, with `rec` the reifier's recursive calls: the backward pass of `φ`'s
@@ -320,9 +306,13 @@ def reifyNabla (t : Lean.Expr) (rec : Rec) : M R := do
   let gradable := mkApp3 (mkConst ``Supported) Γu (shapeE []) b
   let hg ← mkExpectedTypeHint (← mkEqRefl (mkConst ``Bool.true))
     (← mkEq gradable (mkConst ``Bool.true))
-  let e := mkApp4 (mkConst ``gradE) Γ (shapeE sx) rx.e b
-  if let some hs := hs then
-    modify fun st => { st with seconds := st.seconds.push ⟨e, ρ, hs⟩ }
+  let node := mkApp4 (mkConst ``gradE) Γ (shapeE sx) rx.e b
+  let e ← match hs with
+    | some hs => do
+      let k := (← get).seconds.size
+      modify fun st => { st with seconds := st.seconds.push ⟨hs⟩ }
+      pure (tagged secondKey k node)
+    | none => pure node
   let hdA := hd.beta #[mkApp4 (mkConst ``Axle.Expr.eval) Γ ρ (shapeE sx) rx.e]
   let pf := mkAppN (mkConst ``grad_view) #[Γ, ρ, shapeE sx, rx.e, b, x, φ, rx.pf, hb, hg, hdA]
   return ⟨sx, e, ← restateDerivative sx e pf t⟩
@@ -362,9 +352,13 @@ def reifyJvp (t : Lean.Expr) (rec : Rec) : M R := do
   let supported := mkApp3 (mkConst ``Supported) Γu (shapeE out) b
   let hg ← mkExpectedTypeHint (← mkEqRefl (mkConst ``Bool.true))
     (← mkEq supported (mkConst ``Bool.true))
-  let e := mkAppN (mkConst ``jvpE) #[Γ, shapeE sx, shapeE out, rx.e, rv.e, b]
-  if let some hs := hs then
-    modify fun st => { st with seconds := st.seconds.push ⟨e, ρ, hs⟩ }
+  let node := mkAppN (mkConst ``jvpE) #[Γ, shapeE sx, shapeE out, rx.e, rv.e, b]
+  let e ← match hs with
+    | some hs => do
+      let k := (← get).seconds.size
+      modify fun st => { st with seconds := st.seconds.push ⟨hs⟩ }
+      pure (tagged secondKey k node)
+    | none => pure node
   let hdA := hd.beta #[mkApp4 (mkConst ``Axle.Expr.eval) Γ ρ (shapeE sx) rx.e]
   let pf := mkAppN (mkConst ``jvp_view)
     #[Γ, ρ, shapeE sx, shapeE out, rx.e, rv.e, b, x, v, φ, rx.pf, rv.pf, hb, hg, hdA]
