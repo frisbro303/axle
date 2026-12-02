@@ -118,8 +118,8 @@ machine with `Bench/run.sh`, on {machine}, at commit `{commit}` ({date}), with N
 and JAX {versions["jax"]}. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
 
 Each call starts and ends with arrays in host memory, so JAX's and Axle's times include moving data
-to XLA and back. NumPy runs each operation in turn, without a compiler, and its gradients are written by hand. JAX's are
-`jax.grad`.
+to XLA and back. NumPy runs each operation in turn, without a compiler, and its gradients are
+written by hand. JAX's gradients are `jax.grad`.
 
 ## Time per call
 
