@@ -30,6 +30,26 @@ namespace Axle.Bench
 @[jit] def euler (M : ℝ^[64, 64]) (x₀ : ℝ^[64]) : ℝ^[64] :=
   (fun (x : ℝ^[64]) => x + (0.01 : ℝ) • (M * x))^[1000] x₀
 
+/-- The gradient of a least-squares loss, over a 1024 × 256 matrix. -/
+@[jit] def lsqGrad (X : ℝ^[1024, 256]) (w : ℝ^[256]) (y : ℝ^[1024]) : ℝ^[256] :=
+  ∇ (fun w => ‖X * w - y‖₂²) w
+
+/-- A smooth activation, `√(z² + 1)` at each entry. -/
+noncomputable def act (Z : ℝ^[256, 64]) : ℝ^[256, 64] := ⊞ i j => Real.sqrt (Z[i, j] ^ 2 + 1)
+
+/-- The gradient of a two-layer network's squared error with respect to its first layer. -/
+@[jit] def mlpGrad (X : ℝ^[256, 64]) (W V Y : ℝ^[64, 64]) : ℝ^[64, 64] :=
+  ∇ (fun W => ∑ i, ∑ j, (act (X * W) * V - X * Y)[i, j] ^ 2) W
+
+/-- One layer of a deep network, `√((W x)² + 1)` at each entry. -/
+noncomputable def layer (W : ℝ^[64, 64]) (x : ℝ^[64]) : ℝ^[64] :=
+  ⊞ i => Real.sqrt ((W * x) i ^ 2 + 1)
+
+/-- The gradient of eight layers with the same weights, summed, with respect to the weights. -/
+@[jit] def deepGrad (W : ℝ^[64, 64]) (x : ℝ^[64]) : ℝ^[64, 64] :=
+  ∇ (fun W => ∑ i, layer W (layer W (layer W (layer W (layer W (layer W (layer W (layer W x)))))))
+    i) W
+
 /-- The deterministic input of shape `s` with seed `c` and divisor `d`. -/
 def input (s : Shape) (c : ℕ) (d : Float) : Tensor s :=
   .ofFn fun i => (((((Index.equivFin s i).val * 7 + c) % 11 : ℕ).toFloat - 5) / d).toFloat32
@@ -84,3 +104,18 @@ def main : IO Unit := do
   let x0 := input [64] 8 8
   let f := euler.run
   IO.println (json "euler" (← time (f mm x0)))
+  let X := input [1024, 256] 9 64
+  let w := input [256] 10 8
+  let y := input [1024] 11 8
+  let f := lsqGrad.run
+  IO.println (json "lsqGrad" (← time (f X w y)))
+  let X := input [256, 64] 12 8
+  let W := input [64, 64] 13 64
+  let V := input [64, 64] 14 64
+  let Y := input [64, 64] 15 64
+  let f := mlpGrad.run
+  IO.println (json "mlpGrad" (← time (f X W V Y)))
+  let W := input [64, 64] 16 256
+  let x := input [64] 17 8
+  let f := deepGrad.run
+  IO.println (json "deepGrad" (← time (f W x)))
