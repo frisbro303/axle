@@ -46,14 +46,25 @@ def kindAxiom (k : Name) : MetaM Name := do
   let some ax := table.lookup k | throwError "no axiom for the kind {k}"
   return ax
 
-/-- The kinds of a list literal, as the names of their constructors. -/
-def listKinds : Nat → Lean.Expr → MetaM (List Name)
-  | 0, _ => throwError "a list of kinds too long"
-  | fuel + 1, l => do
-    if l.isAppOfArity ``List.nil 1 then return []
-    if l.isAppOfArity ``List.cons 3 then
-      return (l.getArg! 1).constName! :: (← listKinds fuel (l.getArg! 2))
-    throwError "not a list of kinds: {l}"
+/-- `e` in weak head normal form, by Lean's kernel, which shares what it computes. Unfolding a
+program in the elaborator recomputes every shared part, at a cost that grows exponentially with the
+`let`s of a gradient. -/
+def kernelWhnf (e : Lean.Expr) : MetaM Lean.Expr := do
+  match Kernel.whnf (← getEnv) (← getLCtx) e with
+  | .ok e => return e
+  | .error ex => throwError "Lean's kernel failed to evaluate {e}: {ex.toMessageData {}}"
+
+/-- The kinds in `ks` as the bits of a number, bit `i` for the `i`-th kind, so that the kernel
+computes them as one literal. -/
+def kindsMask (ks : List StableHLO.OpKind) : Nat :=
+  ks.foldl (fun m k => m ||| (1 <<< k.ctorIdx)) 0
+
+/-- The kinds in the list `ks`, as the names of their constructors, computed by the kernel. -/
+def listKinds (ks : Lean.Expr) : MetaM (List Name) := do
+  let .lit (.natVal m) ← kernelWhnf (mkApp (Lean.mkConst ``kindsMask) ks)
+    | throwError "the kinds of a program did not evaluate to a number"
+  let ctors := (← getConstInfoInduct ``StableHLO.OpKind).ctors
+  return (ctors.zipIdx.filter fun (_, i) => m.testBit i).map (·.1)
 
 /-- A proof that the kinds `ks` are `OK` (`KindsOK`), from their axioms only. -/
 def kindsOKProof : List Name → MetaM Lean.Expr
@@ -114,8 +125,7 @@ def jitDecl (stx : Syntax) (tactic : Option Syntax) : CommandElabM Unit := do
           let body := mkApp3 (Lean.mkConst ``Program.body) ins out prog
           let ctx ← mkAppM ``List.map #[Lean.mkConst ``Kind.tensor, ins]
           let kindsE := mkApp3 (Lean.mkConst ``Body.kinds) ctx out body
-          let red ← withTransparency .all <| Meta.reduce kindsE (skipTypes := true)
-          let ks := (← listKinds 1000000 red).eraseDups
+          let ks ← listKinds kindsE
           let ksE ← mkListLit (Lean.mkConst ``StableHLO.OpKind) (ks.map Lean.mkConst)
           let hd ← kindsOKProof ks
           let containsE ← withLocalDeclD `k (Lean.mkConst ``StableHLO.OpKind) fun k => do
@@ -130,16 +140,13 @@ def jitDecl (stx : Syntax) (tactic : Option Syntax) : CommandElabM Unit := do
     addDecl <| .thmDecl { name := name `run_spec, levelParams := [], type := runSpec, value := runSpecPf }
     addDocStringCore (name `run_spec)
       s!"**What runs computes `{declName}`**: in every float type, what `{declName}.run` returns is `{declName}`, on exact values. It rests on Axle's axioms, which `#print axioms` lists."
-    let bound := mkApp3 (Lean.mkConst ``Program.Bound) (pTy.getArg! 0) (pTy.getArg! 1)
-      (Lean.mkConst (name `program))
-    unless ← withTransparency .all (isDefEq bound (Lean.mkConst ``Bool.true)) do
-      throwError "`@[jit]` built a program for `{declName}` that does not compile: it reads a name it never binds, or has a loop of 2³¹ steps or more"
     let compilesPf := mkApp4 (Lean.mkConst ``Program.compile_isSome) (pTy.getArg! 0) (pTy.getArg! 1)
       (Lean.mkConst (name `program)) (← mkEqRefl (Lean.mkConst ``Bool.true))
     let compilesPf ← withLocalDeclD `ft ftTy fun ft => do mkLambdaFVars #[ft] (mkApp compilesPf ft)
     let compilesTy ← inferType compilesPf
     let compilesName := name `compiles
-    addDecl <| .thmDecl { name := compilesName, levelParams := [], type := compilesTy, value := compilesPf }
+    try addDecl <| .thmDecl { name := compilesName, levelParams := [], type := compilesTy, value := compilesPf }
+    catch _ => throwError "`@[jit]` built a program for `{declName}` that does not compile: it has a loop of 2³¹ steps or more"
     addDocStringCore compilesName
       s!"**`{declName}` compiles**: in every float type, `{declName}.program` compiles to StableHLO, so `{declName}.run` runs it rather than failing."
   let root (s : Name) := mkIdent (`_root_ ++ name s)

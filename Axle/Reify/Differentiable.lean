@@ -71,6 +71,20 @@ def recordDivide (f : Name) (ds : List Nat) (Y : Lean.Expr) (rx ry : R) : M Unit
   recordCond (← allNeGoal ds Y) ry.e (mkAppN (mkConst ``divide_differentiableAt)
     #[Γ, ρ, shapeE ds, rx.e, ry.e, Y, ry.pf]) twice
 
+/-- The first of `xs` whose key, by `key`, is `a` in the environment `ρ`. It looks for the same
+term first, and only then for one equal by definition, since telling environments apart by
+definition unfolds them, at a cost that grows with every `let` they hold. -/
+def findIn {α : Type} (xs : Array α) (key : α → Lean.Expr × Lean.Expr) (a ρ : Lean.Expr) :
+    MetaM (Option α) := do
+  let ρ ← instantiateMVars ρ
+  for x in xs do
+    let (k, r) := key x
+    if k == a && (← instantiateMVars r) == ρ then return some x
+  for x in xs do
+    let (k, r) := key x
+    if k == a && (← isDefEq r ρ) then return some x
+  return none
+
 /-- A condition, proven: the proof of the operation's condition, and inside a nested `∇` or `jvp`,
 of its condition to be differentiable twice over. -/
 structure Proven where
@@ -98,9 +112,9 @@ def diffAtProof (found : Array Proven) (seconds : Array Second) (Γ ρ e : Lean.
   | 0 => throwError "a program too deep to differentiate"
   | fuel + 1 => do
     let second (node : Lean.Expr) : MetaM Second := do
-      for sc in seconds do
-        if sc.node == node && (sc.ρ == ρ || (← isDefEq sc.ρ ρ)) then return sc
-      throwError "a nested derivative without its proof"
+      let some sc ← findIn seconds (fun sc => (sc.node, sc.ρ)) node ρ
+        | throwError "a nested derivative without its proof"
+      return sc
     if e.isAppOfArity ``gradE 4 then
       let (s, a, b) := (e.getArg! 1, e.getArg! 2, e.getArg! 3)
       let sc ← second e
@@ -115,9 +129,9 @@ def diffAtProof (found : Array Proven) (seconds : Array Second) (Γ ρ e : Lean.
     let e ← whnf e
     let args := e.getAppArgs
     let lookup (a : Lean.Expr) : MetaM Lean.Expr := do
-      for p in found do
-        if p.cond.arg == a && (p.cond.ρ == ρ || (← isDefEq p.cond.ρ ρ)) then return p.atom
-      throwError "an operation without its condition"
+      let some p ← findIn found (fun p => (p.cond.arg, p.cond.ρ)) a ρ
+        | throwError "an operation without its condition"
+      return p.atom
     match e.getAppFn.constName? with
     | some ``Axle.Expr.var => return mkAppN (mkConst ``diffAt_var) #[Γ, ρ, args[1]!, args[2]!]
     | some ``Axle.Expr.share =>
@@ -174,10 +188,10 @@ def diffAt2Proof (found : Array Proven) (Γ ρ e : Lean.Expr) : Nat → MetaM Le
     let e ← whnf e
     let args := e.getAppArgs
     let lookup (a : Lean.Expr) : MetaM Lean.Expr := do
-      for p in found do
-        if p.cond.arg == a && (p.cond.ρ == ρ || (← isDefEq p.cond.ρ ρ)) then
-          if let some t := p.twice then return t
-      throwError "an operation without its condition"
+      let some p ← findIn (found.filter (·.twice.isSome)) (fun p => (p.cond.arg, p.cond.ρ)) a ρ
+        | throwError "an operation without its condition"
+      let some t := p.twice | throwError "an operation without its condition"
+      return t
     match e.getAppFn.constName? with
     | some ``Axle.Expr.var => return mkAppN (mkConst ``diffAt2_var) #[Γ, ρ, args[1]!, args[2]!]
     | some ``Axle.Expr.share =>
