@@ -191,6 +191,25 @@ Prove it with `differentiable_by` after the definition.
 -/
 #guard_msgs in @[jit] def dabs (x : ℝ^[3]) : ℝ^[3] := ∇ (fun x => ∑ i, |x i|) x
 
+/-! Loops are not differentiated through, by design, but a loop can take gradients. -/
+
+/--
+error: Axle does not differentiate through loops, by design:
+  ∇ (fun x => normSq ((fun v => v + v)^[3] x)) x
+
+`@[jit]` compiles the constructs listed at https://frisbro303.github.io/axle/functions.html
+-/
+#guard_msgs in @[jit] def dloop (x : ℝ^[2]) : ℝ^[2] := ∇ (fun x => ‖(fun v => v + v)^[3] x‖₂²) x
+
+/-- A hundred steps of gradient descent on a least-squares loss, as one loop. -/
+@[jit] def descendLoop (X : ℝ^[3, 2]) (y : ℝ^[3]) (w₀ : ℝ^[2]) : ℝ^[2] :=
+  (fun w => w - (0.1 : ℝ) • ∇ (fun w => ‖X * w - y‖₂²) w)^[100] w₀
+
+/-- info: [1.000000, 2.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← descendLoop.run (ft := .f64) (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 2, 3])
+    (.ofList [0, 0])))
+
 /-! Errors. A term `@[jit]` does not compile is named, with where to read what it compiles. -/
 
 /--

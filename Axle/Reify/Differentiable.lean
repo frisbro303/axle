@@ -271,7 +271,7 @@ def gradDiffAt (t : Lean.Expr) (out : List Nat) (Γu ρu b w : Lean.Expr) (wName
     (wTy : Lean.Expr) : M (Lean.Expr × Option Lean.Expr) := do
   let gv ← kernelWhnf (mkApp3 (mkConst ``Supported) Γu (shapeE out) b)
   unless gv.isConstOf ``Bool.true do
-    unsupported m!"Axle cannot differentiate a function with a loop:{indentExpr t}"
+    unsupported m!"Axle does not differentiate through loops, by design:{indentExpr t}"
   let (found, left) ← proveConds (← get).conds w wName wTy
   unless left.isEmpty do
     let goals := left.foldl (fun m g => m ++ g) MessageData.nil
