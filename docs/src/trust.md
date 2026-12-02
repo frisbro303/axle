@@ -53,12 +53,10 @@ than computes them again. The backward pass computes the cotangents of all varia
 value once, so each value and each cotangent is computed once and the gradient's program grows with
 the function's. The
 proof takes the derivative along a family of environments, one variable for each value in scope.
-`@[jit]`
-checks that the function is made of operations and shared values, without loops (`Supported`),
-inside `f.run_computes`. That every
-operation is differentiable at its inputs (`DiffAt`) is proven per function, from goals in your
-terms that `positivity` or your `differentiable_by` proves, that every `|·|`, `Real.sqrt` and divisor
-is never zero.
+`gradE_eval` puts these together for the program `∇` compiles to. That every operation is
+differentiable at its inputs (`DiffAt`), which also says the function has no loop, is proven per
+function, from goals in your terms that `positivity` or your `differentiable_by` proves, that every
+`|·|`, `Real.sqrt` and divisor is never zero.
 
 `jvp f x v` compiles to the tangent of forward-mode differentiation (`tan`). `tan_spec` proves it
 computes Mathlib's derivative along `v`, under the same condition.

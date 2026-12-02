@@ -9,7 +9,7 @@ of its arguments, the same formulas as the backward pass's pullbacks (`pullUnary
 `pullRight`), which multiply entrywise. A shared value's tangent is computed once, as one more
 variable in front of its value.
 
-`tan_spec`: for a program made of operations and shared values (`Supported`) that are
+`tan_spec`: for a program made of operations and shared values that are
 differentiable at their inputs (`DiffAt`), along every family of environments, `e` has derivatives,
 and `tan` computes them applied to the direction, given the tangents of its variables. -/
 
@@ -36,7 +36,8 @@ def tangentsShare {Γ Δ : Ctx} {t : Shape} (T : ∀ {s : Shape}, Idx Γ (.tenso
 mutual
 
 /-- **The tangent of `e`**, given the tangents `T` of its variables, with `f` renaming its
-variables into theirs. Programs that are not made of operations alone (`Supported`) get `0`. -/
+variables into theirs. Loops, which are not differentiated, get `0`; `tan_spec` is about
+programs differentiable at their inputs (`DiffAt`), which have none. -/
 def tan {Γ Δ : Ctx} (f : Rename Γ Δ) (T : ∀ {s : Shape}, Idx Γ (.tensor s) → Expr Δ s) :
     {t : Shape} → Expr Γ t → Expr Δ t
   | _, .var y => T y
@@ -211,9 +212,9 @@ their inputs, given that the tangents of its variables are their derivatives. -/
 theorem tan_spec : ∀ {Γ Δ : Ctx} (F : Family W Δ) (f : Rename Γ Δ) (dw : W)
     (T : ∀ {s : Shape}, Idx Γ (.tensor s) → Expr Δ s),
     (∀ {s : Shape} (y : Idx Γ (.tensor s)), (T y).eval (F.E F.w0) = F.D (f y) dw) →
-    {t : Shape} → (e : Expr Γ t) → Supported e = true → DiffAt (Env.pull f (F.E F.w0)) e →
+    {t : Shape} → (e : Expr Γ t) → DiffAt (Env.pull f (F.E F.w0)) e →
     TanSpec F f dw T e
-  | _, _, F, f, dw, T, hT, _, .var y, _, _ => by
+  | _, _, F, f, dw, T, hT, _, .var y, _ => by
     refine ⟨fun i => (ContinuousLinearMap.proj i).comp (F.D (f y)), fun i => ?_, fun i => ?_⟩
     · have hy : (fun w => (Expr.var y).eval (Env.pull f (F.E w)) i) = fun w => (f y).get (F.E w) i :=
         funext fun w => congrFun (Env.get_pull f (F.E w) y) i
@@ -222,13 +223,12 @@ theorem tan_spec : ∀ {Γ Δ : Ctx} (F : Family W Δ) (f : Rename Γ Δ) (dw : 
     · show (T y).eval (F.E F.w0) i = _
       rw [hT y]
       rfl
-  | _, _, F, f, dw, T, hT, _, .op o args, hs, hm =>
-    tanOp_spec F f dw T hT o args (by simpa [Supported] using hs) hm
-  | _, _, _, _, _, _, _, _, .index .., hs, _ => by simp [Supported] at hs
-  | _, _, _, _, _, _, _, _, .loop .., hs, _ => by simp [Supported] at hs
-  | _, Δ, F, f, dw, T, hT, _, .share (t := t) v body, hs, hm => by
-    simp only [Supported, Bool.and_eq_true] at hs
-    obtain ⟨DV, hDV, htV⟩ := tan_spec F f dw T hT v hs.1 hm.1
+  | _, _, F, f, dw, T, hT, _, .op o args, hm =>
+    tanOp_spec F f dw T hT o args hm
+  | _, _, _, _, _, _, _, _, .index .., hm => hm.elim
+  | _, _, _, _, _, _, _, _, .loop .., hm => hm.elim
+  | _, Δ, F, f, dw, T, hT, _, .share (t := t) v body, hm => by
+    obtain ⟨DV, hDV, htV⟩ := tan_spec F f dw T hT v hm.1
     let Dv : W →L[ℝ] Value t := ContinuousLinearMap.pi DV
     have hv : HasFDerivAt (fun w => v.eval (Env.pull f (F.E w))) Dv F.w0 :=
       hasFDerivAt_pi.2 fun i => hDV i
@@ -250,7 +250,7 @@ theorem tan_spec : ∀ {Γ Δ : Ctx} (F : Family W Δ) (f : Rename Γ Δ) (dw : 
           Env (.tensor t :: .tensor t :: Δ)) = _
         exact (Expr.eval_weaken (k := .tensor t) (T y).weaken _ _).trans
           ((Expr.eval_weaken (k := .tensor t) (T y) _ _).trans (hT y))
-    obtain ⟨DB, hDB, htB⟩ := tan_spec F' (Rename.share f) dw (tangentsShare T) hT' body hs.2
+    obtain ⟨DB, hDB, htB⟩ := tan_spec F' (Rename.share f) dw (tangentsShare T) hT' body
       (by rw [hpb]; exact hm.2)
     refine ⟨DB, fun i => ?_, fun i => ?_⟩
     · have hfun : (fun w => body.eval (Env.pull (Rename.share f) (F'.E w)) i) =
@@ -270,28 +270,26 @@ theorem tanOp_spec : ∀ {Γ Δ : Ctx} (F : Family W Δ) (f : Rename Γ Δ) (dw 
     (T : ∀ {s : Shape}, Idx Γ (.tensor s) → Expr Δ s),
     (∀ {s : Shape} (y : Idx Γ (.tensor s)), (T y).eval (F.E F.w0) = F.D (f y) dw) →
     {ins : List Shape} → {t : Shape} → (o : FOp ins t) → (args : Exprs Γ ins) →
-    SupportedArgs args = true → DiffAtOp (Env.pull f (F.E F.w0)) o args →
+    DiffAtOp (Env.pull f (F.E F.w0)) o args →
     TanSpec F f dw T (Expr.op o args)
-  | _, _, _, _, _, _, _, _, _, .const .., .nil, _, _ => tanSpec_const _
-  | _, _, _, _, _, _, _, _, _, .eye _, .nil, _, _ => tanSpec_const _
-  | _, _, F, f, dw, T, hT, _, _, .unary g _, .cons a .nil, hs, hm =>
-    tanSpec_unary g a (tan_spec F f dw T hT a (by simpa [SupportedArgs] using hs) hm.1) hm.2
-  | _, _, F, f, dw, T, hT, _, _, .binary g _, .cons a (.cons c .nil), hs, hm => by
-    simp only [SupportedArgs, Bool.and_true, Bool.and_eq_true] at hs
-    exact tanSpec_binary g a c (tan_spec F f dw T hT a hs.1 hm.1) (tan_spec F f dw T hT c hs.2 hm.2.1)
+  | _, _, _, _, _, _, _, _, _, .const .., .nil, _ => tanSpec_const _
+  | _, _, _, _, _, _, _, _, _, .eye _, .nil, _ => tanSpec_const _
+  | _, _, F, f, dw, T, hT, _, _, .unary g _, .cons a .nil, hm =>
+    tanSpec_unary g a (tan_spec F f dw T hT a hm.1) hm.2
+  | _, _, F, f, dw, T, hT, _, _, .binary g _, .cons a (.cons c .nil), hm => by
+    exact tanSpec_binary g a c (tan_spec F f dw T hT a hm.1) (tan_spec F f dw T hT c hm.2.1)
       hm.2.2
-  | _, _, F, f, dw, T, hT, _, _, .broadcast p t, .cons a .nil, hs, hm =>
-    tanSpec_broadcast p t a (tan_spec F f dw T hT a (by simpa [SupportedArgs] using hs) hm)
-  | _, _, F, f, dw, T, hT, _, _, .contract q m k n, .cons a (.cons c .nil), hs, hm => by
-    simp only [SupportedArgs, Bool.and_true, Bool.and_eq_true] at hs
-    exact tanSpec_contract q m k n a c (tan_spec F f dw T hT a hs.1 hm.1)
-      (tan_spec F f dw T hT c hs.2 hm.2)
-  | _, _, F, f, dw, T, hT, _, _, .transpose q s t, .cons a .nil, hs, hm =>
-    tanSpec_transpose q s t a (tan_spec F f dw T hT a (by simpa [SupportedArgs] using hs) hm)
-  | _, _, F, f, dw, T, hT, _, _, .sum s t, .cons a .nil, hs, hm =>
-    tanSpec_sum s t a (tan_spec F f dw T hT a (by simpa [SupportedArgs] using hs) hm)
-  | _, _, F, f, dw, T, hT, _, _, .reshape s t h, .cons a .nil, hs, hm =>
-    tanSpec_reshape s t h a (tan_spec F f dw T hT a (by simpa [SupportedArgs] using hs) hm)
+  | _, _, F, f, dw, T, hT, _, _, .broadcast p t, .cons a .nil, hm =>
+    tanSpec_broadcast p t a (tan_spec F f dw T hT a hm)
+  | _, _, F, f, dw, T, hT, _, _, .contract q m k n, .cons a (.cons c .nil), hm => by
+    exact tanSpec_contract q m k n a c (tan_spec F f dw T hT a hm.1)
+      (tan_spec F f dw T hT c hm.2)
+  | _, _, F, f, dw, T, hT, _, _, .transpose q s t, .cons a .nil, hm =>
+    tanSpec_transpose q s t a (tan_spec F f dw T hT a hm)
+  | _, _, F, f, dw, T, hT, _, _, .sum s t, .cons a .nil, hm =>
+    tanSpec_sum s t a (tan_spec F f dw T hT a hm)
+  | _, _, F, f, dw, T, hT, _, _, .reshape s t h, .cons a .nil, hm =>
+    tanSpec_reshape s t h a (tan_spec F f dw T hT a hm)
 
 end
 

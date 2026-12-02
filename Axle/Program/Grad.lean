@@ -14,7 +14,7 @@ variable contributes to its cotangent (`Cot`). At a shared value it sweeps the b
 cotangent of the value, and sweeps the value once with it. So each value and each cotangent is
 computed once, and the backward pass grows in proportion to the program.
 
-The backward pass is defined for programs made of operations and shared values (`Supported`), and the
+The backward pass is defined for programs made of operations and shared values, and the
 theorem `back_gradient` (`Axle/Program/GradCorrect.lean`) proves that it computes the gradient
 wherever every operation is differentiable at its inputs (`DiffAt`). -/
 
@@ -123,8 +123,8 @@ mutual
 the cotangent `ct` of `e` contributes added, passed to `K`. `e`'s variables are renamed by `f` into
 those of `ct`. The backward pass of `share v body` sweeps `body`, shares the cotangent of the shared
 value, and sweeps `v` once with it, so that each value and each cotangent is computed once. Programs
-that are not made of operations alone (`Supported`) pass `G` on unchanged, and the compiler rejects
-their gradient. -/
+with a loop pass `G` on unchanged. Loops are not differentiated, by design: `back_gradient` is about
+programs differentiable at their inputs (`DiffAt`), which have none. -/
 def backK {Γ Ξ : Ctx} {r : Shape} (f : Rename Γ Ξ) :
     {t : Shape} → Expr Γ t → Expr Ξ t → Cot Γ Ξ → Then Γ Ξ r → Expr Ξ r
   | _, .var y, ct, G, K => K (fun z => z) (Cot.add G y ct)
@@ -167,23 +167,6 @@ renames into those of `x` and `ct`: one sweep (`backK`) from no cotangents, read
 def back {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx)) {t : Shape}
     (e : Expr Γ t) (ct : Expr Δ t) : Expr Δ sx :=
   backK f e ct Cot.zero fun _ G => Cot.collect x f G
-
-mutual
-
-/-- Programs made of operations on their variables, the ones `back` differentiates. -/
-def Supported : {Γ : Ctx} → {t : Shape} → Expr Γ t → Bool
-  | _, _, .var _ => true
-  | _, _, .op _ args => SupportedArgs args
-  | _, _, .index .. => false
-  | _, _, .share v body => Supported v && Supported body
-  | _, _, .loop .. => false
-
-/-- Several supported programs. -/
-def SupportedArgs : {Γ : Ctx} → {ss : List Shape} → Exprs Γ ss → Bool
-  | _, _, .nil => true
-  | _, _, .cons e es => Supported e && SupportedArgs es
-
-end
 
 /-- What an entrywise function needs at its inputs: to be differentiable there, once
 (`Smoothness.once`) or twice over (`Smoothness.twice`). Negation, the exponential and every function
