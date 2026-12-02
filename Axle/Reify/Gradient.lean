@@ -3,6 +3,7 @@ import Axle.Reify.Notation
 import Axle.Program.GradCorrect
 import Axle.Program.Forward
 import Axle.Program.Second
+import Axle.Program.Anf
 import Axle.Program.Simp
 
 /-! # Gradients of reified functions
@@ -147,19 +148,20 @@ meta def evalNormSq : PositivityExt where eval {u α} _ pα? e :=
   | _, _, _ => throwError "not ‖x‖₂²"
 
 /-- `∇ f a` compiled: `a` shared, and the backward pass of `f`'s expression `b`, in which the shared
-`a` is the innermost variable, simplified (`Expr.simp`). -/
+`a` is the innermost variable, with every intermediate value shared (`Expr.anf`), simplified
+(`Expr.simp`). -/
 def gradE {Γ : Ctx} (s : Shape) (a : Expr Γ s) (b : Expr (.tensor s :: Γ) []) : Expr Γ s :=
-  Expr.share a (back (fun y => y) .here b (Expr.cst [] 1)).simp
+  Expr.share a (back (fun y => y) .here b.anf (Expr.cst [] 1)).simp
 
 theorem grad_view {Γ : Ctx} (ρ : Env Γ) (s : Shape) (a : Expr Γ s) (b : Expr (.tensor s :: Γ) [])
     (X : View s) (φ : View s → ℝ) (ha : (a.eval ρ).view = X)
     (hb : ∀ u : Value s, (b.eval (u, ρ)).view = φ u.view)
     (hg : Supported b = true) (hd : DiffAt (a.eval ρ, ρ) b) :
     ((gradE s a b).eval ρ).view = gradView φ X := by
-  show (Expr.eval (a.eval ρ, ρ) (back (fun y => y) .here b (Expr.cst [] 1)).simp).view = _
-  rw [Expr.simp_eval, back_gradient b hg hd]
-  have : (fun w : Value s => Expr.eval (w, ρ) b ()) = fun w => φ w.view :=
-    funext hb
+  show (Expr.eval (a.eval ρ, ρ) (back (fun y => y) .here b.anf (Expr.cst [] 1)).simp).view = _
+  rw [Expr.simp_eval, back_gradient b.anf (Supported.anf b hg) (DiffWith.anf b hd)]
+  have : (fun w : Value s => Expr.eval (w, ρ) b.anf ()) = fun w => φ w.view :=
+    funext fun w => by rw [Expr.anf_eval]; exact hb w
   rw [this, view_gradientOf, ha]
 
 /-- The tangents for `jvp f a dv`: `dv` for `f`'s argument, the innermost variable, and `0` for the
@@ -171,9 +173,10 @@ def jvpTangents {Γ : Ctx} {s : Shape} (dv : Expr Γ s) :
     | .inr _ => .cst _ 0
 
 /-- `jvp f a dv` compiled: `a` shared, and the tangent of `f`'s expression `b`, in which the shared
-`a` is the innermost variable, along `dv`, simplified (`Expr.simp`). -/
+`a` is the innermost variable, with every intermediate value shared (`Expr.anf`), along `dv`,
+simplified (`Expr.simp`). -/
 def jvpE {Γ : Ctx} (s t : Shape) (a dv : Expr Γ s) (b : Expr (.tensor s :: Γ) t) : Expr Γ t :=
-  Expr.share a (tan (fun y => y) (jvpTangents dv) b).simp
+  Expr.share a (tan (fun y => y) (jvpTangents dv) b.anf).simp
 
 theorem jvp_view {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s) (b : Expr (.tensor s :: Γ) t)
     (X V : View s) (φ : View s → View t) (ha : (a.eval ρ).view = X) (hv : (dv.eval ρ).view = V)
@@ -190,17 +193,19 @@ theorem jvp_view {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s) (b : 
       show (Expr.cst _ 0).eval (F.E F.w0) = 0
       funext i
       simp
-  obtain ⟨D, hD, ht⟩ := tan_spec F (fun y => y) (dv.eval ρ) (jvpTangents dv) hT b hg
-    (by rw [show F.E F.w0 = (a.eval ρ, ρ) from rfl, Env.pull_id]; exact hd)
-  have hf : (fun w : Value s => Value.ofView (φ w.view)) = fun w => b.eval (w, ρ) := by
+  obtain ⟨D, hD, ht⟩ := tan_spec F (fun y => y) (dv.eval ρ) (jvpTangents dv) hT b.anf
+    (Supported.anf b hg)
+    (by rw [show F.E F.w0 = (a.eval ρ, ρ) from rfl, Env.pull_id]; exact DiffWith.anf b hd)
+  have hf : (fun w : Value s => Value.ofView (φ w.view)) = fun w => b.anf.eval (w, ρ) := by
     funext w
-    rw [← hb w, Value.ofView_view]
-  have hD' : HasFDerivAt (fun w : Value s => b.eval (w, ρ)) (ContinuousLinearMap.pi D) (a.eval ρ) :=
+    rw [Expr.anf_eval, ← hb w, Value.ofView_view]
+  have hD' : HasFDerivAt (fun w : Value s => b.anf.eval (w, ρ)) (ContinuousLinearMap.pi D)
+      (a.eval ρ) :=
     hasFDerivAt_pi.2 fun i => by
       have := hD i
       simp only [F, Family.single, Env.pull_id] at this
       exact this
-  show (Expr.eval (a.eval ρ, ρ) (tan (fun y => y) (jvpTangents dv) b).simp).view = _
+  show (Expr.eval (a.eval ρ, ρ) (tan (fun y => y) (jvpTangents dv) b.anf).simp).view = _
   rw [Expr.simp_eval]
   unfold jvpView
   rw [hf, ← ha, ← hv, Value.ofView_view, Value.ofView_view, hD'.fderiv]
@@ -212,15 +217,16 @@ theorem jvp_view {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s) (b : 
 differentiable twice over. -/
 theorem diffAt_gradE {Γ : Ctx} (ρ : Env Γ) (s : Shape) (a : Expr Γ s) (b : Expr (.tensor s :: Γ) [])
     (ha : DiffAt ρ a) (hb : DiffAt2 (a.eval ρ, ρ) b) : DiffAt ρ (gradE s a b) :=
-  ⟨ha, diffAt_simp _ _ (diffAt_back (fun y => y) .here _ b _ (by rw [Env.pull_id]; exact hb) trivial)⟩
+  ⟨ha, diffAt_simp _ _ (diffAt_back (fun y => y) .here _ b.anf _
+    (by rw [Env.pull_id]; exact DiffWith.anf b hb) trivial)⟩
 
 /-- **A derivative along a direction is differentiable** at its inputs, where its function's
 operations are differentiable twice over. -/
 theorem diffAt_jvpE {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s) (b : Expr (.tensor s :: Γ) t)
     (ha : DiffAt ρ a) (hdv : DiffAt ρ dv) (hb : DiffAt2 (a.eval ρ, ρ) b) :
     DiffAt ρ (jvpE s t a dv b) := by
-  refine ⟨ha, diffAt_simp _ _ (diffAt_tan (fun y => y) (jvpTangents dv) _ (fun y => ?_) b
-    (by rw [Env.pull_id]; exact hb))⟩
+  refine ⟨ha, diffAt_simp _ _ (diffAt_tan (fun y => y) (jvpTangents dv) _ (fun y => ?_) b.anf
+    (by rw [Env.pull_id]; exact DiffWith.anf b hb))⟩
   cases y with
   | here => exact DiffAt.weaken (k := .tensor s) _ hdv
   | there _ => trivial
