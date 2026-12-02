@@ -104,7 +104,8 @@ weights `W`.
 `@[jit]` compiles `∇` by reverse-mode differentiation, proven to be Mathlib's gradient wherever
 every operation in the function is differentiable at its inputs, as Mathlib's `DifferentiableAt`
 defines it (`DiffAt`). A `let` or a square inside the function is computed once and shared by the
-backward pass. The backward pass is simplified before it is compiled, so it adds no zeros and
+backward pass, and so is its cotangent, so the gradient's program grows in proportion to the
+function's. The backward pass is simplified before it is compiled, so it adds no zeros and
 multiplies by no ones (`Expr.simp`, proven to compute the same function).
 
 Every operation is differentiable everywhere, except `|x|` and `Real.sqrt x` where `x = 0`, and

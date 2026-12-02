@@ -221,60 +221,108 @@ theorem Env.pull_lift_eval {Γ Δ : Ctx} {t : Shape} (f : Rename Γ Δ) (ρ : En
 
 /-! ## The backward pass is differentiable -/
 
+theorem diffAt_upd {Ξ : Ctx} {ρ : Env Ξ} {t : Shape} (c : Expr Ξ t) (hc : DiffAt ρ c) :
+    {Γ : Ctx} → {s : Shape} → (y : Idx Γ (.tensor t)) → (z : Idx Γ (.tensor s)) → (a : Expr Ξ s) →
+    DiffAt ρ a → DiffAt ρ (Idx.upd (fun a => Expr.bin .add a c) y z a)
+  | _, _, .here, .here, _, ha => diffAt_bin_total ρ .add (by decide) ha hc
+  | _, _, .there y, .there z, a, ha => diffAt_upd c hc y z a ha
+  | _, _, .here, .there _, _, ha => ha
+  | _, _, .there _, .here, _, ha => ha
+
+theorem diffAt_collect {Δ Ξ : Ctx} {sx : Shape} (x : Idx Δ (.tensor sx)) (ρ : Env Ξ) :
+    {Γ : Ctx} → (f : Rename Γ Δ) → (G : Cot Γ Ξ) →
+    (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ (G y)) → DiffAt ρ (Cot.collect x f G)
+  | [], _, _, _ => trivial
+  | .tensor _ :: _, f, G, hG => diffAt_bin_total ρ .add (by decide)
+      (diffAt_pick ρ (f .here) x _ (hG .here))
+      (diffAt_collect x ρ (fun z => f (.there z)) (fun z => G (.there z)) fun y => hG (.there y))
+  | .counter :: _, f, G, hG =>
+    diffAt_collect x ρ (fun z => f (.there z)) (fun z => G (.there z)) fun y => hG (.there y)
+
 mutual
+
+/-- **The backward pass of a program differentiable twice over is differentiable** at its inputs,
+given differentiable cotangents, and what it passes them to differentiable for differentiable
+cotangents. -/
+theorem diffAt_backK {Γ Ξ : Ctx} {r : Shape} (f : Rename Γ Ξ) (ρ : Env Ξ) :
+    {t : Shape} → (e : Expr Γ t) → (ct : Expr Ξ t) → (G : Cot Γ Ξ) → (K : Then Γ Ξ r) →
+    DiffAt2 (Env.pull f ρ) e → DiffAt ρ ct → (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ (G y)) →
+    (∀ {Ξ' : Ctx} (g : Rename Ξ Ξ') (ρ' : Env Ξ') (G' : Cot Γ Ξ'), Env.pull g ρ' = ρ →
+      (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ' (G' y)) → DiffAt ρ' (K g G')) →
+    DiffAt ρ (backK f e ct G K)
+  | _, .var y, ct, _, _, _, hct, hG, hK =>
+    hK (fun z => z) ρ _ (Env.pull_id ρ) fun z => diffAt_upd ct hct y z _ (hG z)
+  | _, .op o args, ct, G, K, h, hct, hG, hK => diffAt_backOpK f ρ o args ct G K h hct hG hK
+  | _, .index .., _, _, _, h, _, _, _ => h.elim
+  | _, .loop .., _, _, _, h, _, _, _ => h.elim
+  | _, .share (t := t) v body, ct, G, K, h, hct, hG, hK => by
+    refine ⟨DiffAt.of_pull f ρ (DiffAt2.diffAt _ v h.1), ?_⟩
+    let ρ1 : Env (.tensor t :: Ξ) := ((v.rename f).eval ρ, ρ)
+    have hb : DiffAt2 (Env.pull (Rename.lift f) ρ1) body := by
+      rw [Env.pull_lift_eval]
+      exact h.2
+    have hthere : Env.pull (Δ := .tensor t :: Ξ) (fun y => Idx.there y) ρ1 = ρ :=
+      (Env.pull_there (fun y => y) _ ρ).trans (Env.pull_id ρ)
+    refine diffAt_backK (Rename.lift f) ρ1 body ct.weaken (Cot.ext G) _ hb
+      (DiffAt.weaken (k := .tensor t) _ hct) (fun y => ?_) (fun g ρ2 G1 hg hG1 => ?_)
+    · cases y with
+      | here => trivial
+      | there y => exact DiffAt.weaken (k := .tensor t) _ (hG y)
+    · let ρ3 : Env (.tensor t :: _) := ((G1 .here).eval ρ2, ρ2)
+      have hv : DiffAt2 (Env.pull (fun y => Idx.there (g (Idx.there (f y)))) ρ3) v := by
+        rw [Env.pull_there (fun y => g (.there (f y))), Env.pull_comp (fun y => Idx.there (f y)) g,
+          hg, Env.pull_there f]
+        exact h.1
+      refine ⟨hG1 .here, diffAt_backK _ ρ3 v (.var .here) _ _ hv trivial
+        (fun y => DiffAt.weaken (k := .tensor t) _ (hG1 (.there y)))
+        (fun g' ρ4 G2 hg' hG2 => hK _ ρ4 G2 ?_ hG2)⟩
+      rw [Env.pull_comp (fun z => Idx.there (g (Idx.there z))) g', hg',
+        Env.pull_there (fun z => g (.there z)), Env.pull_comp (fun z => Idx.there z) g, hg, hthere]
+
+/-- The backward pass through an operation differentiable twice over is differentiable. -/
+theorem diffAt_backOpK {Γ Ξ : Ctx} {r : Shape} (f : Rename Γ Ξ) (ρ : Env Ξ) :
+    {ins : List Shape} → {t : Shape} → (o : FOp ins t) → (args : Exprs Γ ins) → (ct : Expr Ξ t) →
+    (G : Cot Γ Ξ) → (K : Then Γ Ξ r) →
+    DiffAt2Op (Env.pull f ρ) o args → DiffAt ρ ct →
+    (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ (G y)) →
+    (∀ {Ξ' : Ctx} (g : Rename Ξ Ξ') (ρ' : Env Ξ') (G' : Cot Γ Ξ'), Env.pull g ρ' = ρ →
+      (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ' (G' y)) → DiffAt ρ' (K g G')) →
+    DiffAt ρ (backOpK f o args ct G K)
+  | _, _, .const .., .nil, _, G, _, _, _, hG, hK => hK (fun z => z) ρ G (Env.pull_id ρ) hG
+  | _, _, .eye _, .nil, _, G, _, _, _, hG, hK => hK (fun z => z) ρ G (Env.pull_id ρ) hG
+  | _, _, .unary g _, .cons a .nil, _, _, _, h, hct, hG, hK =>
+    diffAt_backK f ρ a _ _ _ h.1 (diffAt_pullUnary ρ g (DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1))
+      hct fun i => by rw [Expr.eval_rename_pull]; exact h.2 i) hG hK
+  | _, _, .binary g _, .cons a (.cons b .nil), _, _, _, h, hct, hG, hK => by
+    have ha := DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1)
+    have hb := DiffAt.of_pull f ρ (DiffAt2.diffAt _ b h.2.1)
+    have hg : ∀ i, g.Twice ((b.rename f).eval ρ i) := fun i => by
+      rw [Expr.eval_rename_pull]; exact h.2.2 i
+    exact diffAt_backK f ρ a _ _ _ h.1 (diffAt_pullLeft ρ g hb hct hg) hG
+      fun h1 ρ1 G1 hh hG1 => diffAt_backK _ ρ1 b _ G1 _ (by rw [Env.pull_comp, hh]; exact h.2.1)
+        (DiffAt.of_pull h1 ρ1 (by rw [hh]; exact diffAt_pullRight ρ g ha hb hct hg)) hG1
+        fun h2 ρ2 G2 hh2 hG2 => hK _ ρ2 G2 (by rw [Env.pull_comp, hh2, hh]) hG2
+  | _, _, .broadcast .., .cons a .nil, _, _, _, h, hct, hG, hK => diffAt_backK f ρ a _ _ _ h hct hG hK
+  | _, _, .contract .., .cons a (.cons b .nil), _, _, _, h, hct, hG, hK => by
+    have ha := DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1)
+    have hb := DiffAt.of_pull f ρ (DiffAt2.diffAt _ b h.2)
+    exact diffAt_backK f ρ a _ _ _ h.1 ⟨hct, hb⟩ hG
+      fun h1 ρ1 G1 hh hG1 => diffAt_backK _ ρ1 b _ G1 _ (by rw [Env.pull_comp, hh]; exact h.2)
+        (DiffAt.of_pull h1 ρ1 (by rw [hh]; exact ⟨ha, hct⟩)) hG1
+        fun h2 ρ2 G2 hh2 hG2 => hK _ ρ2 G2 (by rw [Env.pull_comp, hh2, hh]) hG2
+  | _, _, .transpose .., .cons a .nil, _, _, _, h, hct, hG, hK => diffAt_backK f ρ a _ _ _ h hct hG hK
+  | _, _, .sum .., .cons a .nil, _, _, _, h, hct, hG, hK => diffAt_backK f ρ a _ _ _ h hct hG hK
+  | _, _, .reshape .., .cons a .nil, _, _, _, h, hct, hG, hK => diffAt_backK f ρ a _ _ _ h hct hG hK
+
+end
 
 /-- **The backward pass of a program differentiable twice over is differentiable** at its inputs,
 given a differentiable cotangent. -/
 theorem diffAt_back {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx)) (ρ : Env Δ) :
     {t : Shape} → (e : Expr Γ t) → (ct : Expr Δ t) → DiffAt2 (Env.pull f ρ) e → DiffAt ρ ct →
-    DiffAt ρ (back f x e ct)
-  | _, .var y, ct, _, hct => diffAt_pick ρ (f y) x ct hct
-  | _, .op o args, ct, h, hct => diffAt_backOp f x ρ o args ct h hct
-  | _, .index .., _, h, _ => h.elim
-  | _, .loop .., _, h, _ => h.elim
-  | _, .share (t := t) v body, ct, h, hct => by
-    refine ⟨DiffAt.of_pull f ρ (DiffAt2.diffAt _ v h.1), ?_⟩
-    have hb : DiffAt2 (Env.pull (Rename.lift f)
-        (((v.rename f).eval ρ, ρ) : Env (.tensor t :: Δ))) body := by
-      rw [Env.pull_lift_eval]
-      exact h.2
-    have hv : DiffAt2 (Env.pull (Δ := .tensor t :: Δ) (fun y => Idx.there (f y))
-        ((v.rename f).eval ρ, ρ)) v := by
-      rw [Env.pull_there]
-      exact h.1
-    have hct' := DiffAt.weaken (k := .tensor _) ((v.rename f).eval ρ) hct
-    exact diffAt_bin_total _ .add (by decide)
-      (diffAt_back (Rename.lift f) (.there x) _ body ct.weaken hb hct')
-      (diffAt_back (fun y => .there (f y)) (.there x) _ v _ hv
-        (diffAt_back (Rename.lift f) .here _ body ct.weaken hb hct'))
-
-/-- The backward pass through an operation differentiable twice over is differentiable. -/
-theorem diffAt_backOp {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx))
-    (ρ : Env Δ) : {ins : List Shape} → {t : Shape} → (o : FOp ins t) → (args : Exprs Γ ins) →
-    (ct : Expr Δ t) → DiffAt2Op (Env.pull f ρ) o args → DiffAt ρ ct → DiffAt ρ (backOp f x o args ct)
-  | _, _, .const .., .nil, _, _, _ => trivial
-  | _, _, .eye _, .nil, _, _, _ => trivial
-  | _, _, .unary g _, .cons a .nil, ct, h, hct =>
-    diffAt_back f x ρ a _ h.1 (diffAt_pullUnary ρ g (DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1)) hct
-      fun i => by rw [Expr.eval_rename_pull]; exact h.2 i)
-  | _, _, .binary g _, .cons a (.cons b .nil), ct, h, hct => by
-    have ha := DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1)
-    have hb := DiffAt.of_pull f ρ (DiffAt2.diffAt _ b h.2.1)
-    have hg : ∀ i, g.Twice ((b.rename f).eval ρ i) := fun i => by
-      rw [Expr.eval_rename_pull]; exact h.2.2 i
-    exact diffAt_bin_total _ .add (by decide)
-      (diffAt_back f x ρ a _ h.1 (diffAt_pullLeft ρ g hb hct hg))
-      (diffAt_back f x ρ b _ h.2.1 (diffAt_pullRight ρ g ha hb hct hg))
-  | _, _, .broadcast .., .cons a .nil, ct, h, hct => diffAt_back f x ρ a _ h hct
-  | _, _, .contract .., .cons a (.cons b .nil), ct, h, hct =>
-    diffAt_bin_total _ .add (by decide)
-      (diffAt_back f x ρ a _ h.1 ⟨hct, DiffAt.of_pull f ρ (DiffAt2.diffAt _ b h.2)⟩)
-      (diffAt_back f x ρ b _ h.2 ⟨DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1), hct⟩)
-  | _, _, .transpose .., .cons a .nil, ct, h, hct => diffAt_back f x ρ a _ h hct
-  | _, _, .sum .., .cons a .nil, ct, h, hct => diffAt_back f x ρ a _ h hct
-  | _, _, .reshape .., .cons a .nil, ct, h, hct => diffAt_back f x ρ a _ h hct
-
-end
+    DiffAt ρ (back f x e ct) :=
+  fun e ct h hct => diffAt_backK f ρ e ct Cot.zero _ h hct (fun _ => trivial)
+    fun _ ρ' G' _ hG' => diffAt_collect x ρ' f G' hG'
 
 /-! ## The tangent is differentiable -/
 

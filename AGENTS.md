@@ -329,7 +329,8 @@ weights `W`.
 `@[jit]` compiles `∇` by reverse-mode differentiation, proven to be Mathlib's gradient wherever
 every operation in the function is differentiable at its inputs, as Mathlib's `DifferentiableAt`
 defines it (`DiffAt`). A `let` or a square inside the function is computed once and shared by the
-backward pass. The backward pass is simplified before it is compiled, so it adds no zeros and
+backward pass, and so is its cotangent, so the gradient's program grows in proportion to the
+function's. The backward pass is simplified before it is compiled, so it adds no zeros and
 multiplies by no ones (`Expr.simp`, proven to compute the same function).
 
 Every operation is differentiable everywhere, except `|x|` and `Real.sqrt x` where `x = 0`, and
@@ -471,9 +472,12 @@ func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tensor<2xf3
 ### Gradients
 
 `∇ f x` compiles to the backward pass of reverse-mode differentiation (`back`). `back_gradient`
-proves it computes Mathlib's gradient where every operation has a derivative. The proof takes the
-derivative along a family of environments in which several variables vary at once, so that a
-shared value, such as a `let`, is computed once and its cotangent flows back through it. `@[jit]`
+proves it computes Mathlib's gradient where every operation has a derivative. The backward pass
+computes the cotangents of all variables in one sweep (`backK`). At a shared value, such as a
+`let`, it sweeps the body, shares the cotangent of the value, and sweeps the value once, so each
+value and each cotangent is computed once and the gradient's program grows with the function's. The
+proof takes the derivative along a family of environments, one variable for each value in scope.
+`@[jit]`
 checks that the function is made of operations and shared values, without loops (`Supported`),
 inside `f.run_computes`. That every
 operation is differentiable at its inputs (`DiffAt`) is proven per function, from goals in your
@@ -1227,12 +1231,11 @@ Axle.Expr.compile_spec {ft : FloatType} {r : List TensorType} {Γc : Ctx}
 
 ```lean
 Axle.back {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (Kind.tensor sx))
-  {t : Shape} : Expr Γ t → Expr Δ t → Expr Δ sx
+  {t : Shape} (e : Expr Γ t) (ct : Expr Δ t) : Expr Δ sx
 ```
 
 **The backward pass**, the cotangent of `x`, given the cotangent `ct` of `e`, whose variables `f`
-renames into those of `x` and `ct`. Programs that are not made of operations alone (`Supported`)
-get `0`, and the compiler rejects their gradient.
+renames into those of `x` and `ct`: one sweep (`backK`) from no cotangents, read at `x`.
 
 #### `Axle.back_gradient`
 

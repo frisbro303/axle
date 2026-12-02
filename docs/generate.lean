@@ -76,7 +76,7 @@ def sections : List (String × String × List Entry) :=
 def notForUsers : List Name :=
   [``Axle.Buffer, ``Axle.Tensors, ``Axle.Reify.kindAxiom, ``Axle.Reify.listKinds,
    ``Axle.Reify.kindsOKProof, ``Axle.Reify.jitDecl, ``Axle.Reify.hasJit,
-   ``Axle.Reify.elabJitDifferentiable]
+   ``Axle.Reify.elabJitDifferentiable, ``Axle.Reify.kernelWhnf, ``Axle.Reify.kindsMask]
 
 /-- The modules whose declarations users work with. -/
 def userModules : List Name :=

@@ -12,8 +12,8 @@ import Axle.Program.Grad
 `back_spec`: for a program made of operations (`Supported`) whose operations are all
 differentiable at their inputs (`DiffAt`), each output coordinate has a derivative along a family of
 environments, and the backward pass computes the transpose of those derivatives: for every
-cotangent `ct` and direction `dw`, `⟨ct, D dw⟩` is the sum, over the variables in scope, of
-`⟨back x e ct, D_x dw⟩`. For a scalar program and `ct = 1`, this says the backward pass computes the
+cotangent `ct` and direction `dw`, it adds `⟨ct, D dw⟩` to the pairing of the cotangents of the
+variables with their tangents (`BackPass`). For a scalar program and `ct = 1`, this says the backward pass computes the
 gradient (`back_gradient`). The proof goes operation by operation: each operation's derivative, by
 Mathlib's calculus, and its pullback, by rearranging sums. -/
 
@@ -40,6 +40,13 @@ theorem Env.ext : {Γ : Ctx} → {ρ ρ' : Env Γ} → (∀ {k : Kind} (x : Idx 
   | [], (), (), _ => rfl
   | _ :: _, (_, _), (_, _), h =>
     Prod.ext (h .here) (Env.ext fun x => h (.there x))
+
+theorem Env.pull_id {Γ : Ctx} (ρ : Env Γ) : Env.pull (fun y => y) ρ = ρ :=
+  Env.ext fun x => Env.get_pull _ _ x
+
+theorem Env.pull_comp {Γ Δ Ξ : Ctx} (f : Rename Γ Δ) (g : Rename Δ Ξ) (ρ : Env Ξ) :
+    Env.pull (fun z => g (f z)) ρ = Env.pull f (Env.pull g ρ) :=
+  Env.ext fun x => by rw [Env.get_pull, Env.get_pull, Env.get_pull]
 
 theorem Rename.agrees_pull {Γ Δ : Ctx} (f : Rename Γ Δ) (ρ : Env Δ) :
     Rename.Agrees f (Env.pull f ρ) ρ := fun x => (Env.get_pull f ρ x).symm
@@ -110,40 +117,65 @@ structure Family (W : Type) [NormedAddCommGroup W] [NormedSpace ℝ W] (Δ : Ctx
   /-- It is the derivative. -/
   hD : ∀ {s : Shape} (x : Idx Δ (.tensor s)), HasFDerivAt (fun w => x.get (E w)) (D x) w0
 
-/-- The cotangents `g x` of the variables, paired with their tangents along `dw`. -/
-noncomputable def Family.pairG {Δ : Ctx} (F : Family W Δ) (dw : W)
-    (g : ∀ {s : Shape}, Idx Δ (.tensor s) → Expr Δ s) : ℝ :=
-  Ctx.sumVars Δ fun x => ∑ j, (g x).eval (F.E F.w0) j * F.D x dw j
 
-/-- **`e` has derivatives `D i` along the family, and the backward pass computes their transpose**:
-for every cotangent `ct`, `⟨ct, D dw⟩` is the sum over the variables `x` of `⟨back f x e ct, D_x dw⟩`. -/
-def GradSpec {Γ Δ : Ctx} (F : Family W Δ) (f : Rename Γ Δ) {t : Shape} (e : Expr Γ t) : Prop :=
+/-- The cotangents `G`, in `ρ`, paired with the tangents of the variables along `dw`. -/
+noncomputable def Family.pair {Γ Ξ : Ctx} (F : Family W Γ) (ρ : Env Ξ) (G : Cot Γ Ξ) (dw : W) : ℝ :=
+  Ctx.sumVars Γ fun x => ∑ j, (G x).eval ρ j * F.D x dw j
+
+/-- **The backward pass of `e` computes the transpose of `D`**, its derivatives along the family:
+from cotangents `G` and the cotangent `ct` of `e`, in an environment `ρ` whose variables have, at
+`e`'s variables, the values of the family, it passes on cotangents `G'` in a larger environment
+`ρ'`, whose pairing with the tangents along any `dw` adds `⟨ct, D dw⟩` to that of `G`. -/
+def BackPass {Γ : Ctx} (F : Family W Γ) {t : Shape} (e : Expr Γ t) (D : Index t → (W →L[ℝ] ℝ)) :
+    Prop :=
+  ∀ {Ξ : Ctx} (f : Rename Γ Ξ) (ρ : Env Ξ), Env.pull f ρ = F.E F.w0 →
+    ∀ (ct : Expr Ξ t) (G : Cot Γ Ξ) (r : Shape), ∃ (Ξ' : Ctx) (g : Rename Ξ Ξ') (ρ' : Env Ξ')
+      (G' : Cot Γ Ξ'), Env.pull g ρ' = ρ ∧
+      (∀ K : Then Γ Ξ r, (backK f e ct G K).eval ρ = (K g G').eval ρ') ∧
+      ∀ dw, F.pair ρ' G' dw = F.pair ρ G dw + ∑ i, ct.eval ρ i * D i dw
+
+/-- **`e` has derivatives `D i` along the family, and its backward pass computes their
+transpose** (`BackPass`). -/
+def BackSpec {Γ : Ctx} (F : Family W Γ) {t : Shape} (e : Expr Γ t) : Prop :=
   ∃ D : Index t → (W →L[ℝ] ℝ),
-    (∀ i, HasFDerivAt (fun w => e.eval (Env.pull f (F.E w)) i) (D i) F.w0) ∧
-    ∀ (ct : Expr Δ t) (dw : W), ∑ i, ct.eval (F.E F.w0) i * D i dw = F.pairG dw fun x => back f x e ct
+    (∀ i, HasFDerivAt (fun w => e.eval (F.E w) i) (D i) F.w0) ∧ BackPass F e D
 
-theorem Family.pairG_add {Δ : Ctx} (F : Family W Δ) (dw : W)
-    (g h : ∀ {s : Shape}, Idx Δ (.tensor s) → Expr Δ s) :
-    F.pairG dw (fun x => Expr.bin .add (g x) (h x)) = F.pairG dw g + F.pairG dw h := by
-  unfold Family.pairG
-  rw [← Ctx.sumVars_add]
-  refine Ctx.sumVars_congr Δ fun x => ?_
-  show ∑ j, ((g x).eval (F.E F.w0) j + (h x).eval (F.E F.w0) j) * _ = _
-  simp [add_mul, Finset.sum_add_distrib]
+/-- Changing one term of a sum over variables, by `δ`, changes the sum by `δ`. -/
+theorem Ctx.sumVars_upd {α : Shape → Type} {t : Shape} (h : α t → α t) (δ : ℝ) :
+    {Γ : Ctx} → (y : Idx Γ (.tensor t)) → (K : ∀ {s : Shape}, Idx Γ (.tensor s) → α s → ℝ) →
+    (A : ∀ {s : Shape}, Idx Γ (.tensor s) → α s) → K y (h (A y)) = K y (A y) + δ →
+    Ctx.sumVars Γ (fun z => K z (Idx.upd h y z (A z))) = Ctx.sumVars Γ (fun z => K z (A z)) + δ
+  | _ :: Γ, .here, K, A, hK => by
+    simp only [Ctx.sumVars, Idx.upd, hK]
+    ring
+  | .tensor _ :: Γ, .there y, K, A, hK => by
+    simp only [Ctx.sumVars, Idx.upd]
+    rw [Ctx.sumVars_upd h δ y (fun z => K (.there z)) (fun z => A (.there z)) hK]
+    ring
+  | .counter :: Γ, .there y, K, A, hK => by
+    simp only [Ctx.sumVars, Idx.upd]
+    exact Ctx.sumVars_upd h δ y (fun z => K (.there z)) (fun z => A (.there z)) hK
 
-theorem Family.pairG_congr {Δ : Ctx} (F : Family W Δ) (dw : W)
-    {g h : ∀ {s : Shape}, Idx Δ (.tensor s) → Expr Δ s}
-    (hgh : ∀ {s : Shape} (x : Idx Δ (.tensor s)), (g x).eval (F.E F.w0) = (h x).eval (F.E F.w0)) :
-    F.pairG dw g = F.pairG dw h := by
-  unfold Family.pairG
-  refine Ctx.sumVars_congr Δ fun x => ?_
-  rw [hgh x]
+theorem Family.pair_add {Γ Ξ : Ctx} (F : Family W Γ) (ρ : Env Ξ) (G : Cot Γ Ξ) {t : Shape}
+    (y : Idx Γ (.tensor t)) (c : Expr Ξ t) (dw : W) :
+    F.pair ρ (Cot.add G y c) dw = F.pair ρ G dw + ∑ i, c.eval ρ i * F.D y dw i := by
+  unfold Family.pair Cot.add
+  exact Ctx.sumVars_upd (α := Expr Ξ) (fun a => Expr.bin .add a c) (∑ i, c.eval ρ i * F.D y dw i) y
+    (fun z a => ∑ j, a.eval ρ j * F.D z dw j) (fun z => G z) (by
+      show ∑ j, ((G y).eval ρ j + c.eval ρ j) * _ = _
+      simp [add_mul, Finset.sum_add_distrib])
 
-theorem Family.pairG_zero {Δ : Ctx} (F : Family W Δ) (dw : W) :
-    F.pairG dw (fun {s} _ => Expr.cst s 0) = 0 :=
-  Ctx.sumVars_zero Δ _ fun _ => by
+theorem Family.pair_zero {Γ Ξ : Ctx} (F : Family W Γ) (ρ : Env Ξ) (dw : W) :
+    F.pair ρ Cot.zero dw = 0 :=
+  Ctx.sumVars_zero Γ _ fun _ => by
     show ∑ j, (fun _ => (((0 : ℚ)) : ℝ)) j * _ = 0
     simp
+
+theorem Family.pair_weaken {Γ Ξ : Ctx} {k : Kind} (F : Family W Γ) (a : k.Val) (ρ : Env Ξ)
+    (G : Cot Γ Ξ) (dw : W) :
+    F.pair ((a, ρ) : Env (k :: Ξ)) (fun y => (G y).weaken) dw = F.pair ρ G dw :=
+  Ctx.sumVars_congr Γ fun x => by
+    rw [Expr.eval_weaken]
 
 /-! ## Evaluating the building blocks -/
 
@@ -333,106 +365,141 @@ theorem StableHLO.BinaryFn.differentiableAt_iff (f : BinaryFn) {a b : ℝ} :
 
 section Ops
 
-variable {Γ Δ : Ctx} {F : Family W Δ} {f : Rename Γ Δ}
+variable {Γ : Ctx} {F : Family W Γ}
 
-theorem gradSpec_const {t : Shape} (o : FOp [] t) : GradSpec F f (Expr.op o .nil) := by
-  refine ⟨fun _ => 0, fun i => ?_, fun ct dw => ?_⟩
-  · show HasFDerivAt (fun _ : W => o.meaning () i) 0 F.w0
-    exact hasFDerivAt_const _ _
-  · rw [F.pairG_congr dw (g := fun x => back f x (Expr.op o .nil) ct)
-      (h := fun {s} _ => Expr.cst s 0) (fun x => by cases o <;> rfl), F.pairG_zero]
-    simp
+/-- The backward pass of `e` that passes the cotangent `P f ct` to the backward pass of its
+argument `a`, whose derivatives `Da` give `e`'s derivatives `De` by the identity `hP`. -/
+theorem backPass_one {t s : Shape} {e : Expr Γ t} {a : Expr Γ s} {Da De : _}
+    (P : ∀ {Ξ : Ctx}, Rename Γ Ξ → Expr Ξ t → Expr Ξ s)
+    (hK : ∀ {Ξ : Ctx} (f : Rename Γ Ξ) (ct : Expr Ξ t) (G : Cot Γ Ξ) (r : Shape) (K : Then Γ Ξ r),
+      backK f e ct G K = backK f a (P f ct) G K)
+    (hP : ∀ {Ξ : Ctx} (f : Rename Γ Ξ) (ρ : Env Ξ), Env.pull f ρ = F.E F.w0 → ∀ ct dw,
+      ∑ i, ct.eval ρ i * De i dw = ∑ j, (P f ct).eval ρ j * Da j dw)
+    (ha : BackPass F a Da) : BackPass F e De := by
+  intro Ξ f ρ hρ ct G r
+  obtain ⟨Ξ', g, ρ', G', hg, hev, hp⟩ := ha f ρ hρ (P f ct) G r
+  exact ⟨Ξ', g, ρ', G', hg, fun K => by rw [hK]; exact hev K,
+    fun dw => by rw [hp, hP f ρ hρ]⟩
 
-theorem gradSpec_var {t : Shape} (y : Idx Γ (.tensor t)) : GradSpec F f (Expr.var y) := by
-  refine ⟨fun i => (ContinuousLinearMap.proj i).comp (F.D (f y)), fun i => ?_, fun ct dw => ?_⟩
-  · have hy : (fun w => (Expr.var y).eval (Env.pull f (F.E w)) i) = fun w => (f y).get (F.E w) i :=
-      funext fun w => congrFun (Env.get_pull f (F.E w) y) i
-    rw [hy]
-    exact (hasFDerivAt_apply i _).comp F.w0 (F.hD (f y))
-  · show ∑ i, ct.eval (F.E F.w0) i * F.D (f y) dw i =
-      Ctx.sumVars Δ fun x => ∑ j, (Idx.pick (fun s => Expr.cst s 0) (f y) x ct).eval (F.E F.w0) j *
-        F.D x dw j
-    exact (Ctx.sumVars_pick (fun s => Expr.cst s 0) ct (f y)
-      (fun x c => ∑ j, c.eval (F.E F.w0) j * F.D x dw j) (fun _ => by simp)).symm
+/-- The backward pass of `e` that passes the cotangents `Pa f ct` and `Pb f ct` to the backward
+passes of its arguments `a` and `b`, one after the other. -/
+theorem backPass_two {t sa sb : Shape} {e : Expr Γ t} {a : Expr Γ sa} {b : Expr Γ sb}
+    {Da Db De : _}
+    (Pa : ∀ {Ξ : Ctx}, Rename Γ Ξ → Expr Ξ t → Expr Ξ sa)
+    (Pb : ∀ {Ξ : Ctx}, Rename Γ Ξ → Expr Ξ t → Expr Ξ sb)
+    (hK : ∀ {Ξ : Ctx} (f : Rename Γ Ξ) (ct : Expr Ξ t) (G : Cot Γ Ξ) (r : Shape) (K : Then Γ Ξ r),
+      backK f e ct G K = backK f a (Pa f ct) G fun h G1 =>
+        backK (fun y => h (f y)) b ((Pb f ct).rename h) G1 fun h' G2 => K (fun z => h' (h z)) G2)
+    (hP : ∀ {Ξ : Ctx} (f : Rename Γ Ξ) (ρ : Env Ξ), Env.pull f ρ = F.E F.w0 → ∀ ct dw,
+      ∑ i, ct.eval ρ i * De i dw =
+        ∑ j, (Pa f ct).eval ρ j * Da j dw + ∑ j, (Pb f ct).eval ρ j * Db j dw)
+    (ha : BackPass F a Da) (hb : BackPass F b Db) : BackPass F e De := by
+  intro Ξ f ρ hρ ct G r
+  obtain ⟨Ξ1, h, ρ1, G1, hh, hev1, hp1⟩ := ha f ρ hρ (Pa f ct) G r
+  have hρ1 : Env.pull (fun y => h (f y)) ρ1 = F.E F.w0 := by rw [Env.pull_comp, hh, hρ]
+  obtain ⟨Ξ2, h', ρ2, G2, hh', hev2, hp2⟩ := hb (fun y => h (f y)) ρ1 hρ1 ((Pb f ct).rename h) G1 r
+  refine ⟨Ξ2, fun z => h' (h z), ρ2, G2, by rw [Env.pull_comp, hh', hh], fun K => ?_, fun dw => ?_⟩
+  · rw [hK, hev1]
+    exact hev2 _
+  · rw [hp2, hp1, add_assoc, hP f ρ hρ]
+    simp only [Expr.eval_rename_pull, hh]
 
-theorem gradSpec_unary {s : Shape} (g : UnaryFn) (a : Expr Γ s) (ha : GradSpec F f a)
-    (hd : ∀ i, DifferentiableAt ℝ g.eval (a.eval (Env.pull f (F.E F.w0)) i)) :
-    GradSpec F f (Expr.op (.unary g s) (.cons a .nil)) := by
+theorem backSpec_const {t : Shape} (o : FOp [] t) : BackSpec F (Expr.op o .nil) := by
+  refine ⟨fun _ => 0, fun i => ?_, fun f ρ _ ct G r =>
+    ⟨_, fun z => z, ρ, G, Env.pull_id ρ, fun K => by cases o <;> rfl, fun dw => by simp⟩⟩
+  show HasFDerivAt (fun _ : W => o.meaning () i) 0 F.w0
+  exact hasFDerivAt_const _ _
+
+theorem backSpec_var {t : Shape} (y : Idx Γ (.tensor t)) : BackSpec F (Expr.var y) := by
+  refine ⟨fun i => (ContinuousLinearMap.proj i).comp (F.D y), fun i => ?_, fun f ρ _ ct G r =>
+    ⟨_, fun z => z, ρ, Cot.add G y ct, Env.pull_id ρ, fun K => rfl,
+      fun dw => by rw [F.pair_add]; rfl⟩⟩
+  show HasFDerivAt (fun w => y.get (F.E w) i) _ F.w0
+  exact (hasFDerivAt_apply i _).comp F.w0 (F.hD y)
+
+theorem backSpec_unary {s : Shape} (g : UnaryFn) (a : Expr Γ s) (ha : BackSpec F a)
+    (hd : ∀ i, DifferentiableAt ℝ g.eval (a.eval (F.E F.w0) i)) :
+    BackSpec F (Expr.op (.unary g s) (.cons a .nil)) := by
   obtain ⟨D, hD, hb⟩ := ha
-  refine ⟨fun i => g.deriv (a.eval (Env.pull f (F.E F.w0)) i) • D i, fun i => ?_, fun ct dw => ?_⟩
-  · exact (g.hasDerivAt (hd i)).comp_hasFDerivAt F.w0 (hD i)
-  · show _ = F.pairG dw (fun x => back f x a (pullUnary g (a.rename f) ct))
-    rw [← hb _ dw]
-    simp [eval_pullUnary, Expr.eval_rename_pull, mul_assoc]
+  refine ⟨fun i => g.deriv (a.eval (F.E F.w0) i) • D i,
+    fun i => by
+      show HasFDerivAt (fun w => g.eval (a.eval (F.E w) i)) _ F.w0
+      exact (g.hasDerivAt (hd i)).comp_hasFDerivAt F.w0 (hD i),
+    backPass_one (fun f ct => pullUnary g (a.rename f) ct) (fun _ _ _ _ _ => rfl)
+      (fun f ρ hρ ct dw => ?_) hb⟩
+  simp only [eval_pullUnary, Expr.eval_rename_pull, hρ, smul_apply,
+    smul_eq_mul]
+  exact Finset.sum_congr rfl fun _ _ => by ring
 
-theorem gradSpec_binary {s : Shape} (g : BinaryFn) (a c : Expr Γ s) (ha : GradSpec F f a)
-    (hc : GradSpec F f c)
+theorem backSpec_binary {s : Shape} (g : BinaryFn) (a c : Expr Γ s) (ha : BackSpec F a)
+    (hc : BackSpec F c)
     (hd : ∀ i, DifferentiableAt ℝ (fun p : ℝ × ℝ => g.eval p.1 p.2)
-      (a.eval (Env.pull f (F.E F.w0)) i, c.eval (Env.pull f (F.E F.w0)) i)) :
-    GradSpec F f (Expr.op (.binary g s) (.cons a (.cons c .nil))) := by
+      (a.eval (F.E F.w0) i, c.eval (F.E F.w0) i)) :
+    BackSpec F (Expr.op (.binary g s) (.cons a (.cons c .nil))) := by
   obtain ⟨DA, hDA, hbA⟩ := ha
   obtain ⟨DC, hDC, hbC⟩ := hc
-  refine ⟨fun i => g.derivLeft (a.eval (Env.pull f (F.E F.w0)) i) (c.eval (Env.pull f (F.E F.w0)) i) • DA i +
-      g.derivRight (a.eval (Env.pull f (F.E F.w0)) i) (c.eval (Env.pull f (F.E F.w0)) i) • DC i,
-    fun i => ?_, fun ct dw => ?_⟩
-  · exact g.hasFDerivAt (hDA i) (hDC i) (hd i)
-  · show _ = F.pairG dw (fun x => Expr.bin .add
-        (back f x a (pullLeft g (a.rename f) (c.rename f) ct))
-        (back f x c (pullRight g (a.rename f) (c.rename f) ct)))
-    rw [F.pairG_add, ← hbA _ dw, ← hbC _ dw]
-    simp [eval_pullLeft, eval_pullRight, Expr.eval_rename_pull, mul_add, Finset.sum_add_distrib,
-      mul_assoc]
+  refine ⟨fun i => g.derivLeft (a.eval (F.E F.w0) i) (c.eval (F.E F.w0) i) • DA i +
+      g.derivRight (a.eval (F.E F.w0) i) (c.eval (F.E F.w0) i) • DC i,
+    fun i => g.hasFDerivAt (hDA i) (hDC i) (hd i),
+    backPass_two (fun f ct => pullLeft g (a.rename f) (c.rename f) ct)
+      (fun f ct => pullRight g (a.rename f) (c.rename f) ct) (fun _ _ _ _ _ => rfl)
+      (fun f ρ hρ ct dw => ?_) hbA hbC⟩
+  simp only [eval_pullLeft, eval_pullRight, Expr.eval_rename_pull, hρ,
+    add_apply, smul_apply, smul_eq_mul, mul_add,
+    Finset.sum_add_distrib]
+  congr 1 <;> exact Finset.sum_congr rfl fun _ _ => by ring
 
-theorem gradSpec_broadcast (p t : Shape) (a : Expr Γ t) (ha : GradSpec F f a) :
-    GradSpec F f (Expr.op (.broadcast p t) (.cons a .nil)) := by
+theorem backSpec_broadcast (p t : Shape) (a : Expr Γ t) (ha : BackSpec F a) :
+    BackSpec F (Expr.op (.broadcast p t) (.cons a .nil)) := by
   obtain ⟨D, hD, hb⟩ := ha
-  refine ⟨fun i => D (Index.snd t i), fun i => hD _, fun ct dw => ?_⟩
-  show _ = F.pairG dw (fun x => back f x a
-      (.op (.sum t p) (.cons (.op (.transpose [] p t) (.cons ct .nil)) .nil)))
-  rw [← hb _ dw]
+  refine ⟨fun i => D (Index.snd t i), fun i => hD _,
+    backPass_one (fun _ (ct : Expr _ (p ++ t)) =>
+        (.op (.sum t p) (.cons (.op (.transpose [] p t) (.cons ct .nil)) .nil) : Expr _ t))
+      (fun _ _ _ _ _ => rfl) (fun f ρ _ ct dw => ?_) hb⟩
   simp only [Expr.eval, Exprs.eval, FOp.meaning, sumIdx_eq, Index.fst_nil, Index.snd_nil,
     Index.append_nil]
-  rw [Index.sum_append]
+  rw [Index.sum_append (s := p) (t := t)]
   simp only [Index.fst_append, Index.snd_append, Finset.sum_mul]
   exact Finset.sum_comm.symm
 
-theorem eval_transpose (q s t : Shape) (c : Expr Γ (q ++ (s ++ t))) (ρ : Env Γ) :
+theorem eval_transpose (q s t : Shape) {Ξ : Ctx} (c : Expr Ξ (q ++ (s ++ t))) (ρ : Env Ξ) :
     (Expr.op (.transpose q s t) (.cons c .nil)).eval ρ =
       fun i => c.eval ρ ((Index.swapEquiv q s t).symm i) := rfl
 
-theorem gradSpec_transpose (q s t : Shape) (a : Expr Γ (q ++ (s ++ t))) (ha : GradSpec F f a) :
-    GradSpec F f (Expr.op (.transpose q s t) (.cons a .nil)) := by
+theorem backSpec_transpose (q s t : Shape) (a : Expr Γ (q ++ (s ++ t))) (ha : BackSpec F a) :
+    BackSpec F (Expr.op (.transpose q s t) (.cons a .nil)) := by
   obtain ⟨D, hD, hb⟩ := ha
-  refine ⟨fun i => D ((Index.swapEquiv q s t).symm i), fun i => hD _, fun ct dw => ?_⟩
-  show _ = F.pairG dw (fun x => back f x a (.op (.transpose q t s) (.cons ct .nil)))
-  rw [← hb _ dw, eval_transpose]
+  refine ⟨fun i => D ((Index.swapEquiv q s t).symm i), fun i => hD _,
+    backPass_one (fun _ ct => .op (.transpose q t s) (.cons ct .nil)) (fun _ _ _ _ _ => rfl)
+      (fun f ρ _ ct dw => ?_) hb⟩
+  rw [eval_transpose]
   refine (Fintype.sum_equiv (Index.swapEquiv q s t) _ _ fun i => ?_).symm
   simp only [Equiv.symm_apply_apply]
   rfl
 
-theorem gradSpec_sum (s t : Shape) (a : Expr Γ (s ++ t)) (ha : GradSpec F f a) :
-    GradSpec F f (Expr.op (.sum s t) (.cons a .nil)) := by
+theorem backSpec_sum (s t : Shape) (a : Expr Γ (s ++ t)) (ha : BackSpec F a) :
+    BackSpec F (Expr.op (.sum s t) (.cons a .nil)) := by
   obtain ⟨D, hD, hb⟩ := ha
-  refine ⟨fun i => ∑ j, D (Index.append t i j), fun i => ?_, fun ct dw => ?_⟩
-  · show HasFDerivAt (fun w => sumIdx fun j => a.eval (Env.pull f (F.E w)) (Index.append t i j)) _ F.w0
+  refine ⟨fun i => ∑ j, D (Index.append t i j), fun i => ?_,
+    backPass_one (fun _ (ct : Expr _ s) =>
+        (.op (.transpose [] t s) (.cons (.op (.broadcast t s) (.cons ct .nil)) .nil) : Expr _ (s ++ t)))
+      (fun _ _ _ _ _ => rfl) (fun f ρ _ ct dw => ?_) hb⟩
+  · show HasFDerivAt (fun w => sumIdx fun j => a.eval (F.E w) (Index.append t i j)) _ F.w0
     simp only [sumIdx_eq]
     exact HasFDerivAt.fun_sum fun j _ => hD _
-  · show _ = F.pairG dw (fun x => back f x a
-        (.op (.transpose [] t s) (.cons (.op (.broadcast t s) (.cons ct .nil)) .nil)))
-    rw [← hb _ dw]
-    simp only [Expr.eval, Exprs.eval, FOp.meaning, Index.fst_nil, Index.snd_nil, Index.append_nil]
-    rw [Index.sum_append]
+  · simp only [Expr.eval, Exprs.eval, FOp.meaning, Index.fst_nil, Index.snd_nil, Index.append_nil]
+    rw [Index.sum_append (s := s) (t := t)]
     simp only [Index.fst_append, Index.snd_append, FunLike.coe_sum, Finset.sum_apply,
       Finset.mul_sum]
 
-theorem gradSpec_reshape (s t : Shape) (h : s.size = t.size) (a : Expr Γ s)
-    (ha : GradSpec F f a) : GradSpec F f (Expr.op (.reshape s t h) (.cons a .nil)) := by
+theorem backSpec_reshape (s t : Shape) (h : s.size = t.size) (a : Expr Γ s)
+    (ha : BackSpec F a) : BackSpec F (Expr.op (.reshape s t h) (.cons a .nil)) := by
   obtain ⟨D, hD, hb⟩ := ha
   let e : Index t ≃ Index s :=
     (Index.equivFin t).trans ((finCongr h.symm).trans (Index.equivFin s).symm)
-  refine ⟨fun i => D (e i), fun i => hD _, fun ct dw => ?_⟩
-  show _ = F.pairG dw (fun x => back f x a (.op (.reshape t s h.symm) (.cons ct .nil)))
-  rw [← hb _ dw]
+  refine ⟨fun i => D (e i), fun i => hD _,
+    backPass_one (fun _ ct => .op (.reshape t s h.symm) (.cons ct .nil)) (fun _ _ _ _ _ => rfl)
+      (fun f ρ _ ct dw => ?_) hb⟩
   simp only [Expr.eval, Exprs.eval, FOp.meaning]
   refine Fintype.sum_equiv e _ _ fun i => ?_
   have : (Index.equivFin t).symm (Fin.cast h.symm.symm (Index.equivFin s (e i))) = i := by
@@ -445,38 +512,36 @@ theorem sum_rev3 {α β γ : Type} [Fintype α] [Fintype β] [Fintype γ] (f : �
     _ = ∑ b, ∑ c, ∑ a, f a b c := Finset.sum_congr rfl fun _ _ => Finset.sum_comm
     _ = ∑ c, ∑ b, ∑ a, f a b c := Finset.sum_comm
 
-theorem gradSpec_contract (q m k n : Shape) (a : Expr Γ (q ++ (m ++ k))) (b : Expr Γ (q ++ (k ++ n)))
-    (ha : GradSpec F f a) (hb : GradSpec F f b) :
-    GradSpec F f (Expr.op (.contract q m k n) (.cons a (.cons b .nil))) := by
+theorem backSpec_contract (q m k n : Shape) (a : Expr Γ (q ++ (m ++ k))) (b : Expr Γ (q ++ (k ++ n)))
+    (ha : BackSpec F a) (hb : BackSpec F b) :
+    BackSpec F (Expr.op (.contract q m k n) (.cons a (.cons b .nil))) := by
   obtain ⟨DA, hDA, hbA⟩ := ha
   obtain ⟨DB, hDB, hbB⟩ := hb
   refine ⟨fun i => ∑ j : Index k,
-      (a.eval (Env.pull f (F.E F.w0)) (Index.append (m ++ k) (Index.fst (m ++ n) i)
+      (a.eval (F.E F.w0) (Index.append (m ++ k) (Index.fst (m ++ n) i)
           (Index.append k (Index.fst n (Index.snd (m ++ n) i)) j)) •
         DB (Index.append (k ++ n) (Index.fst (m ++ n) i)
           (Index.append n j (Index.snd n (Index.snd (m ++ n) i)))) +
-       b.eval (Env.pull f (F.E F.w0)) (Index.append (k ++ n) (Index.fst (m ++ n) i)
+       b.eval (F.E F.w0) (Index.append (k ++ n) (Index.fst (m ++ n) i)
           (Index.append n j (Index.snd n (Index.snd (m ++ n) i)))) •
         DA (Index.append (m ++ k) (Index.fst (m ++ n) i)
           (Index.append k (Index.fst n (Index.snd (m ++ n) i)) j))),
-    fun i => ?_, fun ct dw => ?_⟩
+    fun i => ?_,
+    backPass_two (fun f ct => .op (.contract q m n k)
+        (.cons ct (.cons (.op (.transpose q k n) (.cons (b.rename f) .nil)) .nil)))
+      (fun f ct => .op (.contract q k m n)
+        (.cons (.op (.transpose q m k) (.cons (a.rename f) .nil)) (.cons ct .nil)))
+      (fun _ _ _ _ _ => rfl) (fun f ρ hρ ct dw => ?_) hbA hbB⟩
   · show HasFDerivAt (fun w => sumIdx fun j : Index k =>
-        a.eval (Env.pull f (F.E w)) (Index.append (m ++ k) (Index.fst (m ++ n) i)
+        a.eval (F.E w) (Index.append (m ++ k) (Index.fst (m ++ n) i)
           (Index.append k (Index.fst n (Index.snd (m ++ n) i)) j)) *
-        b.eval (Env.pull f (F.E w)) (Index.append (k ++ n) (Index.fst (m ++ n) i)
+        b.eval (F.E w) (Index.append (k ++ n) (Index.fst (m ++ n) i)
           (Index.append n j (Index.snd n (Index.snd (m ++ n) i))))) _ F.w0
     simp only [sumIdx_eq]
     exact HasFDerivAt.fun_sum fun j _ => (hDA _).mul (hDB _)
-  · show _ = F.pairG dw (fun x => Expr.bin .add
-        (back f x a (.op (.contract q m n k)
-          (.cons ct (.cons (.op (.transpose q k n) (.cons (b.rename f) .nil)) .nil))))
-        (back f x b (.op (.contract q k m n)
-          (.cons (.op (.transpose q m k) (.cons (a.rename f) .nil)) (.cons ct .nil)))))
-    rw [F.pairG_add,
-      ← hbA _ dw, ← hbB _ dw]
-    symm
+  · symm
     simp only [Expr.eval, Exprs.eval, FOp.meaning, sumIdx_eq, Index.sum_append, Index.fst_append,
-      Expr.eval_rename_pull,
+      Expr.eval_rename_pull, hρ,
       Index.snd_append, FunLike.coe_sum, Finset.sum_apply,
       add_apply, smul_apply, smul_eq_mul,
       Finset.mul_sum, Finset.sum_mul, mul_add, Finset.sum_add_distrib]
@@ -491,81 +556,6 @@ theorem gradSpec_contract (q m k n : Shape) (a : Expr Γ (q ++ (m ++ k))) (b : E
           Finset.sum_congr rfl fun _ _ => by ring
 
 end Ops
-
-/-! ## Variables the backward pass does not reach -/
-
-/-- The variables `z` and `x` differ: `Idx.pick` passes nothing from `z` to `x`. -/
-def Idx.Apart {Δ : Ctx} {t s : Shape} (z : Idx Δ (.tensor t)) (x : Idx Δ (.tensor s)) : Prop :=
-  ∀ {α : Shape → Type} (zero : (s : Shape) → α s) (c : α t), Idx.pick zero z x c = zero s
-
-/-- No variable of `e`, renamed by `f`, is `x`. -/
-def Misses {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx)) : Prop :=
-  ∀ {s : Shape} (y : Idx Γ (.tensor s)), Idx.Apart (f y) x
-
-theorem Misses.lift {Γ Δ : Ctx} {sx : Shape} {k : Kind} {f : Rename Γ Δ} {x : Idx Δ (.tensor sx)}
-    (h : Misses f x) : Misses (Rename.lift (k := k) f) (.there x) := by
-  intro _ y α zero c
-  cases y with
-  | here => rfl
-  | there y => exact h y zero c
-
-theorem Misses.there {Γ Δ : Ctx} {sx : Shape} {k : Kind} {f : Rename Γ Δ} {x : Idx Δ (.tensor sx)}
-    (h : Misses f x) : Misses (Δ := k :: Δ) (fun y => .there (f y)) (.there x) :=
-  fun y _ zero c => h y zero c
-
-theorem misses_here {Γ Δ : Ctx} {t : Shape} (f : Rename Γ Δ) :
-    Misses (Δ := .tensor t :: Δ) (fun y => .there (f y)) .here := fun _ _ _ _ => rfl
-
-mutual
-
-/-- **The backward pass toward a variable `e` does not reach is `0`.** -/
-theorem back_zero {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx)) (h : Misses f x) :
-    (ρ : Env Δ) → {t : Shape} → (e : Expr Γ t) → (ct : Expr Δ t) → ∀ i, (back f x e ct).eval ρ i = 0
-  | ρ, _, .var y, ct, i => by
-    show (Idx.pick (fun s => Expr.cst s 0) (f y) x ct).eval ρ i = 0
-    rw [h y (fun s => Expr.cst s 0) ct]
-    simp
-  | ρ, _, .op o args, ct, i => backOp_zero f x h ρ o args ct i
-  | _, _, .index .., _, _ => by simp [back]
-  | ρ, _, .share v body, ct, i => by
-    show (Expr.bin .add (back (Rename.lift f) (.there x) body ct.weaken)
-      (back (fun y => .there (f y)) (.there x) v
-        (back (Rename.lift f) .here body ct.weaken))).eval ((v.rename f).eval ρ, ρ) i = 0
-    simp only [eval_bin]
-    erw [back_zero (Rename.lift f) (.there x) h.lift _ body _ i,
-      back_zero (Δ := Kind.tensor _ :: Δ) (fun y => .there (f y)) (.there x)
-        (Misses.there (k := Kind.tensor _) h) _ v _ i]
-    simp [BinaryFn.eval]
-  | _, _, .loop .., _, _ => by simp [back]
-
-/-- The backward pass through one operation toward a variable it does not reach is `0`. -/
-theorem backOp_zero {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx))
-    (h : Misses f x) : (ρ : Env Δ) → {ins : List Shape} → {t : Shape} → (o : FOp ins t) →
-    (args : Exprs Γ ins) → (ct : Expr Δ t) → ∀ i, (backOp f x o args ct).eval ρ i = 0
-  | _, _, _, .const .., .nil, _, _ => by simp [backOp]
-  | _, _, _, .eye _, .nil, _, _ => by simp [backOp]
-  | ρ, _, _, .unary .., .cons a .nil, _, i => back_zero f x h ρ a _ i
-  | ρ, _, _, .binary g _, .cons a (.cons c .nil), ct, i => by
-    show (Expr.bin .add (back f x a (pullLeft g (a.rename f) (c.rename f) ct))
-      (back f x c (pullRight g (a.rename f) (c.rename f) ct))).eval ρ i = 0
-    simp only [eval_bin]
-    rw [back_zero f x h ρ a _ i, back_zero f x h ρ c _ i]
-    simp [BinaryFn.eval]
-  | ρ, _, _, .broadcast .., .cons a .nil, _, i => back_zero f x h ρ a _ i
-  | ρ, _, _, .contract q m k n, .cons a (.cons c .nil), ct, i => by
-    show (Expr.bin .add
-      (back f x a (.op (.contract q m n k)
-        (.cons ct (.cons (.op (.transpose q k n) (.cons (c.rename f) .nil)) .nil))))
-      (back f x c (.op (.contract q k m n)
-        (.cons (.op (.transpose q m k) (.cons (a.rename f) .nil)) (.cons ct .nil))))).eval ρ i = 0
-    simp only [eval_bin]
-    rw [back_zero f x h ρ a _ i, back_zero f x h ρ c _ i]
-    simp [BinaryFn.eval]
-  | ρ, _, _, .transpose .., .cons a .nil, _, i => back_zero f x h ρ a _ i
-  | ρ, _, _, .sum .., .cons a .nil, _, i => back_zero f x h ρ a _ i
-  | ρ, _, _, .reshape .., .cons a .nil, _, i => back_zero f x h ρ a _ i
-
-end
 
 /-! ## Shared values -/
 
@@ -598,98 +588,6 @@ theorem Env.pull_there {Γ Δ : Ctx} {k : Kind} (f : Rename Γ Δ) (a : k.Val) (
     Env.pull (Δ := k :: Δ) (fun y => .there (f y)) (a, ρ) = Env.pull f ρ :=
   Env.ext fun x => (Env.get_pull _ _ x).trans (Env.get_pull f ρ x).symm
 
-/-! ## Every program made of operations and shared values -/
-
-mutual
-
-/-- **The backward pass computes the transpose of the derivative**, along every family of
-environments and renaming, for every program made of operations and shared values that are
-differentiable at their inputs. -/
-theorem back_spec : ∀ {Γ Δ : Ctx} (F : Family W Δ) (f : Rename Γ Δ) {t : Shape} (e : Expr Γ t),
-    Supported e = true → DiffAt (Env.pull f (F.E F.w0)) e → GradSpec F f e
-  | _, _, _, _, _, .var y, _, _ => gradSpec_var y
-  | _, _, F, f, _, .op o args, hs, hm =>
-    backOp_spec F f o args (by simpa [Supported] using hs) hm
-  | _, _, _, _, _, .index .., hs, _ => by simp [Supported] at hs
-  | _, _, _, _, _, .loop .., hs, _ => by simp [Supported] at hs
-  | _, Δ, F, f, _, .share (t := t) v body, hs, hm => by
-    simp only [Supported, Bool.and_eq_true] at hs
-    obtain ⟨DV, hDV, -⟩ := back_spec F f v hs.1 hm.1
-    let Dv : W →L[ℝ] Value t := ContinuousLinearMap.pi DV
-    have hv : HasFDerivAt (fun w => v.eval (Env.pull f (F.E w))) Dv F.w0 :=
-      hasFDerivAt_pi.2 fun i => hDV i
-    let F' := F.extend (fun w => v.eval (Env.pull f (F.E w))) Dv hv
-    have hpb : ∀ w, Env.pull (Rename.lift f) (F'.E w) =
-        (v.eval (Env.pull f (F.E w)), Env.pull f (F.E w)) := fun w => Env.pull_lift f _ _
-    have hpv : ∀ w, Env.pull (fun y => Idx.there (f y)) (F'.E w) = Env.pull f (F.E w) :=
-      fun w => Env.pull_there f _ _
-    obtain ⟨DB, hDB, hbB⟩ := back_spec F' (Rename.lift f) body hs.2 (by rw [hpb]; exact hm.2)
-    obtain ⟨DV', hDV', hbV'⟩ := back_spec F' (fun y => .there (f y)) v hs.1
-      (by rw [hpv]; exact hm.1)
-    have hsame : ∀ i, DV' i = DV i := fun i => by
-      have hfun : (fun w => v.eval (Env.pull (fun y => Idx.there (f y)) (F'.E w)) i) =
-          fun w => v.eval (Env.pull f (F.E w)) i := funext fun w => by rw [hpv]
-      exact (hDV' i).unique (hfun ▸ hDV i)
-    refine ⟨DB, fun i => ?_, fun ct dw => ?_⟩
-    · have hfun : (fun w => body.eval (Env.pull (Rename.lift f) (F'.E w)) i) =
-          fun w => (Expr.share v body).eval (Env.pull f (F.E w)) i := funext fun w => by
-        rw [hpb]
-        rfl
-      exact hfun ▸ hDB i
-    have hce : ct.eval (F.E F.w0) = ct.weaken.eval (F'.E F'.w0) :=
-      (Expr.eval_weaken (k := .tensor t) ct (F.E F.w0) (v.eval (Env.pull f (F.E F.w0)))).symm
-    rw [hce, hbB ct.weaken dw]
-    let c := back (Rename.lift f) .here body ct.weaken
-    have hv0 := hbV' c dw
-    have hzero : ∀ j, (back (fun y => Idx.there (f y)) .here v c).eval (F'.E F'.w0) j = 0 :=
-      back_zero _ _ (misses_here f) _ v c
-    have hE0 : F'.E F'.w0 = ((v.rename f).eval (F.E F.w0), F.E F.w0) := by
-      show (v.eval (Env.pull f (F.E F.w0)), F.E F.w0) = _
-      rw [Expr.eval_rename_pull]
-    unfold Family.pairG at hv0 ⊢
-    simp only [Ctx.sumVars] at hv0 ⊢
-    simp only [hzero, zero_mul, Finset.sum_const_zero, zero_add] at hv0
-    have hhere : ∑ j, c.eval (F'.E F'.w0) j * F'.D .here dw j =
-        ∑ i, c.eval (F'.E F'.w0) i * DV' i dw := by
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [hsame j]
-      rfl
-    rw [hhere, hv0, ← Ctx.sumVars_add]
-    refine Ctx.sumVars_congr Δ fun x => ?_
-    show _ = ∑ j, (Expr.bin .add (back (Rename.lift f) (.there x) body ct.weaken)
-      (back (fun y => .there (f y)) (.there x) v c)).eval ((v.rename f).eval (F.E F.w0), F.E F.w0) j *
-        F.D x dw j
-    rw [← hE0]
-    simp only [eval_bin]
-    simp only [BinaryFn.eval, add_mul, Finset.sum_add_distrib]
-    rw [add_comm]
-    rfl
-
-/-- The backward pass through an operation computes the transpose of its derivative. -/
-theorem backOp_spec : ∀ {Γ Δ : Ctx} (F : Family W Δ) (f : Rename Γ Δ) {ins : List Shape}
-    {t : Shape} (o : FOp ins t) (args : Exprs Γ ins), SupportedArgs args = true →
-    DiffAtOp (Env.pull f (F.E F.w0)) o args → GradSpec F f (Expr.op o args)
-  | _, _, _, _, _, _, .const .., .nil, _, _ => gradSpec_const _
-  | _, _, _, _, _, _, .eye _, .nil, _, _ => gradSpec_const _
-  | _, _, F, f, _, _, .unary g _, .cons a .nil, hs, hm =>
-    gradSpec_unary g a (back_spec F f a (by simpa [SupportedArgs] using hs) hm.1) hm.2
-  | _, _, F, f, _, _, .binary g _, .cons a (.cons c .nil), hs, hm => by
-    simp only [SupportedArgs, Bool.and_true, Bool.and_eq_true] at hs
-    exact gradSpec_binary g a c (back_spec F f a hs.1 hm.1) (back_spec F f c hs.2 hm.2.1) hm.2.2
-  | _, _, F, f, _, _, .broadcast p t, .cons a .nil, hs, hm =>
-    gradSpec_broadcast p t a (back_spec F f a (by simpa [SupportedArgs] using hs) hm)
-  | _, _, F, f, _, _, .contract q m k n, .cons a (.cons c .nil), hs, hm => by
-    simp only [SupportedArgs, Bool.and_true, Bool.and_eq_true] at hs
-    exact gradSpec_contract q m k n a c (back_spec F f a hs.1 hm.1) (back_spec F f c hs.2 hm.2)
-  | _, _, F, f, _, _, .transpose q s t, .cons a .nil, hs, hm =>
-    gradSpec_transpose q s t a (back_spec F f a (by simpa [SupportedArgs] using hs) hm)
-  | _, _, F, f, _, _, .sum s t, .cons a .nil, hs, hm =>
-    gradSpec_sum s t a (back_spec F f a (by simpa [SupportedArgs] using hs) hm)
-  | _, _, F, f, _, _, .reshape s t h, .cons a .nil, hs, hm =>
-    gradSpec_reshape s t h a (back_spec F f a (by simpa [SupportedArgs] using hs) hm)
-
-end
-
 /-- The derivatives of the family in which only the innermost variable varies. -/
 def Family.singleD {Γ : Ctx} {sx : Shape} :
     {s : Shape} → Idx (.tensor sx :: Γ) (.tensor s) → (Value sx →L[ℝ] Value s)
@@ -707,8 +605,111 @@ noncomputable def Family.single {Γ : Ctx} {sx : Shape} (ρ : Env Γ) (v : Value
     | here => exact hasFDerivAt_id v
     | there x => exact hasFDerivAt_const (x.get ρ) v
 
-theorem Env.pull_id {Γ : Ctx} (ρ : Env Γ) : Env.pull (fun y => y) ρ = ρ :=
-  Env.ext fun x => Env.get_pull _ _ x
+/-! ## Every program made of operations and shared values -/
+
+theorem Family.pair_ext {Γ Ξ : Ctx} {t : Shape} (F : Family W Γ) (V : W → Value t)
+    (Dv : W →L[ℝ] Value t) (hv : HasFDerivAt V Dv F.w0) (a : Value t) (ρ : Env Ξ) (G : Cot Γ Ξ)
+    (dw : W) : (F.extend V Dv hv).pair ((a, ρ) : Env (.tensor t :: Ξ)) (Cot.ext G) dw = F.pair ρ G dw := by
+  show ∑ j, (fun _ => (((0 : ℚ)) : ℝ)) j * _ + _ = _
+  simp only [Rat.cast_zero, zero_mul, Finset.sum_const_zero, zero_add]
+  exact F.pair_weaken (k := .tensor t) a ρ G dw
+
+mutual
+
+/-- **The backward pass computes the transpose of the derivative**, along every family of
+environments, for every program made of operations and shared values that are differentiable at
+their inputs. -/
+theorem back_spec : ∀ {Γ : Ctx} (F : Family W Γ) {t : Shape} (e : Expr Γ t),
+    Supported e = true → DiffAt (F.E F.w0) e → BackSpec F e
+  | _, _, _, .var y, _, _ => backSpec_var y
+  | _, F, _, .op o args, hs, hm => backOpSpec F o args (by simpa [Supported] using hs) hm
+  | _, _, _, .index .., hs, _ => by simp [Supported] at hs
+  | _, _, _, .loop .., hs, _ => by simp [Supported] at hs
+  | Γ, F, _, .share (t := t) v body, hs, hm => by
+    simp only [Supported, Bool.and_eq_true] at hs
+    obtain ⟨DV, hDV, hpV⟩ := back_spec F v hs.1 hm.1
+    let Dv : W →L[ℝ] Value t := ContinuousLinearMap.pi DV
+    have hv : HasFDerivAt (fun w => v.eval (F.E w)) Dv F.w0 := hasFDerivAt_pi.2 fun i => hDV i
+    let F' := F.extend (fun w => v.eval (F.E w)) Dv hv
+    obtain ⟨DB, hDB, hpB⟩ := back_spec F' body hs.2 hm.2
+    refine ⟨DB, fun i => hDB i, ?_⟩
+    intro Ξ f ρ hρ ct G r
+    let ρ1 : Env (.tensor t :: Ξ) := ((v.rename f).eval ρ, ρ)
+    have hρ1 : Env.pull (Rename.lift f) ρ1 = F'.E F'.w0 := by
+      show Env.pull (Rename.lift f) ρ1 = (v.eval (F.E F.w0), F.E F.w0)
+      rw [Env.pull_lift, Expr.eval_rename_pull, hρ]
+    obtain ⟨Ξ1, g, ρ2, G1, hg, hev1, hp1⟩ := hpB (Rename.lift f) ρ1 hρ1 ct.weaken (Cot.ext G) r
+    let ρ3 : Env (.tensor t :: Ξ1) := ((G1 .here).eval ρ2, ρ2)
+    have hthere : Env.pull (Δ := .tensor t :: Ξ) (fun y => Idx.there y) ρ1 = ρ :=
+      (Env.pull_there (fun y => y) _ ρ).trans (Env.pull_id ρ)
+    have hρ3 : Env.pull (fun y => Idx.there (g (Idx.there (f y)))) ρ3 = F.E F.w0 := by
+      rw [Env.pull_there (fun y => g (.there (f y))),
+        Env.pull_comp (fun y => Idx.there (f y)) g, hg, Env.pull_there f, hρ]
+    obtain ⟨Ξ2, g', ρ4, G2, hg', hev2, hp2⟩ :=
+      hpV (fun y => .there (g (.there (f y)))) ρ3 hρ3 (.var .here) (fun y => (G1 (.there y)).weaken) r
+    refine ⟨Ξ2, fun z => g' (.there (g (.there z))), ρ4, G2, ?_, fun K => ?_, fun dw => ?_⟩
+    · rw [Env.pull_comp (fun z => Idx.there (g (Idx.there z))) g', hg',
+        Env.pull_there (fun z => g (.there z)), Env.pull_comp (fun z => Idx.there z) g, hg, hthere]
+    · show (backK (Rename.lift f) body ct.weaken (Cot.ext G) fun g G1 =>
+          Expr.share (G1 .here) (backK (fun y => .there (g (.there (f y)))) v (.var .here)
+            (fun y => (G1 (.there y)).weaken) fun g' G2 => K (fun z => g' (.there (g (.there z)))) G2)).eval
+          ρ1 = _
+      rw [hev1]
+      exact hev2 _
+    · rw [hp2, show F.pair ρ3 (fun y => (G1 (.there y)).weaken) dw = F.pair ρ2 (fun y => G1 (.there y)) dw
+        from F.pair_weaken (k := .tensor t) _ ρ2 _ dw]
+      have hp1' := hp1 dw
+      rw [Family.pair_ext] at hp1'
+      have hct : ∀ i, ct.weaken.eval ρ1 i = ct.eval ρ i := fun i =>
+        congrFun (Expr.eval_weaken (k := .tensor t) ct ρ _) i
+      simp only [hct] at hp1'
+      rw [← hp1']
+      show _ = ∑ j, (G1 .here).eval ρ2 j * DV j dw + F.pair ρ2 (fun y => G1 (.there y)) dw
+      rw [add_comm]
+      rfl
+
+/-- The backward pass through an operation computes the transpose of its derivative. -/
+theorem backOpSpec : ∀ {Γ : Ctx} (F : Family W Γ) {ins : List Shape} {t : Shape} (o : FOp ins t)
+    (args : Exprs Γ ins), SupportedArgs args = true → DiffAtOp (F.E F.w0) o args →
+    BackSpec F (Expr.op o args)
+  | _, _, _, _, .const .., .nil, _, _ => backSpec_const _
+  | _, _, _, _, .eye _, .nil, _, _ => backSpec_const _
+  | _, F, _, _, .unary g _, .cons a .nil, hs, hm =>
+    backSpec_unary g a (back_spec F a (by simpa [SupportedArgs] using hs) hm.1) hm.2
+  | _, F, _, _, .binary g _, .cons a (.cons c .nil), hs, hm => by
+    simp only [SupportedArgs, Bool.and_true, Bool.and_eq_true] at hs
+    exact backSpec_binary g a c (back_spec F a hs.1 hm.1) (back_spec F c hs.2 hm.2.1) hm.2.2
+  | _, F, _, _, .broadcast p t, .cons a .nil, hs, hm =>
+    backSpec_broadcast p t a (back_spec F a (by simpa [SupportedArgs] using hs) hm)
+  | _, F, _, _, .contract q m k n, .cons a (.cons c .nil), hs, hm => by
+    simp only [SupportedArgs, Bool.and_true, Bool.and_eq_true] at hs
+    exact backSpec_contract q m k n a c (back_spec F a hs.1 hm.1) (back_spec F c hs.2 hm.2)
+  | _, F, _, _, .transpose q s t, .cons a .nil, hs, hm =>
+    backSpec_transpose q s t a (back_spec F a (by simpa [SupportedArgs] using hs) hm)
+  | _, F, _, _, .sum s t, .cons a .nil, hs, hm =>
+    backSpec_sum s t a (back_spec F a (by simpa [SupportedArgs] using hs) hm)
+  | _, F, _, _, .reshape s t h, .cons a .nil, hs, hm =>
+    backSpec_reshape s t h a (back_spec F a (by simpa [SupportedArgs] using hs) hm)
+
+end
+
+theorem Cot.collect_eval {Δ Ξ : Ctx} {sx : Shape} (x : Idx Δ (.tensor sx)) (ρ : Env Ξ)
+    (i : Index sx) : {Γ : Ctx} → (f : Rename Γ Δ) → (G : Cot Γ Ξ) →
+    (Cot.collect x f G).eval ρ i =
+      Ctx.sumVars Γ fun z => (Idx.pick (fun s => Expr.cst s 0) (f z) x (G z)).eval ρ i
+  | [], _, _ => by simp [Cot.collect, Ctx.sumVars]
+  | .tensor _ :: _, f, G => by
+    simp only [Cot.collect, Ctx.sumVars, eval_bin, BinaryFn.eval]
+    rw [Cot.collect_eval x ρ i (fun z => f (.there z)) (fun z => G (.there z))]
+  | .counter :: _, f, G => Cot.collect_eval x ρ i (fun z => f (.there z)) (fun z => G (.there z))
+
+/-- The cotangent of the innermost variable, read from the cotangents of every variable. -/
+theorem Cot.collect_here {Γ Ξ : Ctx} {sx : Shape} (G : Cot (.tensor sx :: Γ) Ξ) (ρ : Env Ξ)
+    (i : Index sx) : (Cot.collect .here (fun y => y) G).eval ρ i = (G .here).eval ρ i := by
+  rw [Cot.collect_eval]
+  simp only [Ctx.sumVars, Idx.pick]
+  rw [Ctx.sumVars_zero Γ _ fun _ => by simp, add_zero]
+
 
 /-- **The backward pass computes the gradient** of a scalar program made of operations and shared
 values that are differentiable at their inputs, with respect to its innermost variable. -/
@@ -716,24 +717,24 @@ theorem back_gradient {Γ : Ctx} {sx : Shape} {ρ : Env Γ} {v : Value sx} (e : 
     (hs : Supported e = true) (hm : DiffAt (v, ρ) e) :
     (back (fun y => y) .here e (.cst [] 1)).eval (v, ρ) =
       gradientOf (fun w => e.eval (w, ρ) ()) v := by
-  obtain ⟨D, hD, hb⟩ := back_spec (Family.single ρ v) (fun y => y) e hs
-    (by rw [show (Family.single ρ v).E (Family.single ρ v).w0 = (v, ρ) from rfl, Env.pull_id]
-        exact hm)
+  obtain ⟨D, hD, hp⟩ := back_spec (Family.single ρ v) e hs hm
   funext i
-  have hD0 : HasFDerivAt (fun w => e.eval ((w, ρ) : Env (.tensor sx :: Γ)) ()) (D ()) v := by
-    have := hD ()
-    simp only [Family.single, Env.pull_id] at this
-    exact this
+  have hD0 : HasFDerivAt (fun w => e.eval ((w, ρ) : Env (.tensor sx :: Γ)) ()) (D ()) v := hD ()
   rw [gradientOf, hD0.fderiv]
-  have h := hb (.cst [] 1) (Pi.single i 1)
-  unfold Family.pairG at h
+  obtain ⟨Ξ', g, ρ', G', -, hev, hpair⟩ := hp (fun y => y) (v, ρ) (Env.pull_id _) (.cst [] 1)
+    Cot.zero sx
+  show (backK (fun y => y) e (.cst [] 1) Cot.zero fun _ G => Cot.collect .here (fun y => y) G).eval
+    (v, ρ) i = _
+  rw [hev, Cot.collect_here]
+  have h := hpair (Pi.single i 1)
+  rw [Family.pair_zero, zero_add] at h
+  unfold Family.pair at h
   simp only [Ctx.sumVars] at h
   rw [Ctx.sumVars_zero Γ _ fun _ => by simp [Family.single, Family.singleD]] at h
   simp only [Family.single, Family.singleD, ContinuousLinearMap.id_apply, Pi.single_apply, mul_ite,
     mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true, add_zero] at h
-  have h' : (back (fun y => y) .here e (.cst [] 1)).eval (v, ρ) i =
-      ∑ u : Unit, ((1 : ℚ) : ℝ) * (D u) (Pi.single i 1) := h.symm
-  rw [h']
+  rw [h]
+  show ∑ x : Unit, _ = _
   simp
 
 end Axle

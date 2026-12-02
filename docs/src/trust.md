@@ -45,9 +45,12 @@ func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tensor<2xf3
 ## Gradients
 
 `∇ f x` compiles to the backward pass of reverse-mode differentiation (`back`). `back_gradient`
-proves it computes Mathlib's gradient where every operation has a derivative. The proof takes the
-derivative along a family of environments in which several variables vary at once, so that a
-shared value, such as a `let`, is computed once and its cotangent flows back through it. `@[jit]`
+proves it computes Mathlib's gradient where every operation has a derivative. The backward pass
+computes the cotangents of all variables in one sweep (`backK`). At a shared value, such as a
+`let`, it sweeps the body, shares the cotangent of the value, and sweeps the value once, so each
+value and each cotangent is computed once and the gradient's program grows with the function's. The
+proof takes the derivative along a family of environments, one variable for each value in scope.
+`@[jit]`
 checks that the function is made of operations and shared values, without loops (`Supported`),
 inside `f.run_computes`. That every
 operation is differentiable at its inputs (`DiffAt`) is proven per function, from goals in your

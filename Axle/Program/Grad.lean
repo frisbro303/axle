@@ -5,11 +5,14 @@ import Axle.Program.Expr
 
 `back f x e ct` is the backward pass of reverse-mode differentiation: from the cotangent `ct` of
 the program `e`, the cotangent of the variable `x`. `e` has the variables `Γ` in scope, and `x` and
-`ct` the variables `Δ`, into which `f` renames `Γ`, so that the backward pass of a shared value
-continues under its binder. For a scalar program,
-with `ct` the constant `1`, it is the gradient with respect to `x`. Each operation contributes its
-pullback, the transpose of its derivative, and the backward pass applies them from the result back
-to the inputs.
+`ct` the variables `Δ`, into which `f` renames `Γ`. For a scalar program, with `ct` the constant
+`1`, it is the gradient with respect to `x`. Each operation contributes its pullback, the transpose
+of its derivative, and the backward pass applies them from the result back to the inputs.
+
+It computes the cotangents of all variables in one sweep (`backK`), adding what each use of a
+variable contributes to its cotangent (`Cot`). At a shared value it sweeps the body, shares the
+cotangent of the value, and sweeps the value once with it. So each value and each cotangent is
+computed once, and the backward pass grows in proportion to the program.
 
 The backward pass is defined for programs made of operations and shared values (`Supported`), and the
 theorem `back_gradient` (`Axle/Program/GradCorrect.lean`) proves that it computes the gradient
@@ -50,44 +53,97 @@ def Idx.pick {α : Shape → Type} (zero : (s : Shape) → α s) : {Δ : Ctx} �
   | _, _, s, .here, .there _, _ => zero s
   | _, _, s, .there _, .here, _ => zero s
 
+/-- The cotangents of the variables of `Γ` that hold tensors, as expressions with the variables
+`Ξ` in scope. -/
+abbrev Cot (Γ Ξ : Ctx) : Type := ∀ {s : Shape}, Idx Γ (.tensor s) → Expr Ξ s
+
+/-- No cotangents: `0` for every variable. -/
+def Cot.zero {Γ Ξ : Ctx} : Cot Γ Ξ := fun {s} _ => .cst s 0
+
+/-- `h a` at the variable `y`, and `a` at every other: what adding to one cotangent changes. -/
+def Idx.upd {α : Shape → Type} {t : Shape} (h : α t → α t) : {Γ : Ctx} → {s : Shape} →
+    Idx Γ (.tensor t) → Idx Γ (.tensor s) → α s → α s
+  | _, _, .here, .here, a => h a
+  | _, _, .there y, .there z, a => Idx.upd h y z a
+  | _, _, .here, .there _, a => a
+  | _, _, .there _, .here, a => a
+
+/-- The cotangents `G`, with `c` added to the cotangent of `y`. -/
+def Cot.add {Γ Ξ : Ctx} {t : Shape} (G : Cot Γ Ξ) (y : Idx Γ (.tensor t)) (c : Expr Ξ t) : Cot Γ Ξ :=
+  fun z => Idx.upd (fun a => .bin .add a c) y z (G z)
+
+/-- The cotangents `G`, under one more binder, with the cotangent `0` for a variable bound there. -/
+def Cot.ext {Γ Ξ : Ctx} {t : Shape} (G : Cot Γ Ξ) : Cot (.tensor t :: Γ) (.tensor t :: Ξ)
+  | _, .here => .cst _ 0
+  | _, .there y => (G y).weaken
+
+/-- The cotangent of `x`, from the cotangents `G` of the variables `f` renames: the sum of those
+of the variables `f` renames to `x`. -/
+def Cot.collect {Δ Ξ : Ctx} {sx : Shape} (x : Idx Δ (.tensor sx)) :
+    {Γ : Ctx} → Rename Γ Δ → Cot Γ Ξ → Expr Ξ sx
+  | [], _, _ => .cst sx 0
+  | .tensor _ :: _, f, G =>
+    .bin .add (Idx.pick (fun s => .cst s 0) (f .here) x (G .here))
+      (Cot.collect x (fun z => f (.there z)) (fun z => G (.there z)))
+  | .counter :: _, f, G => Cot.collect x (fun z => f (.there z)) (fun z => G (.there z))
+
+/-- What the backward pass passes on when it is done: the program built from the cotangents of
+every variable, with more values shared in front (`Ξ'`, into which the renaming goes). -/
+abbrev Then (Γ Ξ : Ctx) (r : Shape) : Type :=
+  ∀ {Ξ' : Ctx}, Rename Ξ Ξ' → Cot Γ Ξ' → Expr Ξ' r
+
 mutual
 
-/-- **The backward pass**, the cotangent of `x`, given the cotangent `ct` of `e`, whose variables `f`
-renames into those of `x` and `ct`. Programs that are not made of operations alone (`Supported`)
-get `0`, and the compiler rejects their gradient. -/
-def back {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx)) :
-    {t : Shape} → Expr Γ t → Expr Δ t → Expr Δ sx
-  | _, .var y, ct => Idx.pick (fun s => Expr.cst s 0) (f y) x ct
-  | _, .op o args, ct => backOp f x o args ct
-  | _, .index .., _ => .cst sx 0
-  | _, .share v body, ct =>
-    .share (v.rename f) (.bin .add (back (Rename.lift f) (.there x) body ct.weaken)
-      (back (fun y => .there (f y)) (.there x) v (back (Rename.lift f) .here body ct.weaken)))
-  | _, .loop .., _ => .cst sx 0
+/-- **The backward pass**, in one sweep: the cotangents `G` of every variable of `e`, with what
+the cotangent `ct` of `e` contributes added, passed to `K`. `e`'s variables are renamed by `f` into
+those of `ct`. The backward pass of `share v body` sweeps `body`, shares the cotangent of the shared
+value, and sweeps `v` once with it, so that each value and each cotangent is computed once. Programs
+that are not made of operations alone (`Supported`) pass `G` on unchanged, and the compiler rejects
+their gradient. -/
+def backK {Γ Ξ : Ctx} {r : Shape} (f : Rename Γ Ξ) :
+    {t : Shape} → Expr Γ t → Expr Ξ t → Cot Γ Ξ → Then Γ Ξ r → Expr Ξ r
+  | _, .var y, ct, G, K => K (fun z => z) (Cot.add G y ct)
+  | _, .op o args, ct, G, K => backOpK f o args ct G K
+  | _, .index .., _, G, K => K (fun z => z) G
+  | _, .share v body, ct, G, K =>
+    .share (v.rename f) (backK (Rename.lift f) body ct.weaken (Cot.ext G) fun g G1 =>
+      .share (G1 .here) (backK (fun y => .there (g (.there (f y)))) v (.var .here)
+        (fun y => (G1 (.there y)).weaken) fun g' G2 => K (fun z => g' (.there (g (.there z)))) G2))
+  | _, .loop .., _, G, K => K (fun z => z) G
 
 /-- The backward pass through one operation applied to `args`. -/
-def backOp {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx)) :
-    {ins : List Shape} → {t : Shape} → FOp ins t → Exprs Γ ins → Expr Δ t → Expr Δ sx
-  | _, _, .const .., _, _ => .cst sx 0
-  | _, _, .eye _, _, _ => .cst sx 0
-  | _, _, .unary g _, .cons a .nil, ct => back f x a (pullUnary g (a.rename f) ct)
-  | _, _, .binary g _, .cons a (.cons b .nil), ct =>
-    .bin .add (back f x a (pullLeft g (a.rename f) (b.rename f) ct))
-      (back f x b (pullRight g (a.rename f) (b.rename f) ct))
-  | _, _, .broadcast p t, .cons a .nil, ct =>
-    back f x a (.op (.sum t p) (.cons (.op (.transpose [] p t) (.cons ct .nil)) .nil))
-  | _, _, .contract q m k n, .cons a (.cons b .nil), ct =>
-    .bin .add
-      (back f x a (.op (.contract q m n k)
-        (.cons ct (.cons (.op (.transpose q k n) (.cons (b.rename f) .nil)) .nil))))
-      (back f x b (.op (.contract q k m n)
-        (.cons (.op (.transpose q m k) (.cons (a.rename f) .nil)) (.cons ct .nil))))
-  | _, _, .transpose q s t, .cons a .nil, ct => back f x a (.op (.transpose q t s) (.cons ct .nil))
-  | _, _, .sum s t, .cons a .nil, ct =>
-    back f x a (.op (.transpose [] t s) (.cons (.op (.broadcast t s) (.cons ct .nil)) .nil))
-  | _, _, .reshape s t h, .cons a .nil, ct => back f x a (.op (.reshape t s h.symm) (.cons ct .nil))
+def backOpK {Γ Ξ : Ctx} {r : Shape} (f : Rename Γ Ξ) :
+    {ins : List Shape} → {t : Shape} → FOp ins t → Exprs Γ ins → Expr Ξ t → Cot Γ Ξ →
+      Then Γ Ξ r → Expr Ξ r
+  | _, _, .const .., _, _, G, K => K (fun z => z) G
+  | _, _, .eye _, _, _, G, K => K (fun z => z) G
+  | _, _, .unary g _, .cons a .nil, ct, G, K => backK f a (pullUnary g (a.rename f) ct) G K
+  | _, _, .binary g _, .cons a (.cons b .nil), ct, G, K =>
+    backK f a (pullLeft g (a.rename f) (b.rename f) ct) G fun h G1 =>
+      backK (fun y => h (f y)) b ((pullRight g (a.rename f) (b.rename f) ct).rename h) G1
+        fun h' G2 => K (fun z => h' (h z)) G2
+  | _, _, .broadcast p t, .cons a .nil, ct, G, K =>
+    backK f a (.op (.sum t p) (.cons (.op (.transpose [] p t) (.cons ct .nil)) .nil)) G K
+  | _, _, .contract q m k n, .cons a (.cons b .nil), ct, G, K =>
+    backK f a (.op (.contract q m n k)
+        (.cons ct (.cons (.op (.transpose q k n) (.cons (b.rename f) .nil)) .nil))) G fun h G1 =>
+      backK (fun y => h (f y)) b ((Expr.op (.contract q k m n)
+          (.cons (.op (.transpose q m k) (.cons (a.rename f) .nil)) (.cons ct .nil))).rename h) G1
+        fun h' G2 => K (fun z => h' (h z)) G2
+  | _, _, .transpose q s t, .cons a .nil, ct, G, K =>
+    backK f a (.op (.transpose q t s) (.cons ct .nil)) G K
+  | _, _, .sum s t, .cons a .nil, ct, G, K =>
+    backK f a (.op (.transpose [] t s) (.cons (.op (.broadcast t s) (.cons ct .nil)) .nil)) G K
+  | _, _, .reshape s t h, .cons a .nil, ct, G, K =>
+    backK f a (.op (.reshape t s h.symm) (.cons ct .nil)) G K
 
 end
+
+/-- **The backward pass**, the cotangent of `x`, given the cotangent `ct` of `e`, whose variables `f`
+renames into those of `x` and `ct`: one sweep (`backK`) from no cotangents, read at `x`. -/
+def back {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx)) {t : Shape}
+    (e : Expr Γ t) (ct : Expr Δ t) : Expr Δ sx :=
+  backK f e ct Cot.zero fun _ G => Cot.collect x f G
 
 mutual
 
