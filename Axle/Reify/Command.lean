@@ -46,14 +46,6 @@ def kindAxiom (k : Name) : MetaM Name := do
   let some ax := table.lookup k | throwError "no axiom for the kind {k}"
   return ax
 
-/-- `e` in weak head normal form, by Lean's kernel, which shares what it computes. Unfolding a
-program in the elaborator recomputes every shared part, at a cost that grows exponentially with the
-`let`s of a gradient. -/
-def kernelWhnf (e : Lean.Expr) : MetaM Lean.Expr := do
-  match Kernel.whnf (← getEnv) (← getLCtx) e with
-  | .ok e => return e
-  | .error ex => throwError "Lean's kernel failed to evaluate {e}: {ex.toMessageData {}}"
-
 /-- The kinds in `ks` as the bits of a number, bit `i` for the `i`-th kind, so that the kernel
 computes them as one literal. -/
 def kindsMask (ks : List StableHLO.OpKind) : Nat :=

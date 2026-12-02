@@ -107,6 +107,14 @@ def isAxleError (e : Exception) : Bool :=
   | .error _ msg => msg.hasTag fun t => t == `Axle.unsupported || t == `Axle.internal
   | _ => false
 
+/-- `e` in weak head normal form, by Lean's kernel, which shares what it computes. Unfolding a
+program in the elaborator recomputes every shared part, at a cost that grows exponentially with the
+`let`s of a gradient. -/
+def kernelWhnf (e : Lean.Expr) : MetaM Lean.Expr := do
+  match Kernel.whnf (← getEnv) (← getLCtx) (← instantiateMVars e) with
+  | .ok e => return e
+  | .error ex => throwError "Lean's kernel failed to evaluate {e}: {ex.toMessageData {}}"
+
 /-- **An error in Axle itself**: the reifier built a proof that does not check. It says so, so that
 the user is not left reading a kernel error about a term they never wrote. -/
 def internal {α : Type} (what : MessageData) : MetaM α :=
@@ -194,6 +202,13 @@ def dimsOfTerm (t : Lean.Expr) : MetaM (List Nat) := do
   match ← dimsOf ty with
   | some ds => return ds
   | none => unsupported m!"Axle cannot compile a term of type{indentExpr ty}\nonly real numbers, vectors `Fin n → ℝ` and matrices `Matrix (Fin m) (Fin n) ℝ` are supported"
+
+/-- `restate` for `∇` and `jvp`, without checking the proof here. Their lemmas take proofs about the
+whole program they differentiate, and comparing those types in the elaborator unfolds the program,
+past Lean's recursion limit for long ones. The kernel checks them when `@[jit]` declares
+`f.run_computes`. -/
+def restateDerivative (ds : List Nat) (e pf X : Lean.Expr) : M Lean.Expr := do
+  mkExpectedTypeHint pf (← viewEq (← ctxE) (← read).ρ ds e X)
 
 /-- A proof `h : view (e.eval ρ) = A`, restated as `view (e.eval ρ) = X` for a term `X` that is
 `A` by definition. It is checked here, as each rule's proof is built: that the rule's lemma is

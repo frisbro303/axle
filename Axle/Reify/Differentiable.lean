@@ -299,7 +299,7 @@ check that `b` can be differentiated, prove the conditions recorded inside it, a
 is differentiable at its inputs (`DiffAt ρu b`). -/
 def gradDiffAt (t : Lean.Expr) (out : List Nat) (Γu ρu b w : Lean.Expr) (wName : Name)
     (wTy : Lean.Expr) : M (Lean.Expr × Option Lean.Expr) := do
-  let gv ← withTransparency .all <| whnf (mkApp3 (mkConst ``Supported) Γu (shapeE out) b)
+  let gv ← kernelWhnf (mkApp3 (mkConst ``Supported) Γu (shapeE out) b)
   unless gv.isConstOf ``Bool.true do
     unsupported m!"Axle cannot differentiate a function with a loop:{indentExpr t}"
   let (found, left) ← proveConds (← get).conds w wName wTy
@@ -355,7 +355,7 @@ def reifyNabla (t : Lean.Expr) (rec : Rec) : M R := do
     modify fun st => { st with seconds := st.seconds.push ⟨e, ρ, hs⟩ }
   let hdA := hd.beta #[mkApp4 (mkConst ``Axle.Expr.eval) Γ ρ (shapeE sx) rx.e]
   let pf := mkAppN (mkConst ``grad_view) #[Γ, ρ, shapeE sx, rx.e, b, x, φ, rx.pf, hb, hg, hdA]
-  return ⟨sx, e, ← restate sx e pf t⟩
+  return ⟨sx, e, ← restateDerivative sx e pf t⟩
 
 /-- `jvp φ x v`, the term `t`, with `rec` the reifier's recursive calls: the tangent of `φ`'s program
 along `v`, proven to compute the derivative (`jvp_view`), once `φ`'s operations are proven
@@ -398,6 +398,6 @@ def reifyJvp (t : Lean.Expr) (rec : Rec) : M R := do
   let hdA := hd.beta #[mkApp4 (mkConst ``Axle.Expr.eval) Γ ρ (shapeE sx) rx.e]
   let pf := mkAppN (mkConst ``jvp_view)
     #[Γ, ρ, shapeE sx, shapeE out, rx.e, rv.e, b, x, v, φ, rx.pf, rv.pf, hb, hg, hdA]
-  return ⟨out, e, ← restate out e pf t⟩
+  return ⟨out, e, ← restateDerivative out e pf t⟩
 
 end Axle.Reify
