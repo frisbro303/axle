@@ -395,10 +395,13 @@ end
 
 /-! ## Simplifying keeps a program differentiable -/
 
-theorem diffAt_simpBinary {Γ : Ctx} (ρ : Env Γ) {s : Shape} (f : BinaryFn) (a b : Expr Γ s)
-    (ha : DiffAt ρ a) (hb : DiffAt ρ b)
-    (hd : ∀ i, DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2) (a.eval ρ i, b.eval ρ i)) :
-    DiffAt ρ (simpBinary f a b) := by
+section Simp
+
+variable {c : Smoothness} {Γ : Ctx} (ρ : Env Γ)
+
+theorem diffWith_simpBinary {s : Shape} (f : BinaryFn) (a b : Expr Γ s) (ha : DiffWith c ρ a)
+    (hb : DiffWith c ρ b) (hd : ∀ i, c.bin f (a.eval ρ i) (b.eval ρ i)) :
+    DiffWith c ρ (simpBinary f a b) := by
   unfold simpBinary
   split
   · split_ifs
@@ -416,25 +419,25 @@ theorem diffAt_simpBinary {Γ : Ctx} (ρ : Env Γ) {s : Shape} (f : BinaryFn) (a
     · exact ⟨ha, hb, hd⟩
   · exact ⟨ha, hb, hd⟩
 
-theorem diffAt_simpUnary {Γ : Ctx} (ρ : Env Γ) {s : Shape} (f : UnaryFn) (a : Expr Γ s)
-    (ha : DiffAt ρ a) (hd : ∀ i, DifferentiableAt ℝ f.eval (a.eval ρ i)) :
-    DiffAt ρ (simpUnary f a) := by
+theorem diffWith_simpUnary {s : Shape} (f : UnaryFn) (a : Expr Γ s) (ha : DiffWith c ρ a)
+    (hd : ∀ i, c.un f (a.eval ρ i)) : DiffWith c ρ (simpUnary f a) := by
   unfold simpUnary
   split
   · exact trivial
   · exact ⟨ha, hd⟩
 
-theorem diffAt_simpContract {Γ : Ctx} (ρ : Env Γ) (q : Shape) : (m k n : Shape) →
-    (a : Expr Γ (q ++ (m ++ k))) → (b : Expr Γ (q ++ (k ++ n))) → DiffAt ρ a → DiffAt ρ b →
-    DiffAt ρ (simpContract q m k n a b)
+theorem diffWith_simpContract (q : Shape) : (m k n : Shape) →
+    (a : Expr Γ (q ++ (m ++ k))) → (b : Expr Γ (q ++ (k ++ n))) → DiffWith c ρ a → DiffWith c ρ b →
+    DiffWith c ρ (simpContract q m k n a b)
   | [], [], n, a, b, ha, hb => by
-    show DiffAt ρ (if a.const? = some 1 then b
+    show DiffWith c ρ (if a.const? = some 1 then b
       else .op (.contract q [] [] n) (.cons a (.cons b .nil)))
     split_ifs
     · exact hb
     · exact ⟨ha, hb⟩
   | _ :: _, [], [], a, b, ha, hb => by
-    show DiffAt ρ (if b.const? = some 1 then a else .op (.contract q _ [] []) (.cons a (.cons b .nil)))
+    show DiffWith c ρ (if b.const? = some 1 then a
+      else .op (.contract q _ [] []) (.cons a (.cons b .nil)))
     split_ifs
     · exact ha
     · exact ⟨ha, hb⟩
@@ -442,38 +445,88 @@ theorem diffAt_simpContract {Γ : Ctx} (ρ : Env Γ) (q : Shape) : (m k n : Shap
   | [], _ :: _, _, _, _, ha, hb => ⟨ha, hb⟩
   | _ :: _, _ :: _, _, _, _, ha, hb => ⟨ha, hb⟩
 
+theorem diffWith_simpMove {s t : Shape} (o : FOp [s] t) (a : Expr Γ s)
+    (h : DiffWith c ρ a → DiffWith c ρ (.op o (.cons a .nil))) (ha : DiffWith c ρ a) :
+    DiffWith c ρ (simpMove o a) := by
+  unfold simpMove
+  split
+  · exact trivial
+  · exact h ha
+
+theorem diffWith_shareSimp {s t : Shape} (v : Expr Γ t) (body : Expr (.tensor t :: Γ) s)
+    (hv : DiffWith c ρ v) (hb : DiffWith c (v.eval ρ, ρ) body) :
+    DiffWith c ρ (shareSimp v body) := by
+  unfold shareSimp
+  split
+  · exact hv
+  · exact ⟨hv, hb⟩
+
+end Simp
+
+/-- Every expression a substitution puts in place of a tensor has what `c` asks. -/
+def Subst.DiffWith {Γ Δ : Ctx} (c : Smoothness) (σ : Subst Γ Δ) (ρ' : Env Δ) : Prop :=
+  ∀ {s : Shape} (x : Idx Γ (.tensor s)), Axle.DiffWith c ρ' (σ x)
+
+theorem Subst.DiffWith.lift {c : Smoothness} {Γ Δ : Ctx} {k : Kind} {σ : Subst Γ Δ} {ρ' : Env Δ}
+    (h : Subst.DiffWith c σ ρ') (v : k.Val) :
+    Subst.DiffWith c (Subst.lift (k := k) σ) ((v, ρ') : Env (k :: Δ)) := fun x => by
+  cases x with
+  | here => trivial
+  | there x => exact DiffWith.rename (Rename.Agrees.there ρ' v) _ (h x)
+
 mutual
 
-/-- **Simplifying keeps a program differentiable** at its inputs. -/
-theorem diffAt_simp : {Γ : Ctx} → (ρ : Env Γ) → {s : Shape} → (e : Expr Γ s) → DiffAt ρ e →
-    DiffAt ρ e.simp
-  | _, _, _, .var _, _ => trivial
-  | _, ρ, _, .op o args, h => diffAt_simpOp ρ o args h
-  | _, _, _, .index .., h => h.elim
-  | _, ρ, _, .share v body, h => by
-    refine ⟨diffAt_simp ρ v h.1, ?_⟩
-    show DiffAt (v.simp.eval ρ, ρ) body.simp
-    rw [Expr.simp_eval]
-    exact diffAt_simp _ body h.2
-  | _, _, _, .loop .., h => h.elim
+/-- **Simplifying with a substitution keeps what each operation has at its inputs.** -/
+theorem DiffWith.simpWith {c : Smoothness} {Γ Δ : Ctx} {σ : Subst Γ Δ} {ρ : Env Γ} {ρ' : Env Δ}
+    (hσ : Subst.Agrees σ ρ ρ') (hd : Subst.DiffWith c σ ρ') : {s : Shape} → (e : Expr Γ s) →
+    DiffWith c ρ e → DiffWith c ρ' (e.simpWith σ)
+  | _, .var x, _ => hd x
+  | _, .op o args, h => DiffWithOp.simpWith hσ hd o args h
+  | _, .index .., h => h.elim
+  | _, .share v body, h => by
+    have hv := DiffWith.simpWith hσ hd v h.1
+    have hb : DiffWith c ((v.simpWith σ).eval ρ', ρ) body := by
+      rw [Expr.simpWith_eval hσ v]
+      exact h.2
+    show DiffWith c ρ' (if (v.simpWith σ).atom? then body.simpWith (Subst.cons (v.simpWith σ) σ)
+      else shareSimp (v.simpWith σ) (body.simpWith (Subst.lift σ)))
+    split
+    · refine DiffWith.simpWith (hσ.cons (v.simpWith σ)) (fun x => ?_) body hb
+      cases x with
+      | here => exact hv
+      | there x => exact hd x
+    · refine diffWith_shareSimp ρ' _ _ hv ?_
+      exact DiffWith.simpWith (hσ.lift _) (hd.lift _) body hb
+  | _, .loop .., h => h.elim
 
-theorem diffAt_simpOp : {Γ : Ctx} → (ρ : Env Γ) → {ins : List Shape} → {s : Shape} →
-    (o : FOp ins s) → (args : Exprs Γ ins) → DiffAtOp ρ o args →
-    DiffAt ρ (simpOp o (Exprs.simp args))
-  | _, _, _, _, .const .., .nil, _ => trivial
-  | _, _, _, _, .eye _, .nil, _ => trivial
-  | _, ρ, _, _, .unary f _, .cons a .nil, h =>
-    diffAt_simpUnary ρ f a.simp (diffAt_simp ρ a h.1) fun i => by rw [Expr.simp_eval]; exact h.2 i
-  | _, ρ, _, _, .binary f _, .cons a (.cons b .nil), h =>
-    diffAt_simpBinary ρ f a.simp b.simp (diffAt_simp ρ a h.1) (diffAt_simp ρ b h.2.1)
-      fun i => by rw [Expr.simp_eval, Expr.simp_eval]; exact h.2.2 i
-  | _, ρ, _, _, .broadcast .., .cons a .nil, h => diffAt_simp ρ a h
-  | _, ρ, _, _, .contract q m k n, .cons a (.cons b .nil), h =>
-    diffAt_simpContract ρ q m k n a.simp b.simp (diffAt_simp ρ a h.1) (diffAt_simp ρ b h.2)
-  | _, ρ, _, _, .transpose .., .cons a .nil, h => diffAt_simp ρ a h
-  | _, ρ, _, _, .sum .., .cons a .nil, h => diffAt_simp ρ a h
-  | _, ρ, _, _, .reshape .., .cons a .nil, h => diffAt_simp ρ a h
+theorem DiffWithOp.simpWith {c : Smoothness} {Γ Δ : Ctx} {σ : Subst Γ Δ} {ρ : Env Γ} {ρ' : Env Δ}
+    (hσ : Subst.Agrees σ ρ ρ') (hd : Subst.DiffWith c σ ρ') : {ins : List Shape} → {s : Shape} →
+    (o : FOp ins s) → (args : Exprs Γ ins) → DiffWithOp c ρ o args →
+    DiffWith c ρ' (simpOp o (Exprs.simpWith σ args))
+  | _, _, .const .., .nil, _ => trivial
+  | _, _, .eye _, .nil, _ => trivial
+  | _, _, .unary f _, .cons a .nil, h =>
+    diffWith_simpUnary ρ' f _ (DiffWith.simpWith hσ hd a h.1) fun i => by
+      rw [Expr.simpWith_eval hσ]; exact h.2 i
+  | _, _, .binary f _, .cons a (.cons b .nil), h =>
+    diffWith_simpBinary ρ' f _ _ (DiffWith.simpWith hσ hd a h.1) (DiffWith.simpWith hσ hd b h.2.1)
+      fun i => by rw [Expr.simpWith_eval hσ, Expr.simpWith_eval hσ]; exact h.2.2 i
+  | _, _, .broadcast .., .cons a .nil, h =>
+    diffWith_simpMove ρ' _ _ id (DiffWith.simpWith hσ hd a h)
+  | _, _, .contract q m k n, .cons a (.cons b .nil), h =>
+    diffWith_simpContract ρ' q m k n _ _ (DiffWith.simpWith hσ hd a h.1)
+      (DiffWith.simpWith hσ hd b h.2)
+  | _, _, .transpose .., .cons a .nil, h =>
+    diffWith_simpMove ρ' _ _ id (DiffWith.simpWith hσ hd a h)
+  | _, _, .sum .., .cons a .nil, h => DiffWith.simpWith hσ hd a h
+  | _, _, .reshape .., .cons a .nil, h =>
+    diffWith_simpMove ρ' _ _ id (DiffWith.simpWith hσ hd a h)
 
 end
+
+/-- **Simplifying keeps a program differentiable** at its inputs. -/
+theorem diffAt_simp {Γ : Ctx} (ρ : Env Γ) {s : Shape} (e : Expr Γ s) (h : DiffAt ρ e) :
+    DiffAt ρ e.simp :=
+  DiffWith.simpWith (Subst.Agrees.id ρ) (fun _ => trivial) e h
 
 end Axle
