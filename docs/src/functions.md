@@ -13,7 +13,8 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
 | `f.compiles` | `f.program` compiles, so `f.run` reaches XLA, checked by Lean's kernel |
 | `f.certified` | `f.program` compiles and uses only the operations whose axioms `f.run_spec` rests on, checked by Lean's kernel, which evaluates the program once for both |
 
-`f.run` computes in `f32`, or in `f64` for `f64` tensors or with `f.run (ft := .f64)`.
+`f.run` computes in `f32`, or in `f64` for `f64` tensors or with `f.run (ft := .f64)`. Its
+StableHLO is printed once for each float type, and compiled by XLA on the first call.
 
 ## Types
 
@@ -104,10 +105,11 @@ weights `W`.
 
 `@[jit]` compiles `∇` by reverse-mode differentiation, proven to be Mathlib's gradient wherever
 every operation in the function is differentiable at its inputs, as Mathlib's `DifferentiableAt`
-defines it (`DiffAt`). A `let` or a square inside the function is computed once and shared by the
-backward pass, and so is its cotangent, so the gradient's program grows in proportion to the
-function's. The backward pass is simplified before it is compiled, so it adds no zeros and
-multiplies by no ones (`Expr.simp`, proven to compute the same function).
+defines it (`DiffAt`). Every intermediate value of the function is computed once and shared by
+the backward pass (`Expr.anf`), and so is its cotangent, so the gradient's program grows in
+proportion to the function's. The backward pass is simplified before it is compiled, so it adds no
+zeros and multiplies by no ones (`Expr.simp`), and the backward pass of a matrix times a vector
+transposes no matrix. Both are proven to compute the same function.
 
 Every operation is differentiable everywhere, except `|x|` and `Real.sqrt x` where `x = 0`, and
 `x / y` where `y = 0`. For each of those inside `∇`, `@[jit]` needs a proof that `x`, or `y`, is

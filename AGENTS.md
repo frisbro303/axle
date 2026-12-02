@@ -240,7 +240,8 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
 | `f.compiles` | `f.program` compiles, so `f.run` reaches XLA, checked by Lean's kernel |
 | `f.certified` | `f.program` compiles and uses only the operations whose axioms `f.run_spec` rests on, checked by Lean's kernel, which evaluates the program once for both |
 
-`f.run` computes in `f32`, or in `f64` for `f64` tensors or with `f.run (ft := .f64)`.
+`f.run` computes in `f32`, or in `f64` for `f64` tensors or with `f.run (ft := .f64)`. Its
+StableHLO is printed once for each float type, and compiled by XLA on the first call.
 
 ### Types
 
@@ -331,10 +332,11 @@ weights `W`.
 
 `@[jit]` compiles `∇` by reverse-mode differentiation, proven to be Mathlib's gradient wherever
 every operation in the function is differentiable at its inputs, as Mathlib's `DifferentiableAt`
-defines it (`DiffAt`). A `let` or a square inside the function is computed once and shared by the
-backward pass, and so is its cotangent, so the gradient's program grows in proportion to the
-function's. The backward pass is simplified before it is compiled, so it adds no zeros and
-multiplies by no ones (`Expr.simp`, proven to compute the same function).
+defines it (`DiffAt`). Every intermediate value of the function is computed once and shared by
+the backward pass (`Expr.anf`), and so is its cotangent, so the gradient's program grows in
+proportion to the function's. The backward pass is simplified before it is compiled, so it adds no
+zeros and multiplies by no ones (`Expr.simp`), and the backward pass of a matrix times a vector
+transposes no matrix. Both are proven to compute the same function.
 
 Every operation is differentiable everywhere, except `|x|` and `Real.sqrt x` where `x = 0`, and
 `x / y` where `y = 0`. For each of those inside `∇`, `@[jit]` needs a proof that `x`, or `y`, is
@@ -475,10 +477,13 @@ func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tensor<2xf3
 ### Gradients
 
 `∇ f x` compiles to the backward pass of reverse-mode differentiation (`back`). `back_gradient`
-proves it computes Mathlib's gradient where every operation has a derivative. The backward pass
-computes the cotangents of all variables in one sweep (`backK`). At a shared value, such as a
-`let`, it sweeps the body, shares the cotangent of the value, and sweeps the value once, so each
-value and each cotangent is computed once and the gradient's program grows with the function's. The
+proves it computes Mathlib's gradient where every operation has a derivative. First every
+intermediate value of the function is shared (`Expr.anf`, proven to compute the same function and
+to keep it differentiable), so that the derivative of each operation reads its arguments rather
+than computes them again. The backward pass computes the cotangents of all variables in one sweep
+(`backK`). At a shared value it sweeps the body, shares the cotangent of the value, and sweeps the
+value once, so each value and each cotangent is computed once and the gradient's program grows with
+the function's. The
 proof takes the derivative along a family of environments, one variable for each value in scope.
 `@[jit]`
 checks that the function is made of operations and shared values, without loops (`Supported`),
@@ -784,12 +789,13 @@ Agents read the same rules in
 
 ## Performance
 
-Axle, NumPy and JAX on the same five programs and inputs, in `f32` on the CPU, measured on one
-machine with `Bench/run.sh`, on Apple M5, at commit `e2ba53f1ae47` (2026-11-30), with NumPy 2.5.5
+Axle, NumPy and JAX on the same eight programs and inputs, in `f32` on the CPU, measured on one
+machine with `Bench/run.sh`, on Apple M5, at commit `f712226a49e3` (2026-12-02), with NumPy 2.5.5
 and JAX 0.12.1. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
 
 Each call starts and ends with arrays in host memory, so JAX's and Axle's times include moving data
-to XLA and back. NumPy runs each operation in turn, without a compiler.
+to XLA and back. NumPy runs each operation in turn, without a compiler, and its gradients are
+written by hand. JAX's gradients are `jax.grad`.
 
 ### Time per call
 
@@ -799,11 +805,14 @@ column says whether the results agree to one part in 10⁴.
 
 | Program | NumPy (ms) | JAX (ms) | Axle (ms) | Same result |
 |---|---|---|---|---|
-| 512 × 512 matrix product | 0.175 | 0.204 | 0.209 | yes |
-| 2048 × 2048 matrix times a vector | 0.102 | 0.106 | 0.102 | yes |
-| `defect` of a 1024 × 256 matrix | 0.113 | 0.183 | 0.204 | yes |
-| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.671 | 0.226 | 0.228 | yes |
-| 1000 steps of explicit Euler, 64 × 64 | 1.217 | 0.132 | 0.148 | yes |
+| 512 × 512 matrix product | 0.170 | 0.204 | 0.196 | yes |
+| 2048 × 2048 matrix times a vector | 0.123 | 0.105 | 0.091 | yes |
+| `defect` of a 1024 × 256 matrix | 0.113 | 0.181 | 0.170 | yes |
+| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.685 | 0.222 | 0.215 | yes |
+| 1000 steps of explicit Euler, 64 × 64 | 1.220 | 0.134 | 0.136 | yes |
+| gradient of a least-squares loss, 1024 × 256 | 0.025 | 0.044 | 0.032 | yes |
+| gradient of a two-layer network, 256 × 64 | 0.041 | 0.057 | 0.045 | yes |
+| gradient of eight layers with shared weights, 64 × 64 | 0.047 | 0.020 | 0.013 | yes |
 
 ### The first call
 
@@ -811,11 +820,14 @@ The first call compiles the program, in JAX and Axle alike. The median over roun
 
 | Program | JAX (ms) | Axle (ms) |
 |---|---|---|
-| 512 × 512 matrix product | 17.383 | 63.856 |
-| 2048 × 2048 matrix times a vector | 9.591 | 27.942 |
-| `defect` of a 1024 × 256 matrix | 12.325 | 19.257 |
-| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 5.276 | 4.191 |
-| 1000 steps of explicit Euler, 64 × 64 | 16.807 | 19.809 |
+| 512 × 512 matrix product | 20.821 | 11.338 |
+| 2048 × 2048 matrix times a vector | 10.472 | 8.282 |
+| `defect` of a 1024 × 256 matrix | 13.215 | 13.128 |
+| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 5.366 | 3.444 |
+| 1000 steps of explicit Euler, 64 × 64 | 17.101 | 18.539 |
+| gradient of a least-squares loss, 1024 × 256 | 14.491 | 11.890 |
+| gradient of a two-layer network, 256 × 64 | 17.648 | 12.700 |
+| gradient of eight layers with shared weights, 64 × 64 | 39.160 | 27.620 |
 
 ## Reference
 
@@ -1285,7 +1297,7 @@ their inputs, given that the tangents of its variables are their derivatives.
 #### `Axle.DiffAt2`
 
 ```lean
-Axle.DiffAt2 {Γ : Ctx} : Env Γ → {t : Shape} → Expr Γ t → Prop
+Axle.DiffAt2 {Γ : Ctx} (ρ : Env Γ) {t : Shape} (e : Expr Γ t) : Prop
 ```
 
 **Every operation of `e` is differentiable twice over** at its inputs, in `ρ`, as `DiffAt` asks,
@@ -1321,7 +1333,7 @@ differentiable tangents of its variables.
 #### `Axle.DiffAt`
 
 ```lean
-Axle.DiffAt {Γ : Ctx} : Env Γ → {t : Shape} → Expr Γ t → Prop
+Axle.DiffAt {Γ : Ctx} (ρ : Env Γ) {t : Shape} (e : Expr Γ t) : Prop
 ```
 
 **Every operation of `e` is differentiable at its inputs**, in the environment `ρ`, as Mathlib

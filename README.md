@@ -37,16 +37,19 @@ compute Mathlib's derivative, and either can be differentiated again. Running ne
 
 <!-- performance: written by Bench/render.py -->
 Median milliseconds per call over 10 rounds, in `f32` on the CPU, measured with
-`Bench/run.sh` on Apple M5, at commit `e2ba53f1ae47` (2026-11-30), with NumPy 2.5.5 and JAX 0.12.1.
+`Bench/run.sh` on Apple M5, at commit `f712226a49e3` (2026-12-02), with NumPy 2.5.5 and JAX 0.12.1.
 [The documentation](https://frisbro303.github.io/axle/performance.html) also has the first call.
 
 | Program | NumPy | JAX | Axle |
 |---|---|---|---|
-| 512 × 512 matrix product | 0.175 | 0.204 | 0.209 |
-| 2048 × 2048 matrix times a vector | 0.102 | 0.106 | 0.102 |
-| `defect` of a 1024 × 256 matrix | 0.113 | 0.183 | 0.204 |
-| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.671 | 0.226 | 0.228 |
-| 1000 steps of explicit Euler, 64 × 64 | 1.217 | 0.132 | 0.148 |
+| 512 × 512 matrix product | 0.170 | 0.204 | 0.196 |
+| 2048 × 2048 matrix times a vector | 0.123 | 0.105 | 0.091 |
+| `defect` of a 1024 × 256 matrix | 0.113 | 0.181 | 0.170 |
+| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.685 | 0.222 | 0.215 |
+| 1000 steps of explicit Euler, 64 × 64 | 1.220 | 0.134 | 0.136 |
+| gradient of a least-squares loss, 1024 × 256 | 0.025 | 0.044 | 0.032 |
+| gradient of a two-layer network, 256 × 64 | 0.041 | 0.057 | 0.045 |
+| gradient of eight layers with shared weights, 64 × 64 | 0.047 | 0.020 | 0.013 |
 <!-- end of performance -->
 
 ## What is trusted
