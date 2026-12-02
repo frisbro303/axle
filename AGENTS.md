@@ -338,8 +338,8 @@ every operation in the function is differentiable at its inputs, as Mathlib's `D
 defines it (`DiffAt`). Every intermediate value of the function is computed once and shared by
 the backward pass (`Expr.anf`), and so is its cotangent, so the gradient's program grows in
 proportion to the function's. The backward pass is simplified before it is compiled, so it adds no
-zeros and multiplies by no ones (`Expr.simp`), and the backward pass of a matrix times a vector
-transposes no matrix. Both are proven to compute the same function.
+zeros, multiplies by no ones and computes no value it does not use (`Expr.simp`), and the backward
+pass of a matrix times a vector transposes no matrix. Both are proven to compute the same function.
 
 Every operation is differentiable everywhere, except `|x|` and `Real.sqrt x` where `x = 0`, and
 `x / y` where `y = 0`. For each of those inside `∇`, `@[jit]` needs a proof that `x`, or `y`, is

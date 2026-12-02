@@ -5,8 +5,8 @@ import Axle.Program.Expr
 `Expr.simp` removes what the backward pass leaves behind: adding `0`, multiplying by `1`, negating
 twice, contracting with a tensor of ones over no dimension, and operations on constants, which it
 folds. A shared value that is a variable or a constant is put in place of the variable that holds
-it (`Subst`), so that what is done with it is simplified too, and a body that only reads its shared
-value is that value. Each rewrite holds exactly in floating point too, so the simplified program
+it (`Subst`), so that what is done with it is simplified too, a value nothing reads is dropped
+(`Expr.rename?`), and a body that only reads its shared value is that value. Each rewrite holds exactly in floating point too, so the simplified program
 computes the same floats, and `Expr.simp_eval` proves it computes the same function. -/
 
 namespace Axle
@@ -84,15 +84,137 @@ def simpOp {Γ : Ctx} {ins : List Shape} {s : Shape} : FOp ins s → Exprs Γ in
   | .reshape s t h, .cons a .nil => simpMove (.reshape s t h) a
   | o, args => .op o args
 
-/-- `v` shared as the innermost variable of `body`, simplified: a body that only reads it is `v`. -/
-def shareSimp {Γ : Ctx} {s t : Shape} (v : Expr Γ t) : Expr (.tensor t :: Γ) s → Expr Γ s
-  | .var .here => v
-  | body => .share v body
+/-! ## Dropping a variable -/
+
+/-- A renaming that may leave variables out: each variable of `Γ` as one of `Δ`, or none. -/
+abbrev PRename (Γ Δ : Ctx) : Type := ∀ {k : Kind}, Idx Γ k → Option (Idx Δ k)
+
+/-- A partial renaming under one more variable, which it keeps. -/
+def PRename.lift {Γ Δ : Ctx} {k : Kind} (f : PRename Γ Δ) : PRename (k :: Γ) (k :: Δ)
+  | _, .here => some .here
+  | _, .there x => (f x).map .there
+
+/-- The innermost variable left out, the others kept. -/
+def PRename.drop {Γ : Ctx} {k : Kind} : PRename (k :: Γ) Γ
+  | _, .here => none
+  | _, .there x => some x
+
+mutual
+
+/-- An expression with its variables renamed by `f`, if it reads none that `f` leaves out. -/
+def Expr.rename? {Γ Δ : Ctx} (f : PRename Γ Δ) : {s : Shape} → Expr Γ s → Option (Expr Δ s)
+  | _, .var x => (f x).map .var
+  | _, .op o args => (Exprs.rename? f args).map (.op o)
+  | _, .index a i => (a.rename? f).bind fun a => (f i).map (.index a)
+  | _, .share v body => (v.rename? f).bind fun v => (body.rename? (PRename.lift f)).map (.share v)
+  | _, .loop n init step =>
+    (init.rename? f).bind fun i => (step.rename? (PRename.lift (PRename.lift f))).map (.loop n i)
+
+/-- Several expressions renamed by `f`, if they read none that `f` leaves out. -/
+def Exprs.rename? {Γ Δ : Ctx} (f : PRename Γ Δ) : {ss : List Shape} → Exprs Γ ss →
+    Option (Exprs Δ ss)
+  | _, .nil => some .nil
+  | _, .cons e es => (e.rename? f).bind fun e => (Exprs.rename? f es).map (.cons e)
+
+end
+
+/-- `f` sends each variable it keeps to one with the same value. -/
+def PRename.Agrees {Γ Δ : Ctx} (f : PRename Γ Δ) (ρ : Env Γ) (ρ' : Env Δ) : Prop :=
+  ∀ {k : Kind} (x : Idx Γ k) (y : Idx Δ k), f x = some y → y.get ρ' = x.get ρ
+
+theorem PRename.Agrees.lift {Γ Δ : Ctx} {k : Kind} {f : PRename Γ Δ} {ρ : Env Γ} {ρ' : Env Δ}
+    (h : PRename.Agrees f ρ ρ') (v : k.Val) :
+    PRename.Agrees (PRename.lift (k := k) f) ((v, ρ) : Env (k :: Γ)) (v, ρ') := fun x y hy => by
+  cases x with
+  | here =>
+    simp only [PRename.lift, Option.some.injEq] at hy
+    subst hy
+    rfl
+  | there x =>
+    simp only [PRename.lift, Option.map_eq_some_iff] at hy
+    obtain ⟨z, hz, rfl⟩ := hy
+    exact h x z hz
+
+theorem PRename.Agrees.drop {Γ : Ctx} {k : Kind} (ρ : Env Γ) (v : k.Val) :
+    PRename.Agrees (PRename.drop (k := k)) ((v, ρ) : Env (k :: Γ)) ρ := fun x y hy => by
+  cases x with
+  | here => simp [PRename.drop] at hy
+  | there x =>
+    simp only [PRename.drop, Option.some.injEq] at hy
+    subst hy
+    rfl
+
+mutual
+
+/-- **An expression renamed by a partial renaming means the same**, in an environment that
+agrees. -/
+theorem Expr.eval_rename? {Γ Δ : Ctx} {f : PRename Γ Δ} {ρ : Env Γ} {ρ' : Env Δ}
+    (h : PRename.Agrees f ρ ρ') : {s : Shape} → (e : Expr Γ s) → (e' : Expr Δ s) →
+    e.rename? f = some e' → e'.eval ρ' = e.eval ρ
+  | _, .var x, e', he => by
+    simp only [Expr.rename?, Option.map_eq_some_iff] at he
+    obtain ⟨y, hy, rfl⟩ := he
+    exact h x y hy
+  | _, .op o args, e', he => by
+    simp only [Expr.rename?, Option.map_eq_some_iff] at he
+    obtain ⟨xs, hxs, rfl⟩ := he
+    show o.meaning (Exprs.eval ρ' xs) = o.meaning (Exprs.eval ρ args)
+    rw [Exprs.eval_rename? h args xs hxs]
+  | _, .index (n := m) a i, e', he => by
+    simp only [Expr.rename?, Option.bind_eq_some_iff, Option.map_eq_some_iff] at he
+    obtain ⟨a', ha, j, hj, rfl⟩ := he
+    show (fun k => if hm : 0 < m then a'.eval ρ' (clampIndex m hm (j.get ρ'), k) else 0) =
+      fun k => if hm : 0 < m then a.eval ρ (clampIndex m hm (i.get ρ), k) else 0
+    rw [Expr.eval_rename? h a a' ha, h i j hj]
+  | _, .share v body, e', he => by
+    simp only [Expr.rename?, Option.bind_eq_some_iff, Option.map_eq_some_iff] at he
+    obtain ⟨v', hv, b', hb, rfl⟩ := he
+    show b'.eval (v'.eval ρ', ρ') = body.eval (v.eval ρ, ρ)
+    rw [Expr.eval_rename? h v v' hv, Expr.eval_rename? (PRename.Agrees.lift h _) body b' hb]
+  | _, .loop n init step, e', he => by
+    simp only [Expr.rename?, Option.bind_eq_some_iff, Option.map_eq_some_iff] at he
+    obtain ⟨i', hi, st', hst, rfl⟩ := he
+    show foldLoop n (fun M k => st'.eval (((k : ℕ), M, ρ') : Env (.counter :: .tensor _ :: Δ)))
+        (i'.eval ρ') =
+      foldLoop n (fun M k => step.eval (((k : ℕ), M, ρ) : Env (.counter :: .tensor _ :: Γ)))
+        (init.eval ρ)
+    rw [Expr.eval_rename? h init i' hi]
+    congr 1
+    funext M j
+    exact Expr.eval_rename? (PRename.Agrees.lift (k := .counter) (PRename.Agrees.lift h M) (j : ℕ))
+      step st' hst
+
+/-- Expressions renamed by a partial renaming mean the same, in an environment that agrees. -/
+theorem Exprs.eval_rename? {Γ Δ : Ctx} {f : PRename Γ Δ} {ρ : Env Γ} {ρ' : Env Δ}
+    (h : PRename.Agrees f ρ ρ') : {ss : List Shape} → (es : Exprs Γ ss) → (es' : Exprs Δ ss) →
+    Exprs.rename? f es = some es' → Exprs.eval ρ' es' = Exprs.eval ρ es
+  | _, .nil, es', he => by
+    simp only [Exprs.rename?, Option.some.injEq] at he
+    subst he
+    rfl
+  | _, .cons e es, es', he => by
+    simp only [Exprs.rename?, Option.bind_eq_some_iff, Option.map_eq_some_iff] at he
+    obtain ⟨e', he', xs, hxs, rfl⟩ := he
+    show (e'.eval ρ', Exprs.eval ρ' xs) = (e.eval ρ, Exprs.eval ρ es)
+    rw [Expr.eval_rename? h e e' he', Exprs.eval_rename? h es xs hxs]
+
+end
+
+/-- `v` shared as the innermost variable of `body`, simplified: a body that does not read it is the
+body, and a body that only reads it is `v`. -/
+def shareSimp {Γ : Ctx} {s t : Shape} (v : Expr Γ t) (body : Expr (.tensor t :: Γ) s) : Expr Γ s :=
+  match body.rename? PRename.drop with
+  | some b => b
+  | none => match body with
+    | .var .here => v
+    | body => .share v body
 
 theorem eval_shareSimp {Γ : Ctx} {s t : Shape} (ρ : Env Γ) (v : Expr Γ t)
     (body : Expr (.tensor t :: Γ) s) : (shareSimp v body).eval ρ = body.eval (v.eval ρ, ρ) := by
   unfold shareSimp
-  split <;> rfl
+  split
+  · next b hb => exact Expr.eval_rename? (PRename.Agrees.drop (k := .tensor t) ρ (v.eval ρ)) body b hb
+  · split <;> rfl
 
 /-! ## Substitutions -/
 
