@@ -58,7 +58,8 @@ open scoped Matrix
 - `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out, or a tuple of tensors), `f.stablehlo`,
   `f.program`, `f.run_computes` (the program is `f`, standard axioms only), `f.run_spec` (what
   `f.run` returns is `f`, from Axle's axioms), `f.compiles` (`f.run` does not fail before
-  reaching XLA) and `f.certified` (what the kernel evaluates the program once for, both of these).
+  reaching XLA), `f.certified` (what the kernel evaluates the program once for, both of these),
+  `f.modules` (its StableHLO, printed once) and `f.run_eq` (`f.run` is `Program.run f.program`).
 - `Tensor s ft` has `Tensor.ofList`, `fill`, `ofFn`, `toList` and `get`, and is `f32` by default.
 - Functions over `ℝ` do not run in Lean. `f.run` only works in the built library or tests, not in
   a scratch file.
@@ -234,6 +235,8 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
 |---|---|
 | `f.run` | `f` on XLA, from `Tensor`s to a `Tensor`, or a tuple of them, in `IO` |
 | `f.stablehlo` | the StableHLO `f.run` runs |
+| `f.modules` | that StableHLO in each float type, printed once |
+| `f.run_eq` | `f.run` is `Program.run f.program`, checked by Lean's kernel |
 | `f.program` | the program `@[jit]` built from `f` |
 | `f.run_computes` | `f.program` computes `f`, checked by Lean's kernel |
 | `f.run_spec` | what `f.run` returns is `f`, from Axle's [axioms](https://frisbro303.github.io/axle/trust.html) |
@@ -241,7 +244,7 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
 | `f.certified` | `f.program` compiles and uses only the operations whose axioms `f.run_spec` rests on, checked by Lean's kernel, which evaluates the program once for both |
 
 `f.run` computes in `f32`, or in `f64` for `f64` tensors or with `f.run (ft := .f64)`. Its
-StableHLO is printed once for each float type, and compiled by XLA on the first call.
+StableHLO is printed once for each float type (`f.modules`), and compiled by XLA on the first call.
 
 ### Types
 
@@ -746,7 +749,7 @@ check is never edited to make it pass. A change to one is declared with `Checks:
 | No `unsafe`, `opaque` (so no `partial`), `@[extern]` or `@[implemented_by]` outside `Axle/Trusted/Runtime/`. | `Tests/Trust.lean`, `Tests/Hygiene.lean` | build |
 | Nothing skips checking. There is no `debug.skipKernelTC`, `maxHeartbeats`, disabled linter, `@[nolint]` or `#exit`. These leave no trace in the environment, so the source is read. | `Tests/Hygiene.lean` | build |
 | Lean's kernel accepts every module, replayed from scratch. | `leanchecker` | CI |
-| The statements of the guarantees are pinned. They are `Expr.compile_spec`, `Program.compile_meaning`, `Program.compile_isSome`, `Expr.simp_eval`, `Expr.vmap_eval`, `back_gradient`, `gradE_eval`, `view_gradientOf`, `nabla_vector`, `grad_view`, `tan_spec`, `jvpE_eval`, `jvp_view`, `diffAt_back`, `diffAt_tan`, `meaning_eq`, every axiom, `Program.xla_eq`, `Program.xla_eq_kinds`, the definitions of `Program.meaning`, `Program.run` and `Program.xla`, and the theorems `@[jit]` declares. A failing proof is fixed, never its statement weakened. | `Tests/Statements.lean` | build |
+| The statements of the guarantees are pinned. They are `Expr.compile_spec`, `Program.compile_meaning`, `Program.compile_isSome`, `Expr.simp_eval`, `Expr.vmap_eval`, `back_gradient`, `gradE_eval`, `view_gradientOf`, `nabla_vector`, `grad_view`, `tan_spec`, `jvpE_eval`, `jvp_view`, `diffAt_back`, `diffAt_tan`, `meaning_eq`, every axiom, `Program.xla_eq`, `Program.xla_eq_kinds`, `Program.runModule_modules`, the definitions of `Program.meaning`, `Program.run`, `Program.runModule`, `Program.module` and `Program.xla`, and the theorems `@[jit]` declares. A failing proof is fixed, never its statement weakened. | `Tests/Statements.lean` | build |
 | Each guarantee uses only the axioms it should. | `Tests/Meaning.lean` | build |
 | The trusted base is exactly `Axle/Trusted/`, and no trusted layer depends on the rest. | `Tests/Architecture.lean` | build |
 | Each trusted file says what is trusted about it. | `Tests/Trust.lean` | build |
@@ -1140,6 +1143,38 @@ Axle.Program.run {ins outs : List Shape} {ft : FloatType} [RunsIn ft]
 **Run a program on XLA**, in the float type of its tensors (`f32` by default), returning one
 tensor for one result and a tuple for several. It runs the StableHLO the program compiles to
 (`Program.compile_meaning`), compiled by XLA once and cached.
+
+#### `Axle.Program.module`
+
+```lean
+Axle.Program.module {ins outs : List Shape} (ft : FloatType)
+  (P : Program ins outs) : Option String
+```
+
+The StableHLO module of `P`, computing in `ft`: `Program.compile`, printed, or `none` if it
+does not compile.
+
+#### `Axle.Program.runModule`
+
+```lean
+Axle.Program.runModule {ins outs : List Shape} {ft : FloatType} [RunsIn ft]
+  {R G : Type} [Results ft outs R] [Curry ft ins (IO R) G]
+  (_P : Program ins outs) (text : Option String) : G
+```
+
+**Run the printed module `text` of `P` on XLA** (`P.module`), in the float type of its tensors,
+returning one tensor for one result and a tuple for several. XLA compiles it once and caches it. `P`
+gives only the types of its inputs and results.
+
+#### `Axle.Program.runModule_modules`
+
+```lean
+Axle.Program.runModule_modules {ins outs : List Shape} {ft : FloatType}
+  [RunsIn ft] {R G : Type} [Results ft outs R] [Curry ft ins (IO R) G]
+  (P : Program ins outs) : P.runModule (P.modules.get ft) = P.run
+```
+
+**Running the module kept for `ft` is `P.run`.**
 
 #### `Axle.Program.stablehlo`
 

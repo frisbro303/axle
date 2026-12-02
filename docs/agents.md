@@ -58,7 +58,8 @@ open scoped Matrix
 - `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out, or a tuple of tensors), `f.stablehlo`,
   `f.program`, `f.run_computes` (the program is `f`, standard axioms only), `f.run_spec` (what
   `f.run` returns is `f`, from Axle's axioms), `f.compiles` (`f.run` does not fail before
-  reaching XLA) and `f.certified` (what the kernel evaluates the program once for, both of these).
+  reaching XLA), `f.certified` (what the kernel evaluates the program once for, both of these),
+  `f.modules` (its StableHLO, printed once) and `f.run_eq` (`f.run` is `Program.run f.program`).
 - `Tensor s ft` has `Tensor.ofList`, `fill`, `ofFn`, `toList` and `get`, and is `f32` by default.
 - Functions over `ℝ` do not run in Lean. `f.run` only works in the built library or tests, not in
   a scratch file.

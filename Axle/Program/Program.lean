@@ -236,23 +236,51 @@ instance {ft : FloatType} {s : Shape} : Results ft [s] (Tensor s ft) := ⟨fun t
 instance {ft : FloatType} {s s' : Shape} {ss : List Shape} {R : Type} [Results ft (s' :: ss) R] :
     Results ft (s :: s' :: ss) (Tensor s ft × R) := ⟨fun ts => (ts.1, Results.ofTensors ts.2)⟩
 
-/-- **Run a program on XLA**, in the float type of its tensors (`f32` by default), returning one
-tensor for one result and a tuple for several. It runs the StableHLO the program compiles to
-(`Program.compile_meaning`), compiled by XLA once and cached. -/
-@[noinline, nospecialize] def Program.run {ins outs : List Shape} {ft : FloatType} [RunsIn ft] {R G : Type}
-    [Results ft outs R] [Curry ft ins (IO R) G] (P : Program ins outs) : G :=
-  let text := (P.compile ft).map (·.toModule)
+/-- The StableHLO module of `P`, computing in `ft`: `Program.compile`, printed, or `none` if it
+does not compile. -/
+def Program.module {ins outs : List Shape} (ft : FloatType) (P : Program ins outs) : Option String :=
+  (P.compile ft).map (·.toModule)
+
+/-- **Run the printed module `text` of `P` on XLA** (`P.module`), in the float type of its tensors,
+returning one tensor for one result and a tuple for several. XLA compiles it once and caches it. `P`
+gives only the types of its inputs and results. -/
+def Program.runModule {ins outs : List Shape} {ft : FloatType} [RunsIn ft] {R G : Type}
+    [Results ft outs R] [Curry ft ins (IO R) G] (_P : Program ins outs) (text : Option String) : G :=
   Curry.curry (ft := ft) (ins := ins) fun xs => do
     match text with
     | some text =>
       return Results.ofTensors (← StableHLO.Prog.run.runModule (r := outs) ft text xs)
     | none => throw (IO.userError "axle: the program does not compile: it has a loop of 2^31 steps or more")
 
-/-- A value held once: what `@[jit]` keeps `f.run` in, for each float type, so that the StableHLO it
-runs is computed once, not at every call. -/
-structure Runner (G : Type) where
-  /-- The value. -/
-  run : G
+/-- **Run a program on XLA**, in the float type of its tensors (`f32` by default), returning one
+tensor for one result and a tuple for several. It runs the StableHLO the program compiles to
+(`Program.compile_meaning`), compiled by XLA once and cached. -/
+def Program.run {ins outs : List Shape} {ft : FloatType} [RunsIn ft] {R G : Type}
+    [Results ft outs R] [Curry ft ins (IO R) G] (P : Program ins outs) : G :=
+  P.runModule (ft := ft) (P.module ft)
+
+/-- The modules of a program in each float type, printed once: what `@[jit]` keeps for `f.run`,
+so that a call does not print the module again. -/
+structure Modules where
+  /-- The module computing in `f32`. -/
+  f32 : Option String
+  /-- The module computing in `f64`. -/
+  f64 : Option String
+
+/-- The module computing in `ft`. -/
+def Modules.get (m : Modules) : FloatType → Option String
+  | .f32 => m.f32
+  | .f64 => m.f64
+
+/-- The modules of `P`, in each float type. -/
+def Program.modules {ins outs : List Shape} (P : Program ins outs) : Modules :=
+  ⟨P.module .f32, P.module .f64⟩
+
+/-- **Running the module kept for `ft` is `P.run`.** -/
+theorem Program.runModule_modules {ins outs : List Shape} {ft : FloatType} [RunsIn ft] {R G : Type}
+    [Results ft outs R] [Curry ft ins (IO R) G] (P : Program ins outs) :
+    P.runModule (ft := ft) (G := G) (P.modules.get ft) = Program.run (ft := ft) (G := G) P := by
+  cases ft <;> rfl
 
 /-- The StableHLO module `P.run` runs, in `ft`. -/
 def Program.stablehlo {ins outs : List Shape} {ft : FloatType} [RunsIn ft]

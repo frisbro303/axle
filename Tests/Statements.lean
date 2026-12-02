@@ -8,7 +8,9 @@ changing with it, in a commit that says why (`CONTRIBUTING.md`). A proof that no
 must be fixed, not the statement made easier.
 
 * `Expr.compile_spec` and `Program.compile_meaning`: the compiler is correct, and `Program.run`
-  runs exactly the StableHLO `Program.compile` produces.
+  runs exactly the StableHLO `Program.compile` produces (`Program.module`, `Program.runModule`).
+  `Program.runModule_modules`, and the theorem `@[jit]` declares from it (here `loss.run_eq`): what
+  `f.run` runs, the module printed once, is `Program.run` of the program.
 * `Program.compile_isSome`, and the theorem `@[jit]` declares from it (here `loss.compiles`):
   programs whose names are bound compile, so `Program.run` does not fail before reaching XLA.
 * `Expr.simp_eval`: a simplified program computes the same function.
@@ -55,7 +57,17 @@ info: def Axle.Program.run : {ins outs : List Axle.Shape} →
     [Axle.RunsIn ft] →
       {R G : Type} → [Axle.Results ft outs R] → [Axle.Curry ft ins (IO R) G] → Axle.Program ins outs → G :=
 fun {ins outs} {ft} [Axle.RunsIn ft] {R G} [Axle.Results ft outs R] [Axle.Curry ft ins (IO R) G] P =>
-  have text := Option.map (fun x => x.toModule) (Axle.Program.compile ft P);
+  P.runModule (Axle.Program.module ft P)
+-/
+#guard_msgs in #print Axle.Program.run
+
+/--
+info: def Axle.Program.runModule : {ins outs : List Axle.Shape} →
+  {ft : Axle.StableHLO.FloatType} →
+    [Axle.RunsIn ft] →
+      {R G : Type} →
+        [Axle.Results ft outs R] → [Axle.Curry ft ins (IO R) G] → Axle.Program ins outs → Option String → G :=
+fun {ins outs} {ft} [Axle.RunsIn ft] {R G} [Axle.Results ft outs R] [Axle.Curry ft ins (IO R) G] _P text =>
   Axle.Curry.curry fun xs =>
     match text with
     | some text => do
@@ -63,7 +75,21 @@ fun {ins outs} {ft} [Axle.RunsIn ft] {R G} [Axle.Results ft outs R] [Axle.Curry 
       pure (Axle.Results.ofTensors __do_lift)
     | none => throw (IO.userError "axle: the program does not compile: it has a loop of 2^31 steps or more")
 -/
-#guard_msgs in #print Axle.Program.run
+#guard_msgs in #print Axle.Program.runModule
+
+/--
+info: def Axle.Program.module : {ins outs : List Axle.Shape} →
+  Axle.StableHLO.FloatType → Axle.Program ins outs → Option String :=
+fun {ins outs} ft P => Option.map (fun x => x.toModule) (Axle.Program.compile ft P)
+-/
+#guard_msgs in #print Axle.Program.module
+
+/--
+info: @Axle.Program.runModule_modules : ∀ {ins outs : List Axle.Shape} {ft : Axle.StableHLO.FloatType} [inst : Axle.RunsIn ft]
+  {R G : Type} [inst_1 : Axle.Results ft outs R] [inst_2 : Axle.Curry ft ins (IO R) G] (P : Axle.Program ins outs),
+  P.runModule (P.modules.get ft) = P.run
+-/
+#guard_msgs in #check @Axle.Program.runModule_modules
 
 /--
 info: @Axle.back_gradient : ∀ {Γ : Axle.Ctx} {sx : Axle.Shape} {ρ : Axle.Env Γ} {v : Axle.Value sx}
@@ -177,6 +203,12 @@ info: Axle.Tests.Jit.loss.run_computes :
       (Axle.Value.ofView (Axle.Tests.Jit.loss X w y), ())
 -/
 #guard_msgs in #check Axle.Tests.Jit.loss.run_computes
+
+/--
+info: Axle.Tests.Jit.loss.run_eq {ft : Axle.StableHLO.FloatType} [Axle.RunsIn ft] :
+  Axle.Tests.Jit.loss.run = Axle.Tests.Jit.loss.program.run
+-/
+#guard_msgs in #check Axle.Tests.Jit.loss.run_eq
 
 /--
 info: Axle.StableHLO.spec_constant : ∀ (t : Axle.StableHLO.TensorType) (c : t.elem.Lit),

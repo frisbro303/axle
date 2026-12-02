@@ -154,34 +154,21 @@ private def jitDecl (stx : Syntax) (tactic : Option Syntax) : CommandElabM Unit 
       s!"**`{declName}` compiles**: in every float type, `{declName}.program` compiles to StableHLO, so `{declName}.run` runs it rather than failing."
   let root (s : Name) := mkIdent (`_root_ ++ name s)
   let ft := mkIdent `ft
-  elabCommand (← `(
-    /-- Run on XLA: the StableHLO the program compiles to, which computes the function. -/
-    def $(root `run) {$ft : _root_.Axle.StableHLO.FloatType} [_root_.Axle.RunsIn $ft] :=
-      _root_.Axle.Program.run (ft := $ft) $(root `program)))
   let run := root `run
-  let r32 := root `runF32
-  let r64 := root `runF64
-  let cached := root `runCached
+  let modules := root `modules
   elabCommand (← `(
-    /-- `run` in `f32`, held once, so that its StableHLO is computed once. -/
-    def $r32 : _root_.Axle.Runner (type_of% ($run (ft := .f32))) :=
-      ⟨_root_.Axle.Program.run (ft := .f32) $(root `program)⟩))
+    /-- The program's StableHLO modules, printed once. -/
+    def $modules : _root_.Axle.Modules := _root_.Axle.Program.modules $(root `program)))
   elabCommand (← `(
-    /-- `run` in `f64`, held once, so that its StableHLO is computed once. -/
-    def $r64 : _root_.Axle.Runner (type_of% ($run (ft := .f64))) :=
-      ⟨_root_.Axle.Program.run (ft := .f64) $(root `program)⟩))
+    /-- Run on XLA: the StableHLO the program compiles to, which computes the function, printed
+    once (`modules`). It is `Program.run` of the program (`run_eq`). -/
+    def $run {$ft : _root_.Axle.StableHLO.FloatType} [_root_.Axle.RunsIn $ft] :=
+      _root_.Axle.Program.runModule (ft := $ft) $(root `program) (($modules).get $ft)))
   elabCommand (← `(
-    /-- `run`, from the StableHLO computed once for each float type. -/
-    def $cached {$ft : _root_.Axle.StableHLO.FloatType} [_root_.Axle.RunsIn $ft] :
-        type_of% ($run (ft := $ft)) :=
-      match $ft:ident with
-      | .f32 => ($r32).run
-      | .f64 => ($r64).run))
-  elabCommand (← `(
-    /-- `run` is `runCached`, which Lean's compiler runs in its place. -/
-    @[csimp] theorem $(root `run_eq_runCached) : @$run = @$cached := by
-      funext $ft:ident _
-      cases $ft:ident <;> rfl))
+    /-- `run` runs the program, `Program.run`. -/
+    theorem $(root `run_eq) {$ft : _root_.Axle.StableHLO.FloatType} [_root_.Axle.RunsIn $ft] :
+        $run (ft := $ft) = _root_.Axle.Program.run (ft := $ft) $(root `program) :=
+      _root_.Axle.Program.runModule_modules $(root `program)))
   elabCommand (← `(
     /-- The StableHLO module that `run` runs. -/
     def $(root `stablehlo) {$ft : _root_.Axle.StableHLO.FloatType} [_root_.Axle.RunsIn $ft] :

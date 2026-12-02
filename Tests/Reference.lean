@@ -43,6 +43,8 @@ def sections : List (String × String × List Entry) :=
       [⟨``Axle.Program, none⟩, ⟨``Axle.Program.meaning, none⟩, ⟨``Axle.Program.compile, none⟩,
        ⟨``Axle.Program.compile_meaning, none⟩, ⟨``Axle.Program.Bound, none⟩,
        ⟨``Axle.Program.compile_isSome, none⟩, ⟨``Axle.Program.run, none⟩,
+       ⟨``Axle.Program.module, none⟩, ⟨``Axle.Program.runModule, none⟩,
+       ⟨``Axle.Program.runModule_modules, none⟩,
        ⟨``Axle.Program.stablehlo, none⟩, ⟨``Axle.Program.xla, none⟩, ⟨``Axle.Program.xla_eq, none⟩]),
     ("Inside programs",
       "Expressions, their operations, and the proofs that compiling and differentiating them are correct.",
