@@ -529,6 +529,28 @@ theorem sum_rev3 {α β γ : Type} [Fintype α] [Fintype β] [Fintype γ] (f : �
     _ = ∑ b, ∑ c, ∑ a, f a b c := Finset.sum_congr rfl fun _ _ => Finset.sum_comm
     _ = ∑ c, ∑ b, ∑ a, f a b c := Finset.sum_comm
 
+theorem eval_pullContractLeft (q m k n : Shape) {Ξ : Ctx} (b : Expr Ξ (q ++ (k ++ n)))
+    (ct : Expr Ξ (q ++ (m ++ n))) (ρ : Env Ξ) : (pullContractLeft q m k n b ct).eval ρ =
+      (Expr.op (.contract q m n k)
+        (.cons ct (.cons (.op (.transpose q k n) (.cons b .nil)) .nil))).eval ρ := by
+  unfold pullContractLeft
+  split
+  · funext i
+    simp only [Expr.eval, Exprs.eval, FOp.meaning, sumIdx_eq, Index.fst_append, Index.snd_append]
+    exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
+  · rfl
+
+theorem eval_pullContractRight (q m k n : Shape) {Ξ : Ctx} (a : Expr Ξ (q ++ (m ++ k)))
+    (ct : Expr Ξ (q ++ (m ++ n))) (ρ : Env Ξ) : (pullContractRight q m k n a ct).eval ρ =
+      (Expr.op (.contract q k m n)
+        (.cons (.op (.transpose q m k) (.cons a .nil)) (.cons ct .nil))).eval ρ := by
+  unfold pullContractRight
+  split
+  · funext i
+    simp only [Expr.eval, Exprs.eval, FOp.meaning, sumIdx_eq, Index.fst_append, Index.snd_append]
+    exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
+  · rfl
+
 theorem backSpec_contract (q m k n : Shape) (a : Expr Γ (q ++ (m ++ k))) (b : Expr Γ (q ++ (k ++ n)))
     (ha : BackSpec F a) (hb : BackSpec F b) :
     BackSpec F (Expr.op (.contract q m k n) (.cons a (.cons b .nil))) := by
@@ -544,10 +566,8 @@ theorem backSpec_contract (q m k n : Shape) (a : Expr Γ (q ++ (m ++ k))) (b : E
         DA (Index.append (m ++ k) (Index.fst (m ++ n) i)
           (Index.append k (Index.fst n (Index.snd (m ++ n) i)) j))),
     fun i => ?_,
-    backPass_two (fun f ct => .op (.contract q m n k)
-        (.cons ct (.cons (.op (.transpose q k n) (.cons (b.rename f) .nil)) .nil)))
-      (fun f ct => .op (.contract q k m n)
-        (.cons (.op (.transpose q m k) (.cons (a.rename f) .nil)) (.cons ct .nil)))
+    backPass_two (fun f ct => pullContractLeft q m k n (b.rename f) ct)
+      (fun f ct => pullContractRight q m k n (a.rename f) ct)
       (fun _ _ _ _ _ => rfl) (fun f ρ hρ ct dw => ?_) hbA hbB⟩
   · show HasFDerivAt (fun w => sumIdx fun j : Index k =>
         a.eval (F.E w) (Index.append (m ++ k) (Index.fst (m ++ n) i)
@@ -557,6 +577,7 @@ theorem backSpec_contract (q m k n : Shape) (a : Expr Γ (q ++ (m ++ k))) (b : E
     simp only [sumIdx_eq]
     exact HasFDerivAt.fun_sum fun j _ => (hDA _).mul (hDB _)
   · symm
+    rw [eval_pullContractLeft, eval_pullContractRight]
     simp only [Expr.eval, Exprs.eval, FOp.meaning, sumIdx_eq, Index.sum_append, Index.fst_append,
       Expr.eval_rename_pull, hρ,
       Index.snd_append, FunLike.coe_sum, Finset.sum_apply,

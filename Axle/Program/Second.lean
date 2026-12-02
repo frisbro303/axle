@@ -226,6 +226,22 @@ theorem Env.pull_lift_eval {Γ Δ : Ctx} {t : Shape} (f : Rename Γ Δ) (ρ : En
       (v.eval (Env.pull f ρ), Env.pull f ρ) := by
   rw [Env.pull_lift, Expr.eval_rename_pull]
 
+theorem diffAt_pullContractLeft {Γ : Ctx} (ρ : Env Γ) (q m k n : Shape) (b : Expr Γ (q ++ (k ++ n)))
+    (ct : Expr Γ (q ++ (m ++ n))) (hb : DiffAt ρ b) (hct : DiffAt ρ ct) :
+    DiffAt ρ (pullContractLeft q m k n b ct) := by
+  unfold pullContractLeft
+  split
+  · exact ⟨hb, hct⟩
+  · exact ⟨hct, hb⟩
+
+theorem diffAt_pullContractRight {Γ : Ctx} (ρ : Env Γ) (q m k n : Shape)
+    (a : Expr Γ (q ++ (m ++ k))) (ct : Expr Γ (q ++ (m ++ n))) (ha : DiffAt ρ a)
+    (hct : DiffAt ρ ct) : DiffAt ρ (pullContractRight q m k n a ct) := by
+  unfold pullContractRight
+  split
+  · exact ⟨hct, ha⟩
+  · exact ⟨ha, hct⟩
+
 /-! ## The backward pass is differentiable -/
 
 theorem diffAt_upd {Ξ : Ctx} {ρ : Env Ξ} {t : Shape} (c : Expr Ξ t) (hc : DiffAt ρ c) :
@@ -313,9 +329,9 @@ theorem diffAt_backOpK {Γ Ξ : Ctx} {r : Shape} (f : Rename Γ Ξ) (ρ : Env Ξ
   | _, _, .contract .., .cons a (.cons b .nil), _, _, _, h, hct, hG, hK => by
     have ha := DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1)
     have hb := DiffAt.of_pull f ρ (DiffAt2.diffAt _ b h.2)
-    exact diffAt_backK f ρ a _ _ _ h.1 ⟨hct, hb⟩ hG
+    exact diffAt_backK f ρ a _ _ _ h.1 (diffAt_pullContractLeft _ _ _ _ _ _ _ hb hct) hG
       fun h1 ρ1 G1 hh hG1 => diffAt_backK _ ρ1 b _ G1 _ (by rw [Env.pull_comp, hh]; exact h.2)
-        (DiffAt.of_pull h1 ρ1 (by rw [hh]; exact ⟨ha, hct⟩)) hG1
+        (DiffAt.of_pull h1 ρ1 (by rw [hh]; exact diffAt_pullContractRight _ _ _ _ _ _ _ ha hct)) hG1
         fun h2 ρ2 G2 hh2 hG2 => hK _ ρ2 G2 (by rw [Env.pull_comp, hh2, hh]) hG2
   | _, _, .transpose .., .cons a .nil, _, _, _, h, hct, hG, hK => diffAt_backK f ρ a _ _ _ h hct hG hK
   | _, _, .sum .., .cons a .nil, _, _, _, h, hct, hG, hK => diffAt_backK f ρ a _ _ _ h hct hG hK
