@@ -45,93 +45,100 @@ theorem StableHLO.BinaryFn.differentiableAt_total (f : BinaryFn) (hf : f ≠ .di
     DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2) (a, b) :=
   f.differentiableAt_iff.2 fun h => absurd h hf
 
-mutual
+/-- Differentiable twice over: what `DiffAt2` asks. -/
+def Smoothness.twice : Smoothness where
+  un := UnaryFn.Twice
+  bin f _ b := f.Twice b
+  un_total f _ hf := by rcases hf with rfl | rfl <;> trivial
+  bin_total f _ _ hf := by cases f <;> first | trivial | exact absurd rfl hf
 
 /-- **Every operation of `e` is differentiable twice over** at its inputs, in `ρ`, as `DiffAt` asks,
 and `Real.sqrt x` at `x > 0`, so that `e`'s backward pass and tangent are differentiable too. -/
-def DiffAt2 : {Γ : Ctx} → Env Γ → {t : Shape} → Expr Γ t → Prop
-  | _, _, _, .var _ => True
-  | _, ρ, _, .op o args => DiffAt2Op ρ o args
-  | _, _, _, .index .. => False
-  | _, ρ, _, .share v body => DiffAt2 ρ v ∧ DiffAt2 (v.eval ρ, ρ) body
-  | _, _, _, .loop .. => False
+abbrev DiffAt2 {Γ : Ctx} (ρ : Env Γ) {t : Shape} (e : Expr Γ t) : Prop := DiffWith .twice ρ e
 
-/-- One operation applied to `args` is differentiable twice over at them, and so are the arguments. -/
-def DiffAt2Op : {Γ : Ctx} → Env Γ → {ins : List Shape} → {t : Shape} → FOp ins t → Exprs Γ ins →
-    Prop
-  | _, _, _, _, .const .., _ => True
-  | _, _, _, _, .eye _, _ => True
-  | _, ρ, _, _, .unary f _, .cons a .nil => DiffAt2 ρ a ∧ ∀ i, f.Twice (a.eval ρ i)
-  | _, ρ, _, _, .binary f _, .cons a (.cons b .nil) =>
-    DiffAt2 ρ a ∧ DiffAt2 ρ b ∧ ∀ i, f.Twice (b.eval ρ i)
-  | _, ρ, _, _, .broadcast .., .cons a .nil => DiffAt2 ρ a
-  | _, ρ, _, _, .contract .., .cons a (.cons b .nil) => DiffAt2 ρ a ∧ DiffAt2 ρ b
-  | _, ρ, _, _, .transpose .., .cons a .nil => DiffAt2 ρ a
-  | _, ρ, _, _, .sum .., .cons a .nil => DiffAt2 ρ a
-  | _, ρ, _, _, .reshape .., .cons a .nil => DiffAt2 ρ a
+/-- `c'` asks no more than `c`, of every entrywise function. -/
+structure Smoothness.Le (c c' : Smoothness) : Prop where
+  /-- Of functions of one argument. -/
+  un : ∀ f y, c.un f y → c'.un f y
+  /-- Of functions of two arguments. -/
+  bin : ∀ f a b, c.bin f a b → c'.bin f a b
 
-end
+theorem Smoothness.twice_le_once : Smoothness.twice.Le .once where
+  un f _ h := f.differentiableAt_of_twice h
+  bin f _ _ h := f.differentiableAt_of_twice h
 
 mutual
 
-theorem DiffAt2.diffAt : {Γ : Ctx} → (ρ : Env Γ) → {t : Shape} → (e : Expr Γ t) → DiffAt2 ρ e →
-    DiffAt ρ e
+/-- What asks more gives what asks less. -/
+theorem DiffWith.mono {c c' : Smoothness} (hc : c.Le c') : {Γ : Ctx} → (ρ : Env Γ) → {t : Shape} →
+    (e : Expr Γ t) → DiffWith c ρ e → DiffWith c' ρ e
   | _, _, _, .var _, _ => trivial
-  | _, ρ, _, .op o args, h => DiffAt2Op.diffAtOp ρ o args h
+  | _, ρ, _, .op o args, h => DiffWithOp.mono hc ρ o args h
   | _, _, _, .index .., h => h.elim
-  | _, ρ, _, .share v body, h => ⟨DiffAt2.diffAt ρ v h.1, DiffAt2.diffAt _ body h.2⟩
+  | _, ρ, _, .share v body, h => ⟨DiffWith.mono hc ρ v h.1, DiffWith.mono hc _ body h.2⟩
   | _, _, _, .loop .., h => h.elim
 
-theorem DiffAt2Op.diffAtOp : {Γ : Ctx} → (ρ : Env Γ) → {ins : List Shape} → {t : Shape} →
-    (o : FOp ins t) → (args : Exprs Γ ins) → DiffAt2Op ρ o args → DiffAtOp ρ o args
+theorem DiffWithOp.mono {c c' : Smoothness} (hc : c.Le c') : {Γ : Ctx} → (ρ : Env Γ) →
+    {ins : List Shape} → {t : Shape} → (o : FOp ins t) → (args : Exprs Γ ins) →
+    DiffWithOp c ρ o args → DiffWithOp c' ρ o args
   | _, _, _, _, .const .., .nil, _ => trivial
   | _, _, _, _, .eye _, .nil, _ => trivial
-  | _, ρ, _, _, .unary f _, .cons a .nil, h =>
-    ⟨DiffAt2.diffAt ρ a h.1, fun i => f.differentiableAt_of_twice (h.2 i)⟩
+  | _, ρ, _, _, .unary f _, .cons a .nil, h => ⟨DiffWith.mono hc ρ a h.1, fun i => hc.un _ _ (h.2 i)⟩
   | _, ρ, _, _, .binary f _, .cons a (.cons b .nil), h =>
-    ⟨DiffAt2.diffAt ρ a h.1, DiffAt2.diffAt ρ b h.2.1, fun i => f.differentiableAt_of_twice (h.2.2 i)⟩
-  | _, ρ, _, _, .broadcast .., .cons a .nil, h => DiffAt2.diffAt ρ a h
+    ⟨DiffWith.mono hc ρ a h.1, DiffWith.mono hc ρ b h.2.1, fun i => hc.bin _ _ _ (h.2.2 i)⟩
+  | _, ρ, _, _, .broadcast .., .cons a .nil, h => DiffWith.mono hc ρ a h
   | _, ρ, _, _, .contract .., .cons a (.cons b .nil), h =>
-    ⟨DiffAt2.diffAt ρ a h.1, DiffAt2.diffAt ρ b h.2⟩
-  | _, ρ, _, _, .transpose .., .cons a .nil, h => DiffAt2.diffAt ρ a h
-  | _, ρ, _, _, .sum .., .cons a .nil, h => DiffAt2.diffAt ρ a h
-  | _, ρ, _, _, .reshape .., .cons a .nil, h => DiffAt2.diffAt ρ a h
+    ⟨DiffWith.mono hc ρ a h.1, DiffWith.mono hc ρ b h.2⟩
+  | _, ρ, _, _, .transpose .., .cons a .nil, h => DiffWith.mono hc ρ a h
+  | _, ρ, _, _, .sum .., .cons a .nil, h => DiffWith.mono hc ρ a h
+  | _, ρ, _, _, .reshape .., .cons a .nil, h => DiffWith.mono hc ρ a h
 
 end
+
+theorem DiffAt2.diffAt {Γ : Ctx} (ρ : Env Γ) {t : Shape} (e : Expr Γ t) (h : DiffAt2 ρ e) :
+    DiffAt ρ e :=
+  DiffWith.mono Smoothness.twice_le_once ρ e h
 
 /-! ## Renaming -/
 
 mutual
 
-theorem DiffAt.rename {Γ Δ : Ctx} {f : Rename Γ Δ} {ρ : Env Γ} {ρ' : Env Δ}
-    (hf : Rename.Agrees f ρ ρ') : {t : Shape} → (e : Expr Γ t) → DiffAt ρ e → DiffAt ρ' (e.rename f)
+theorem DiffWith.rename {c : Smoothness} {Γ Δ : Ctx} {f : Rename Γ Δ} {ρ : Env Γ} {ρ' : Env Δ}
+    (hf : Rename.Agrees f ρ ρ') : {t : Shape} → (e : Expr Γ t) → DiffWith c ρ e →
+    DiffWith c ρ' (e.rename f)
   | _, .var _, _ => trivial
-  | _, .op o args, h => DiffAtOp.rename hf o args h
+  | _, .op o args, h => DiffWithOp.rename hf o args h
   | _, .index .., h => h.elim
   | _, .share v body, h => by
-    refine ⟨DiffAt.rename hf v h.1, ?_⟩
-    show DiffAt ((v.rename f).eval ρ', ρ') (body.rename (Rename.lift f))
+    refine ⟨DiffWith.rename hf v h.1, ?_⟩
+    show DiffWith c ((v.rename f).eval ρ', ρ') (body.rename (Rename.lift f))
     rw [Expr.eval_rename hf v]
-    exact DiffAt.rename (Rename.Agrees.lift hf _) body h.2
+    exact DiffWith.rename (Rename.Agrees.lift hf _) body h.2
   | _, .loop .., h => h.elim
 
-theorem DiffAtOp.rename {Γ Δ : Ctx} {f : Rename Γ Δ} {ρ : Env Γ} {ρ' : Env Δ}
+theorem DiffWithOp.rename {c : Smoothness} {Γ Δ : Ctx} {f : Rename Γ Δ} {ρ : Env Γ} {ρ' : Env Δ}
     (hf : Rename.Agrees f ρ ρ') : {ins : List Shape} → {t : Shape} → (o : FOp ins t) →
-    (args : Exprs Γ ins) → DiffAtOp ρ o args → DiffAtOp ρ' o (args.rename f)
+    (args : Exprs Γ ins) → DiffWithOp c ρ o args → DiffWithOp c ρ' o (args.rename f)
   | _, _, .const .., .nil, _ => trivial
   | _, _, .eye _, .nil, _ => trivial
   | _, _, .unary _ _, .cons a .nil, h =>
-    ⟨DiffAt.rename hf a h.1, fun i => by rw [Expr.eval_rename hf a]; exact h.2 i⟩
+    ⟨DiffWith.rename hf a h.1, fun i => by rw [Expr.eval_rename hf a]; exact h.2 i⟩
   | _, _, .binary _ _, .cons a (.cons b .nil), h =>
-    ⟨DiffAt.rename hf a h.1, DiffAt.rename hf b h.2.1,
+    ⟨DiffWith.rename hf a h.1, DiffWith.rename hf b h.2.1,
       fun i => by rw [Expr.eval_rename hf a, Expr.eval_rename hf b]; exact h.2.2 i⟩
-  | _, _, .broadcast .., .cons a .nil, h => DiffAt.rename hf a h
-  | _, _, .contract .., .cons a (.cons b .nil), h => ⟨DiffAt.rename hf a h.1, DiffAt.rename hf b h.2⟩
-  | _, _, .transpose .., .cons a .nil, h => DiffAt.rename hf a h
-  | _, _, .sum .., .cons a .nil, h => DiffAt.rename hf a h
-  | _, _, .reshape .., .cons a .nil, h => DiffAt.rename hf a h
+  | _, _, .broadcast .., .cons a .nil, h => DiffWith.rename hf a h
+  | _, _, .contract .., .cons a (.cons b .nil), h =>
+    ⟨DiffWith.rename hf a h.1, DiffWith.rename hf b h.2⟩
+  | _, _, .transpose .., .cons a .nil, h => DiffWith.rename hf a h
+  | _, _, .sum .., .cons a .nil, h => DiffWith.rename hf a h
+  | _, _, .reshape .., .cons a .nil, h => DiffWith.rename hf a h
 
 end
+
+theorem DiffAt.rename {Γ Δ : Ctx} {f : Rename Γ Δ} {ρ : Env Γ} {ρ' : Env Δ}
+    (hf : Rename.Agrees f ρ ρ') {t : Shape} (e : Expr Γ t) (h : DiffAt ρ e) :
+    DiffAt ρ' (e.rename f) :=
+  DiffWith.rename hf e h
 
 theorem DiffAt.weaken {Γ : Ctx} {k : Kind} {ρ : Env Γ} (v : k.Val) {t : Shape} {e : Expr Γ t}
     (h : DiffAt ρ e) : DiffAt ((v, ρ) : Env (k :: Γ)) (e.weaken (k := k)) :=
@@ -283,7 +290,7 @@ theorem diffAt_backK {Γ Ξ : Ctx} {r : Shape} (f : Rename Γ Ξ) (ρ : Env Ξ) 
 theorem diffAt_backOpK {Γ Ξ : Ctx} {r : Shape} (f : Rename Γ Ξ) (ρ : Env Ξ) :
     {ins : List Shape} → {t : Shape} → (o : FOp ins t) → (args : Exprs Γ ins) → (ct : Expr Ξ t) →
     (G : Cot Γ Ξ) → (K : Then Γ Ξ r) →
-    DiffAt2Op (Env.pull f ρ) o args → DiffAt ρ ct →
+    DiffWithOp .twice (Env.pull f ρ) o args → DiffAt ρ ct →
     (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ (G y)) →
     (∀ {Ξ' : Ctx} (g : Rename Ξ Ξ') (ρ' : Env Ξ') (G' : Cot Γ Ξ'), Env.pull g ρ' = ρ →
       (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ' (G' y)) → DiffAt ρ' (K g G')) →
@@ -361,7 +368,7 @@ theorem diffAt_tan {Γ Δ : Ctx} (f : Rename Γ Δ) (T : ∀ {s : Shape}, Idx Γ
 theorem diffAt_tanOp {Γ Δ : Ctx} (f : Rename Γ Δ) (T : ∀ {s : Shape}, Idx Γ (.tensor s) → Expr Δ s)
     (ρ : Env Δ) (hT : ∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ (T y)) :
     {ins : List Shape} → {t : Shape} → (o : FOp ins t) → (args : Exprs Γ ins) →
-    DiffAt2Op (Env.pull f ρ) o args → DiffAt ρ (tanOp f T o args)
+    DiffWithOp .twice (Env.pull f ρ) o args → DiffAt ρ (tanOp f T o args)
   | _, _, .const .., .nil, _ => trivial
   | _, _, .eye _, .nil, _ => trivial
   | _, _, .unary g _, .cons a .nil, h =>

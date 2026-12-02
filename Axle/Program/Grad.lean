@@ -162,32 +162,42 @@ def SupportedArgs : {Γ : Ctx} → {ss : List Shape} → Exprs Γ ss → Bool
 
 end
 
+/-- What an entrywise function needs at its inputs: to be differentiable there, once
+(`Smoothness.once`) or twice over (`Smoothness.twice`). Negation, the exponential and every function
+of two arguments but division need nothing. -/
+structure Smoothness where
+  /-- What an entrywise function of one argument needs at `y`. -/
+  un : UnaryFn → ℝ → Prop
+  /-- What an entrywise function of two arguments needs at `a` and `b`. -/
+  bin : BinaryFn → ℝ → ℝ → Prop
+  /-- Negation and the exponential need nothing. -/
+  un_total : ∀ f y, f = .negate ∨ f = .exponential → un f y
+  /-- Functions of two arguments other than division need nothing. -/
+  bin_total : ∀ f a b, f ≠ .divide → bin f a b
+
 mutual
 
-/-- **Every operation of `e` is differentiable at its inputs**, in the environment `ρ`, as Mathlib
-defines it (`DifferentiableAt`). Only entrywise functions can fail to be, `|x|`, `Real.sqrt x` and
-`sign x` where `x = 0`, and `x / y` where `y = 0`. The others are differentiable everywhere. -/
-def DiffAt : {Γ : Ctx} → Env Γ → {t : Shape} → Expr Γ t → Prop
+/-- Every operation of `e` has what `c` asks at its inputs, in the environment `ρ`. -/
+def DiffWith (c : Smoothness) : {Γ : Ctx} → Env Γ → {t : Shape} → Expr Γ t → Prop
   | _, _, _, .var _ => True
-  | _, ρ, _, .op o args => DiffAtOp ρ o args
+  | _, ρ, _, .op o args => DiffWithOp c ρ o args
   | _, _, _, .index .. => False
-  | _, ρ, _, .share v body => DiffAt ρ v ∧ DiffAt (v.eval ρ, ρ) body
+  | _, ρ, _, .share v body => DiffWith c ρ v ∧ DiffWith c (v.eval ρ, ρ) body
   | _, _, _, .loop .. => False
 
-/-- One operation applied to `args` is differentiable at them, and so are the arguments. -/
-def DiffAtOp : {Γ : Ctx} → Env Γ → {ins : List Shape} → {t : Shape} → FOp ins t → Exprs Γ ins → Prop
+/-- One operation applied to `args` has what `c` asks at them, and so do the arguments. -/
+def DiffWithOp (c : Smoothness) : {Γ : Ctx} → Env Γ → {ins : List Shape} → {t : Shape} →
+    FOp ins t → Exprs Γ ins → Prop
   | _, _, _, _, .const .., _ => True
   | _, _, _, _, .eye _, _ => True
-  | _, ρ, _, _, .unary f _, .cons a .nil =>
-    DiffAt ρ a ∧ ∀ i, DifferentiableAt ℝ f.eval (a.eval ρ i)
+  | _, ρ, _, _, .unary f _, .cons a .nil => DiffWith c ρ a ∧ ∀ i, c.un f (a.eval ρ i)
   | _, ρ, _, _, .binary f _, .cons a (.cons b .nil) =>
-    DiffAt ρ a ∧ DiffAt ρ b ∧
-      ∀ i, DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2) (a.eval ρ i, b.eval ρ i)
-  | _, ρ, _, _, .broadcast .., .cons a .nil => DiffAt ρ a
-  | _, ρ, _, _, .contract .., .cons a (.cons b .nil) => DiffAt ρ a ∧ DiffAt ρ b
-  | _, ρ, _, _, .transpose .., .cons a .nil => DiffAt ρ a
-  | _, ρ, _, _, .sum .., .cons a .nil => DiffAt ρ a
-  | _, ρ, _, _, .reshape .., .cons a .nil => DiffAt ρ a
+    DiffWith c ρ a ∧ DiffWith c ρ b ∧ ∀ i, c.bin f (a.eval ρ i) (b.eval ρ i)
+  | _, ρ, _, _, .broadcast .., .cons a .nil => DiffWith c ρ a
+  | _, ρ, _, _, .contract .., .cons a (.cons b .nil) => DiffWith c ρ a ∧ DiffWith c ρ b
+  | _, ρ, _, _, .transpose .., .cons a .nil => DiffWith c ρ a
+  | _, ρ, _, _, .sum .., .cons a .nil => DiffWith c ρ a
+  | _, ρ, _, _, .reshape .., .cons a .nil => DiffWith c ρ a
 
 end
 
