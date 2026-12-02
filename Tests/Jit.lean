@@ -191,6 +191,25 @@ Prove it with `differentiable_by` after the definition.
 -/
 #guard_msgs in @[jit] def dabs (x : ℝ^[3]) : ℝ^[3] := ∇ (fun x => ∑ i, |x i|) x
 
+/-! Division of whole tensors inside `∇` records its condition, as division of entries does. -/
+
+/-- The gradient of `‖x / (1 + exp x)‖₂²`, dividing whole vectors. -/
+@[jit] def dquot (x : ℝ^[2]) : ℝ^[2] := ∇ (fun x => ‖x / (⊞ i => 1 + Real.exp (x i))‖₂²) x
+
+/-- info: [0.038905, 0.000000] -/
+#guard_msgs in #eval do IO.println (repr (← dquot.run (ft := .f64) (.ofList [1, 0])))
+
+/-! A third derivative is not compiled, and the error names the derivative inside. -/
+
+/--
+error: Axle differentiates a derivative only of a function without a derivative inside:
+  ∇ (fun x => ⟪∇ (fun x => ∑ i, Real.exp (x i)) x, x⟫) u✝.view
+
+`@[jit]` compiles the constructs listed at https://frisbro303.github.io/axle/functions.html
+-/
+#guard_msgs in @[jit] def third (x : ℝ^[2]) : ℝ^[2] :=
+  ∇ (fun x => ⟪∇ (fun x => ⟪∇ (fun x => ∑ i, Real.exp (x i)) x, x⟫) x, x⟫) x
+
 /-! Loops are not differentiated through, by design, but a loop can take gradients. -/
 
 /--

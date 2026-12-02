@@ -162,7 +162,7 @@ def wholeRule (rec : Rec) (t : Lean.Expr) : M (Option R) := do
   if let some (f, x, y) := binFn? t then
     let rx ← rec.closed x
     let ry ← rec.closed y
-    let e := mkApp5 (mkConst ``bin) Γ (shapeE ds) (mkConst f) rx.e ry.e
+    let e ← recordDivide (mkApp5 (mkConst ``bin) Γ (shapeE ds) (mkConst f) rx.e ry.e) f ds y rx ry
     let pf ← mkAppM ``binary_view #[ρ, mkConst f, rx.e, ry.e, x, y, rx.pf, ry.pf]
     return some ⟨ds, e, ← restate ds e pf t⟩
   if t.isAppOfArity ``Neg.neg 3 then

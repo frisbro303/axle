@@ -54,28 +54,20 @@ structure R where
 
 /-- What an operation inside `∇` needs to be differentiable at its inputs: a goal in the user's
 terms, that a term is never zero, and a proof that it implies the operation's condition in
-`DiffAt`. -/
+`DiffAt`. The operation's node in the program carries the condition's position (`tagged`). -/
 structure Cond where
   /-- The goal, a proposition about the user's term. -/
   goal : Lean.Expr
-  /-- The environment the operation is evaluated in. -/
-  ρ : Lean.Expr
-  /-- The operation's argument that must be nonzero: of `|·|` or `Real.sqrt`, or the divisor. -/
-  arg : Lean.Expr
   /-- A proof that `goal` implies the condition. -/
   imp : Lean.Expr
   /-- Inside a `∇` or `jvp` that is itself differentiated, a proof that `goal` implies the
   operation's condition to be differentiable twice over (`DiffAt2`). -/
   twice : Option Lean.Expr := none
 
-/-- A `∇` or `jvp` inside another, as the outer one's proof that it is differentiable needs it: its
-compiled node, the environment it is evaluated in, and, as a function of the value it
-differentiates at, a proof that its function's operations are differentiable twice over. -/
+/-- A `∇` or `jvp` inside another, as the outer one's proof that it is differentiable needs it: as
+a function of the value it differentiates at, a proof that its function's operations are
+differentiable twice over. Its node in the program carries its position (`tagged`). -/
 structure Second where
-  /-- The compiled `∇` (`gradE`) or `jvp` (`jvpE`). -/
-  node : Lean.Expr
-  /-- The environment it is evaluated in. -/
-  ρ : Lean.Expr
   /-- The proof, as a function of the value it differentiates at. -/
   pf : Lean.Expr
 
@@ -86,6 +78,26 @@ structure St where
   conds : Array Cond := #[]
   /-- The `∇` and `jvp` nested in others. -/
   seconds : Array Second := #[]
+
+/-- The key under which a node of a program carries the position of its condition (`Cond`). -/
+def condKey : Name := `Axle.cond
+
+/-- The key under which the node of a nested `∇` or `jvp` carries the position of its proof
+(`Second`). -/
+def secondKey : Name := `Axle.second
+
+/-- The node `e`, carrying the position `k` under `key`. The annotation is metadata, which neither
+the kernel nor definitional equality sees. -/
+def tagged (key : Name) (k : Nat) (e : Lean.Expr) : Lean.Expr :=
+  .mdata (KVMap.empty.insert key (.ofNat k)) e
+
+/-- The position the node `e` carries under `key`, if any. -/
+def tagOf? (key : Name) (e : Lean.Expr) : Option Nat :=
+  match e with
+  | .mdata d _ => match d.find key with
+    | some (.ofNat k) => some k
+    | _ => none
+  | _ => none
 
 /-- The reifier's monad: the context, and the state. -/
 abbrev M := ReaderT Ctx (StateRefT St TermElabM)
