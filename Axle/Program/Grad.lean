@@ -45,6 +45,31 @@ def pullRight {Γ : Ctx} {s : Shape} : BinaryFn → Expr Γ s → Expr Γ s → 
   | .multiply, a, _, ct => .bin .multiply ct a
   | .divide, a, b, ct => .un .negate (.bin .divide (.bin .multiply ct a) (.bin .multiply b b))
 
+/-- What a transpose that keeps `q` and swaps `s` and `t` moves: nothing when `s` or `t` is empty,
+which XLA does without moving any entry. -/
+def transposeCost (q s t : Shape) : ℕ :=
+  if s = [] ∨ t = [] then 0 else q.size * s.size * t.size
+
+/-- The pullback of a contraction of `a` and `b` (`FOp.contract q m k n`) to `a`, given `b`: `ct`
+contracted with `b` transposed, or if that moves fewer entries, `b` contracted with `ct` transposed,
+transposed. -/
+def pullContractLeft {Γ : Ctx} (q m k n : Shape) (b : Expr Γ (q ++ (k ++ n)))
+    (ct : Expr Γ (q ++ (m ++ n))) : Expr Γ (q ++ (m ++ k)) :=
+  if transposeCost q m n + transposeCost q k m < transposeCost q k n then
+    .op (.transpose q k m) (.cons (.op (.contract q k n m)
+      (.cons b (.cons (.op (.transpose q m n) (.cons ct .nil)) .nil))) .nil)
+  else .op (.contract q m n k) (.cons ct (.cons (.op (.transpose q k n) (.cons b .nil)) .nil))
+
+/-- The pullback of a contraction of `a` and `b` (`FOp.contract q m k n`) to `b`, given `a`: `a`
+transposed contracted with `ct`, or if that moves fewer entries, `ct` transposed contracted with
+`a`, transposed. -/
+def pullContractRight {Γ : Ctx} (q m k n : Shape) (a : Expr Γ (q ++ (m ++ k)))
+    (ct : Expr Γ (q ++ (m ++ n))) : Expr Γ (q ++ (k ++ n)) :=
+  if transposeCost q m n + transposeCost q n k < transposeCost q m k then
+    .op (.transpose q n k) (.cons (.op (.contract q n m k)
+      (.cons (.op (.transpose q m n) (.cons ct .nil)) (.cons a .nil))) .nil)
+  else .op (.contract q k m n) (.cons (.op (.transpose q m k) (.cons a .nil)) (.cons ct .nil))
+
 /-- `c` if the variables `z` and `x` are the same, else `zero`: what a variable passes back to `x`. -/
 def Idx.pick {α : Shape → Type} (zero : (s : Shape) → α s) : {Δ : Ctx} → {t s : Shape} →
     Idx Δ (.tensor t) → Idx Δ (.tensor s) → α t → α s
@@ -125,10 +150,8 @@ def backOpK {Γ Ξ : Ctx} {r : Shape} (f : Rename Γ Ξ) :
   | _, _, .broadcast p t, .cons a .nil, ct, G, K =>
     backK f a (.op (.sum t p) (.cons (.op (.transpose [] p t) (.cons ct .nil)) .nil)) G K
   | _, _, .contract q m k n, .cons a (.cons b .nil), ct, G, K =>
-    backK f a (.op (.contract q m n k)
-        (.cons ct (.cons (.op (.transpose q k n) (.cons (b.rename f) .nil)) .nil))) G fun h G1 =>
-      backK (fun y => h (f y)) b ((Expr.op (.contract q k m n)
-          (.cons (.op (.transpose q m k) (.cons (a.rename f) .nil)) (.cons ct .nil))).rename h) G1
+    backK f a (pullContractLeft q m k n (b.rename f) ct) G fun h G1 =>
+      backK (fun y => h (f y)) b ((pullContractRight q m k n (a.rename f) ct).rename h) G1
         fun h' G2 => K (fun z => h' (h z)) G2
   | _, _, .transpose q s t, .cons a .nil, ct, G, K =>
     backK f a (.op (.transpose q t s) (.cons ct .nil)) G K
