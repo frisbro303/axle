@@ -81,101 +81,53 @@ theorem divide_twice {Γ : Ctx} (ρ : Env Γ) {s : Shape} (b : Expr Γ s) (Y : V
     (h : (b.eval ρ).view = Y) (hY : View.AllNe Y) : ∀ i, BinaryFn.divide.Twice (b.eval ρ i) :=
   fun i => View.allNe_value _ (h ▸ hY) i
 
-section DiffAt2
+section DiffWith
 
-variable {Γ : Ctx} (ρ : Env Γ)
+variable (c : Smoothness) {Γ : Ctx} (ρ : Env Γ)
 
-theorem diffAt2_var {s : Shape} (x : Idx Γ (.tensor s)) : DiffAt2 ρ (Expr.var x) := trivial
+theorem diffWith_var {s : Shape} (x : Idx Γ (.tensor s)) : DiffWith c ρ (Expr.var x) := trivial
 
-theorem diffAt2_nullary {t : Shape} (o : FOp [] t) : DiffAt2 ρ (.op o .nil) := by
+theorem diffWith_nullary {t : Shape} (o : FOp [] t) : DiffWith c ρ (.op o .nil) := by
   cases o <;> trivial
 
-theorem diffAt2_unary (f : UnaryFn) (s : Shape) (a : Expr Γ s) (ha : DiffAt2 ρ a)
-    (hd : ∀ i, f.Twice (a.eval ρ i)) : DiffAt2 ρ (.op (.unary f s) (.cons a .nil)) := ⟨ha, hd⟩
+theorem diffWith_unary (f : UnaryFn) (s : Shape) (a : Expr Γ s) (ha : DiffWith c ρ a)
+    (hd : ∀ i, c.un f (a.eval ρ i)) : DiffWith c ρ (.op (.unary f s) (.cons a .nil)) := ⟨ha, hd⟩
 
-theorem diffAt2_unary_total (f : UnaryFn) (s : Shape) (a : Expr Γ s) (ha : DiffAt2 ρ a)
+theorem diffWith_unary_total (f : UnaryFn) (s : Shape) (a : Expr Γ s) (ha : DiffWith c ρ a)
     (hf : (f == .negate || f == .exponential) = true) :
-    DiffAt2 ρ (.op (.unary f s) (.cons a .nil)) :=
-  ⟨ha, fun _ => by cases f <;> simp at hf <;> trivial⟩
+    DiffWith c ρ (.op (.unary f s) (.cons a .nil)) :=
+  ⟨ha, fun _ => c.un_total f _ (by cases f <;> simp at hf <;> simp)⟩
 
-theorem diffAt2_binary (f : BinaryFn) (s : Shape) (a b : Expr Γ s) (ha : DiffAt2 ρ a)
-    (hb : DiffAt2 ρ b) (hd : ∀ i, f.Twice (b.eval ρ i)) :
-    DiffAt2 ρ (.op (.binary f s) (.cons a (.cons b .nil))) := ⟨ha, hb, hd⟩
+theorem diffWith_binary (f : BinaryFn) (s : Shape) (a b : Expr Γ s) (ha : DiffWith c ρ a)
+    (hb : DiffWith c ρ b) (hd : ∀ i, c.bin f (a.eval ρ i) (b.eval ρ i)) :
+    DiffWith c ρ (.op (.binary f s) (.cons a (.cons b .nil))) := ⟨ha, hb, hd⟩
 
-theorem diffAt2_binary_total (f : BinaryFn) (s : Shape) (a b : Expr Γ s) (ha : DiffAt2 ρ a)
-    (hb : DiffAt2 ρ b) (hf : (f != .divide) = true) :
-    DiffAt2 ρ (.op (.binary f s) (.cons a (.cons b .nil))) :=
-  ⟨ha, hb, fun _ => by cases f <;> simp at hf <;> trivial⟩
+theorem diffWith_binary_total (f : BinaryFn) (s : Shape) (a b : Expr Γ s) (ha : DiffWith c ρ a)
+    (hb : DiffWith c ρ b) (hf : (f != .divide) = true) :
+    DiffWith c ρ (.op (.binary f s) (.cons a (.cons b .nil))) :=
+  ⟨ha, hb, fun _ => c.bin_total f _ _ fun h => by simp [h] at hf⟩
 
-theorem diffAt2_broadcast (p t : Shape) (a : Expr Γ t) (ha : DiffAt2 ρ a) :
-    DiffAt2 ρ (.op (.broadcast p t) (.cons a .nil)) := ha
+theorem diffWith_broadcast (p t : Shape) (a : Expr Γ t) (ha : DiffWith c ρ a) :
+    DiffWith c ρ (.op (.broadcast p t) (.cons a .nil)) := ha
 
-theorem diffAt2_contract (q m k n : Shape) (a : Expr Γ (q ++ (m ++ k))) (b : Expr Γ (q ++ (k ++ n)))
-    (ha : DiffAt2 ρ a) (hb : DiffAt2 ρ b) :
-    DiffAt2 ρ (.op (.contract q m k n) (.cons a (.cons b .nil))) := ⟨ha, hb⟩
+theorem diffWith_contract (q m k n : Shape) (a : Expr Γ (q ++ (m ++ k)))
+    (b : Expr Γ (q ++ (k ++ n))) (ha : DiffWith c ρ a) (hb : DiffWith c ρ b) :
+    DiffWith c ρ (.op (.contract q m k n) (.cons a (.cons b .nil))) := ⟨ha, hb⟩
 
-theorem diffAt2_transpose (q s t : Shape) (a : Expr Γ (q ++ (s ++ t))) (ha : DiffAt2 ρ a) :
-    DiffAt2 ρ (.op (.transpose q s t) (.cons a .nil)) := ha
+theorem diffWith_transpose (q s t : Shape) (a : Expr Γ (q ++ (s ++ t))) (ha : DiffWith c ρ a) :
+    DiffWith c ρ (.op (.transpose q s t) (.cons a .nil)) := ha
 
-theorem diffAt2_sum (s t : Shape) (a : Expr Γ (s ++ t)) (ha : DiffAt2 ρ a) :
-    DiffAt2 ρ (.op (.sum s t) (.cons a .nil)) := ha
+theorem diffWith_sum (s t : Shape) (a : Expr Γ (s ++ t)) (ha : DiffWith c ρ a) :
+    DiffWith c ρ (.op (.sum s t) (.cons a .nil)) := ha
 
-theorem diffAt2_reshape (s t : Shape) (h : s.size = t.size) (a : Expr Γ s) (ha : DiffAt2 ρ a) :
-    DiffAt2 ρ (.op (.reshape s t h) (.cons a .nil)) := ha
+theorem diffWith_reshape (s t : Shape) (h : s.size = t.size) (a : Expr Γ s)
+    (ha : DiffWith c ρ a) : DiffWith c ρ (.op (.reshape s t h) (.cons a .nil)) := ha
 
-theorem diffAt2_share {s t : Shape} (v : Expr Γ t) (body : Expr (.tensor t :: Γ) s)
-    (hv : DiffAt2 ρ v) (hb : DiffAt2 (v.eval ρ, ρ) body) : DiffAt2 ρ (.share v body) := ⟨hv, hb⟩
+theorem diffWith_share {s t : Shape} (v : Expr Γ t) (body : Expr (.tensor t :: Γ) s)
+    (hv : DiffWith c ρ v) (hb : DiffWith c (v.eval ρ, ρ) body) : DiffWith c ρ (.share v body) :=
+  ⟨hv, hb⟩
 
-end DiffAt2
-
-section DiffAt
-
-variable {Γ : Ctx} (ρ : Env Γ)
-
-theorem diffAt_var {s : Shape} (x : Idx Γ (.tensor s)) : DiffAt ρ (Expr.var x) := trivial
-
-theorem diffAt_nullary {t : Shape} (o : FOp [] t) : DiffAt ρ (.op o .nil) := by
-  cases o <;> trivial
-
-theorem diffAt_unary (f : UnaryFn) (s : Shape) (a : Expr Γ s) (ha : DiffAt ρ a)
-    (hd : ∀ i, DifferentiableAt ℝ f.eval (a.eval ρ i)) :
-    DiffAt ρ (.op (.unary f s) (.cons a .nil)) := ⟨ha, hd⟩
-
-theorem diffAt_unary_total (f : UnaryFn) (s : Shape) (a : Expr Γ s) (ha : DiffAt ρ a)
-    (hf : (f == .negate || f == .exponential) = true) :
-    DiffAt ρ (.op (.unary f s) (.cons a .nil)) :=
-  ⟨ha, fun _ => f.differentiableAt_iff.2 fun h => by
-    rcases h with rfl | rfl | rfl <;> simp at hf⟩
-
-theorem diffAt_binary (f : BinaryFn) (s : Shape) (a b : Expr Γ s) (ha : DiffAt ρ a) (hb : DiffAt ρ b)
-    (hd : ∀ i, DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2) (a.eval ρ i, b.eval ρ i)) :
-    DiffAt ρ (.op (.binary f s) (.cons a (.cons b .nil))) := ⟨ha, hb, hd⟩
-
-theorem diffAt_binary_total (f : BinaryFn) (s : Shape) (a b : Expr Γ s) (ha : DiffAt ρ a)
-    (hb : DiffAt ρ b) (hf : (f != .divide) = true) :
-    DiffAt ρ (.op (.binary f s) (.cons a (.cons b .nil))) :=
-  ⟨ha, hb, fun _ => f.differentiableAt_iff.2 fun h => by simp [h] at hf⟩
-
-theorem diffAt_broadcast (p t : Shape) (a : Expr Γ t) (ha : DiffAt ρ a) :
-    DiffAt ρ (.op (.broadcast p t) (.cons a .nil)) := ha
-
-theorem diffAt_contract (q m k n : Shape) (a : Expr Γ (q ++ (m ++ k))) (b : Expr Γ (q ++ (k ++ n)))
-    (ha : DiffAt ρ a) (hb : DiffAt ρ b) :
-    DiffAt ρ (.op (.contract q m k n) (.cons a (.cons b .nil))) := ⟨ha, hb⟩
-
-theorem diffAt_transpose (q s t : Shape) (a : Expr Γ (q ++ (s ++ t))) (ha : DiffAt ρ a) :
-    DiffAt ρ (.op (.transpose q s t) (.cons a .nil)) := ha
-
-theorem diffAt_sum (s t : Shape) (a : Expr Γ (s ++ t)) (ha : DiffAt ρ a) :
-    DiffAt ρ (.op (.sum s t) (.cons a .nil)) := ha
-
-theorem diffAt_reshape (s t : Shape) (h : s.size = t.size) (a : Expr Γ s) (ha : DiffAt ρ a) :
-    DiffAt ρ (.op (.reshape s t h) (.cons a .nil)) := ha
-
-theorem diffAt_share {s t : Shape} (v : Expr Γ t) (body : Expr (.tensor t :: Γ) s) (hv : DiffAt ρ v)
-    (hb : DiffAt (v.eval ρ, ρ) body) : DiffAt ρ (.share v body) := ⟨hv, hb⟩
-
-end DiffAt
+end DiffWith
 
 theorem normSq_nonneg {n : ℕ} (x : Fin n → ℝ) : 0 ≤ normSq x := by
   simp only [normSq, dotProduct]
