@@ -11,6 +11,7 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
 | `f.run_computes` | `f.program` computes `f`, checked by Lean's kernel |
 | `f.run_spec` | what `f.run` returns is `f`, from Axle's [axioms](trust.md) |
 | `f.compiles` | `f.program` compiles, so `f.run` reaches XLA, checked by Lean's kernel |
+| `f.certified` | `f.program` compiles and uses only the operations whose axioms `f.run_spec` rests on, checked by Lean's kernel, which evaluates the program once for both |
 
 `f.run` computes in `f32`, or in `f64` for `f64` tensors or with `f.run (ft := .f64)`.
 

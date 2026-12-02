@@ -42,7 +42,7 @@ jobs:
       - name: Fetch prebuilt Mathlib, and build Axle
         run: |
           lake exe cache get
-          lake build Axle
+          lake build Axle Tests.Reference
 
       - uses: typst-community/setup-typst@v5
         with:

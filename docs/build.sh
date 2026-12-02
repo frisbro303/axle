@@ -10,5 +10,6 @@ for diagram in lowering layers; do
       docs/diagrams/render.typ "docs/src/diagrams/$diagram-$palette.svg"
   done
 done
+lake build Tests.Reference
 lake env lean docs/generate.lean
 mdbook build docs

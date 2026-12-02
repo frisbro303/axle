@@ -27,7 +27,7 @@ check is never edited to make it pass. A change to one is declared with `Checks:
 | Lean and C files have no plain comments. | `Tests/NoComments.lean`, the pre-commit hook | build, commit |
 | Every definition has a docstring. | `Tests/Docs.lean` | build |
 | Tests have no side effects. No test writes, moves or removes a file. | `Tests/Hygiene.lean`, and a check that the working tree is unchanged after the tests | build, CI |
-| The reference lists every declaration users see. | `docs/generate.lean` | CI |
+| The reference lists every declaration users see. | `Tests/Reference.lean` | build |
 | `AGENTS.md` is the documentation as generated, never edited by hand. | a check that generating it again changes nothing | CI |
 | The documentation's generator writes only `docs/`, `AGENTS.md`, `CONTRIBUTING.md` and `README.md`. | `docs/generate.lean`, and a check of what changed when it ran | CI |
 | The documentation's examples compile. | the Checks workflow | CI |

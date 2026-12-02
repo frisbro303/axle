@@ -57,8 +57,8 @@ open scoped Matrix
   (`Body`, with the `let`s in front of the tuple shared by all of them).
 - `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out, or a tuple of tensors), `f.stablehlo`,
   `f.program`, `f.run_computes` (the program is `f`, standard axioms only), `f.run_spec` (what
-  `f.run` returns is `f`, from Axle's axioms) and `f.compiles` (`f.run` does not fail before
-  reaching XLA).
+  `f.run` returns is `f`, from Axle's axioms), `f.compiles` (`f.run` does not fail before
+  reaching XLA) and `f.certified` (what the kernel evaluates the program once for, both of these).
 - `Tensor s ft` has `Tensor.ofList`, `fill`, `ofFn`, `toList` and `get`, and is `f32` by default.
 - Functions over `ℝ` do not run in Lean. `f.run` only works in the built library or tests, not in
   a scratch file.
@@ -91,7 +91,9 @@ open scoped Matrix
 - Generate many outputs in one Lean run, not one process each, since each run loads Mathlib.
 - `docs/build.sh` builds the site into `site/` with mdBook, rendering the diagrams with Typst, after
   `lake env lean docs/generate.lean`, which writes `docs/src/reference.md`, `docs/src/axioms.md` and
-  this file.
+  this file. What the reference lists is in `Tests/Reference.lean`, which the build checks is
+  complete. Build it first (`lake build Tests.Reference`). A helper in a module users work with is
+  `private`.
 - `lake env leanchecker <Module>` replays a module through the kernel, as CI does.
 
 ## Invariants
@@ -236,6 +238,7 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
 | `f.run_computes` | `f.program` computes `f`, checked by Lean's kernel |
 | `f.run_spec` | what `f.run` returns is `f`, from Axle's [axioms](https://frisbro303.github.io/axle/trust.html) |
 | `f.compiles` | `f.program` compiles, so `f.run` reaches XLA, checked by Lean's kernel |
+| `f.certified` | `f.program` compiles and uses only the operations whose axioms `f.run_spec` rests on, checked by Lean's kernel, which evaluates the program once for both |
 
 `f.run` computes in `f32`, or in `f64` for `f64` tensors or with `f.run (ft := .f64)`.
 
@@ -749,7 +752,7 @@ check is never edited to make it pass. A change to one is declared with `Checks:
 | Lean and C files have no plain comments. | `Tests/NoComments.lean`, the pre-commit hook | build, commit |
 | Every definition has a docstring. | `Tests/Docs.lean` | build |
 | Tests have no side effects. No test writes, moves or removes a file. | `Tests/Hygiene.lean`, and a check that the working tree is unchanged after the tests | build, CI |
-| The reference lists every declaration users see. | `docs/generate.lean` | CI |
+| The reference lists every declaration users see. | `Tests/Reference.lean` | build |
 | `AGENTS.md` is the documentation as generated, never edited by hand. | a check that generating it again changes nothing | CI |
 | The documentation's generator writes only `docs/`, `AGENTS.md`, `CONTRIBUTING.md` and `README.md`. | `docs/generate.lean`, and a check of what changed when it ran | CI |
 | The documentation's examples compile. | the Checks workflow | CI |

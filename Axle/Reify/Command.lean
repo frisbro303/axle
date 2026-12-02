@@ -11,6 +11,9 @@ matrices, and compiles it for XLA. Besides `f` itself, it declares
   (`Axle/Trusted/Axioms.lean`);
 * `f.compiles`, the theorem that `f.program` compiles in every float type, so `f.run` does not fail
   before reaching XLA;
+* `f.certified`, the theorem that `f.program` compiles and uses only operations of the kinds whose
+  axioms `f.run_spec` rests on (`Program.Certified`). The kernel evaluates the program once to check
+  it, and `f.compiles` and `f.run_spec` follow from it;
 * `f.run`, which runs `f.program` on XLA (`Program.run`, which runs the StableHLO that
   `Program.compile_meaning` proves computes the program);
 * `f.stablehlo`, the StableHLO module `f.run` runs.
@@ -23,7 +26,7 @@ namespace Axle.Reify
 open Lean Elab Command Meta Term
 
 /-- The axiom about a kind of operation, which proves that the kind is `OK`. -/
-def kindAxiom (k : Name) : MetaM Name := do
+private def kindAxiom (k : Name) : MetaM Name := do
   let table : List (Name × Name) :=
     [(``StableHLO.OpKind.constant, ``StableHLO.spec_constant),
      (``StableHLO.OpKind.iota, ``StableHLO.spec_iota),
@@ -48,18 +51,24 @@ def kindAxiom (k : Name) : MetaM Name := do
 
 /-- The kinds in `ks` as the bits of a number, bit `i` for the `i`-th kind, so that the kernel
 computes them as one literal. -/
-def kindsMask (ks : List StableHLO.OpKind) : Nat :=
+private def kindsMask (ks : List StableHLO.OpKind) : Nat :=
   ks.foldl (fun m k => m ||| (1 <<< k.ctorIdx)) 0
 
-/-- The kinds in the list `ks`, as the names of their constructors, computed by the kernel. -/
-def listKinds (ks : Lean.Expr) : MetaM (List Name) := do
-  let .lit (.natVal m) ← kernelWhnf (mkApp (Lean.mkConst ``kindsMask) ks)
-    | throwError "the kinds of a program did not evaluate to a number"
+/-- What `Program.Certified` asks of `P`, as one number: the kinds of its operations, as bits, and
+whether it compiles, in the lowest bit. -/
+private def summary {ins outs : List Shape} (P : Program ins outs) : Nat :=
+  kindsMask P.body.kinds <<< 1 ||| bif P.Bound then 1 else 0
+
+/-- The kinds of the operations of the program `P`, as the names of their constructors, and whether
+it compiles, computed by the kernel in one evaluation. -/
+private def summarize (ins outs P : Lean.Expr) : MetaM (List Name × Bool) := do
+  let .lit (.natVal m) ← kernelWhnf (mkApp3 (Lean.mkConst ``summary) ins outs P)
+    | throwError "the summary of a program did not evaluate to a number"
   let ctors := (← getConstInfoInduct ``StableHLO.OpKind).ctors
-  return (ctors.zipIdx.filter fun (_, i) => m.testBit i).map (·.1)
+  return ((ctors.zipIdx.filter fun (_, i) => m.testBit (i + 1)).map (·.1), m.testBit 0)
 
 /-- A proof that the kinds `ks` are `OK` (`KindsOK`), from their axioms only. -/
-def kindsOKProof : List Name → MetaM Lean.Expr
+private def kindsOKProof : List Name → MetaM Lean.Expr
   | [] => return Lean.mkConst ``KindsOK.nil
   | k :: ks => do
     let ksE ← mkListLit (Lean.mkConst ``StableHLO.OpKind) (ks.map Lean.mkConst)
@@ -70,13 +79,14 @@ def kindsOKProof : List Name → MetaM Lean.Expr
 syntax (name := jitAttr) "jit" : attr
 
 /-- Whether the declaration `stx` has the attribute `@[jit]`. -/
-def hasJit (stx : Syntax) : Bool :=
+private def hasJit (stx : Syntax) : Bool :=
   let attrsOpt := stx[0][1]
   !attrsOpt.isNone && attrsOpt[0][1].getSepArgs.any (·[1].getKind == ``jitAttr)
 
 /-- `@[jit] def f …`, with `tactic` the proofs of `differentiable_by`, if any: `f`, and
-`f.program`, `f.run_computes`, `f.run_spec`, `f.compiles`, `f.run` and `f.stablehlo`. -/
-def jitDecl (stx : Syntax) (tactic : Option Syntax) : CommandElabM Unit := do
+`f.program`, `f.run_computes`, `f.certified`, `f.run_spec`, `f.compiles`, `f.run` and
+`f.stablehlo`. -/
+private def jitDecl (stx : Syntax) (tactic : Option Syntax) : CommandElabM Unit := do
   let mods := stx[0]
   let attrs := mods[1][0]
   let insts := attrs[1].getSepArgs
@@ -108,37 +118,38 @@ def jitDecl (stx : Syntax) (tactic : Option Syntax) : CommandElabM Unit := do
     addDocStringCore (name `run_computes)
       s!"`{declName}.program` computes `{declName}`: checked by Lean's kernel when `@[jit]` declares it."
     let ftTy := Lean.mkConst ``StableHLO.FloatType
+    let (ins, out, prog) := (pTy.getArg! 0, pTy.getArg! 1, Lean.mkConst (name `program))
+    let (ks, bound) ← summarize ins out prog
+    unless bound do
+      throwError "`@[jit]` built a program for `{declName}` that does not compile: it has a loop of 2³¹ steps or more"
+    let ksE ← mkListLit (Lean.mkConst ``StableHLO.OpKind) (ks.map Lean.mkConst)
+    let certified := mkApp4 (Lean.mkConst ``Program.Certified) ins out ksE prog
+    let certifiedTy ← mkEq certified (Lean.mkConst ``Bool.true)
+    let certifiedName := name `certified
+    let certifiedPf ← mkExpectedTypeHint (← mkEqRefl (Lean.mkConst ``Bool.true)) certifiedTy
+    try addDecl <| .thmDecl { name := certifiedName, levelParams := [], type := certifiedTy, value := certifiedPf }
+    catch ex => internal m!"Lean's kernel rejected the kinds of the program:{indentD ex.toMessageData}"
+    addDocStringCore certifiedName
+      s!"`{declName}.program` compiles, and uses only operations of the kinds whose axioms `{declName}.run_spec` rests on: checked by Lean's kernel, which evaluates the program once."
+    let hcert := Lean.mkConst certifiedName
     let runSpec ← withLocalDeclD `ft ftTy fun ft => do
-      let lhs := mkApp4 (Lean.mkConst ``Program.xla) (pTy.getArg! 0) (pTy.getArg! 1) ft (Lean.mkConst (name `program))
+      let lhs := mkApp4 (Lean.mkConst ``Program.xla) ins out ft prog
       mkForallFVars #[ft] (← mkEq lhs g)
     let runSpecPf ← withLocalDeclD `ft ftTy fun ft => do
-      let (ins, out, prog) := (pTy.getArg! 0, pTy.getArg! 1, Lean.mkConst (name `program))
-      let xlaEq ← try
-          let body := mkApp3 (Lean.mkConst ``Program.body) ins out prog
-          let ctx ← mkAppM ``List.map #[Lean.mkConst ``Kind.tensor, ins]
-          let kindsE := mkApp3 (Lean.mkConst ``Body.kinds) ctx out body
-          let ks ← listKinds kindsE
-          let ksE ← mkListLit (Lean.mkConst ``StableHLO.OpKind) (ks.map Lean.mkConst)
-          let hd ← kindsOKProof ks
-          let containsE ← withLocalDeclD `k (Lean.mkConst ``StableHLO.OpKind) fun k => do
-            mkLambdaFVars #[k] (← mkAppM ``List.contains #[ksE, k])
-          let allE ← mkAppM ``List.all #[kindsE, containsE]
-          let hall ← mkExpectedTypeHint (← mkEqRefl (Lean.mkConst ``Bool.true))
-            (← mkEq allE (Lean.mkConst ``Bool.true))
-          let hk ← mkAppM ``KindsOK.of_all #[hd, hall]
-          pure (mkAppN (Lean.mkConst ``Program.xla_eq_kinds) #[ins, out, ft, prog, hk])
-        catch ex => internal m!"the proof that XLA computes the program, from the axioms of its operations, failed:{indentD ex.toMessageData}"
+      let hk := mkAppN (Lean.mkConst ``Program.Certified.kindsOK) #[ins, out, ksE, prog,
+        ← kindsOKProof ks, hcert]
+      let xlaEq := mkAppN (Lean.mkConst ``Program.xla_eq_kinds) #[ins, out, ft, prog, hk]
       mkLambdaFVars #[ft] (← mkEqTrans xlaEq (Lean.mkConst (name `run_computes)))
-    addDecl <| .thmDecl { name := name `run_spec, levelParams := [], type := runSpec, value := runSpecPf }
+    try addDecl <| .thmDecl { name := name `run_spec, levelParams := [], type := runSpec, value := runSpecPf }
+    catch ex => internal m!"the proof that XLA computes the program, from the axioms of its operations, failed:{indentD ex.toMessageData}"
     addDocStringCore (name `run_spec)
       s!"**What runs computes `{declName}`**: in every float type, what `{declName}.run` returns is `{declName}`, on exact values. It rests on Axle's axioms, which `#print axioms` lists."
-    let compilesPf := mkApp4 (Lean.mkConst ``Program.compile_isSome) (pTy.getArg! 0) (pTy.getArg! 1)
-      (Lean.mkConst (name `program)) (← mkEqRefl (Lean.mkConst ``Bool.true))
+    let compilesPf := mkApp4 (Lean.mkConst ``Program.compile_isSome) ins out prog
+      (mkAppN (Lean.mkConst ``Program.Certified.bound) #[ins, out, ksE, prog, hcert])
     let compilesPf ← withLocalDeclD `ft ftTy fun ft => do mkLambdaFVars #[ft] (mkApp compilesPf ft)
     let compilesTy ← inferType compilesPf
     let compilesName := name `compiles
-    try addDecl <| .thmDecl { name := compilesName, levelParams := [], type := compilesTy, value := compilesPf }
-    catch _ => throwError "`@[jit]` built a program for `{declName}` that does not compile: it has a loop of 2³¹ steps or more"
+    addDecl <| .thmDecl { name := compilesName, levelParams := [], type := compilesTy, value := compilesPf }
     addDocStringCore compilesName
       s!"**`{declName}` compiles**: in every float type, `{declName}.program` compiles to StableHLO, so `{declName}.run` runs it rather than failing."
   let root (s : Name) := mkIdent (`_root_ ++ name s)
@@ -153,10 +164,10 @@ def jitDecl (stx : Syntax) (tactic : Option Syntax) : CommandElabM Unit := do
         String :=
       _root_.Axle.Program.stablehlo (ft := $ft) $(root `program)))
 
-/-- `@[jit] def f …`: `f`, and `f.program`, `f.run_computes`, `f.run_spec`, `f.compiles`, `f.run`
-and `f.stablehlo`. -/
+/-- `@[jit] def f …`: `f`, and `f.program`, `f.run_computes`, `f.certified`, `f.run_spec`,
+`f.compiles`, `f.run` and `f.stablehlo`. -/
 @[command_elab Lean.Parser.Command.declaration]
-def elabJitDecl : CommandElab := fun stx => do
+private def elabJitDecl : CommandElab := fun stx => do
   unless hasJit stx do throwUnsupportedSyntax
   jitDecl stx none
 
@@ -166,7 +177,7 @@ syntax (name := jitDifferentiable) declModifiers "def " declId optDeclSig declVa
   "differentiable_by " Lean.Parser.Tactic.tacticSeq : command
 
 @[command_elab jitDifferentiable, inherit_doc jitDifferentiable]
-def elabJitDifferentiable : CommandElab := fun stx => do
+private def elabJitDifferentiable : CommandElab := fun stx => do
   let decl := mkNode ``Lean.Parser.Command.declaration
     #[stx[0], mkNode ``Lean.Parser.Command.definition #[stx[1], stx[2], stx[3], stx[4], mkNullNode]]
   unless hasJit decl do

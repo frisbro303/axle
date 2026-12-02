@@ -57,8 +57,8 @@ open scoped Matrix
   (`Body`, with the `let`s in front of the tuple shared by all of them).
 - `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out, or a tuple of tensors), `f.stablehlo`,
   `f.program`, `f.run_computes` (the program is `f`, standard axioms only), `f.run_spec` (what
-  `f.run` returns is `f`, from Axle's axioms) and `f.compiles` (`f.run` does not fail before
-  reaching XLA).
+  `f.run` returns is `f`, from Axle's axioms), `f.compiles` (`f.run` does not fail before
+  reaching XLA) and `f.certified` (what the kernel evaluates the program once for, both of these).
 - `Tensor s ft` has `Tensor.ofList`, `fill`, `ofFn`, `toList` and `get`, and is `f32` by default.
 - Functions over `ℝ` do not run in Lean. `f.run` only works in the built library or tests, not in
   a scratch file.
@@ -91,7 +91,9 @@ open scoped Matrix
 - Generate many outputs in one Lean run, not one process each, since each run loads Mathlib.
 - `docs/build.sh` builds the site into `site/` with mdBook, rendering the diagrams with Typst, after
   `lake env lean docs/generate.lean`, which writes `docs/src/reference.md`, `docs/src/axioms.md` and
-  this file.
+  this file. What the reference lists is in `Tests/Reference.lean`, which the build checks is
+  complete. Build it first (`lake build Tests.Reference`). A helper in a module users work with is
+  `private`.
 - `lake env leanchecker <Module>` replays a module through the kernel, as CI does.
 
 ## Invariants

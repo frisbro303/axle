@@ -188,6 +188,22 @@ theorem Program.xla_eq_kinds {ins outs : List Shape} (ft : FloatType) (P : Progr
       ofVals_toVals]
   · rfl
 
+/-- **What `@[jit]` checks of a program by evaluating it once**: that it compiles (`Bound`), and
+that each of its operations is of one of the kinds `ks`. The kernel checks it in `f.certified`, and
+`f.compiles` and `f.run_spec` follow from it. -/
+def Program.Certified {ins outs : List Shape} (ks : List OpKind) (P : Program ins outs) : Bool :=
+  P.Bound && P.body.kinds.all ks.contains
+
+theorem Program.Certified.bound {ins outs : List Shape} {ks : List OpKind} {P : Program ins outs}
+    (h : P.Certified ks = true) : P.Bound = true := by
+  simp only [Program.Certified, Bool.and_eq_true] at h
+  exact h.1
+
+theorem Program.Certified.kindsOK {ins outs : List Shape} {ks : List OpKind} {P : Program ins outs}
+    (hk : KindsOK ks) (h : P.Certified ks = true) : KindsOK P.body.kinds := by
+  simp only [Program.Certified, Bool.and_eq_true] at h
+  exact KindsOK.of_all hk h.2
+
 /-! ## Running -/
 
 /-- Functions of tensors of shapes `ins`, taking them one by one: `G` is
