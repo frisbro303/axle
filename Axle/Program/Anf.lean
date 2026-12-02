@@ -9,8 +9,8 @@ this form each is a variable, so they read it rather than compute it again. Thei
 grow in proportion to the function's, as a chain of `n` operations would otherwise be computed
 `n` times over.
 
-`Expr.anf_eval` proves the program computes the same function, and `Supported.anf` and
-`DiffWith.anf` that it is still differentiated, under the same conditions. -/
+`Expr.anf_eval` proves the program computes the same function, and `DiffWith.anf` that it is
+still differentiable, under the same conditions. -/
 
 namespace Axle
 
@@ -145,79 +145,6 @@ theorem Expr.anf_eval {Γ : Ctx} (ρ : Env Γ) {s : Shape} (e : Expr Γ s) : e.a
   anfK_eval (Rename.Agrees.id ρ) e _ id fun _ _ _ _ => rfl
 
 /-! ## Still differentiated -/
-
-mutual
-
-theorem Supported.rename {Γ Δ : Ctx} (f : Rename Γ Δ) : {s : Shape} → (e : Expr Γ s) →
-    Supported e = true → Supported (e.rename f) = true
-  | _, .var _, _ => rfl
-  | _, .op _ args, h => SupportedArgs.rename f args h
-  | _, .index .., h => h
-  | _, .share v body, h => by
-    simp only [Supported, Bool.and_eq_true] at h
-    show (Supported (v.rename f) && Supported (body.rename (Rename.lift f))) = true
-    rw [Supported.rename f v h.1, Supported.rename _ body h.2]
-    rfl
-  | _, .loop .., h => h
-
-theorem SupportedArgs.rename {Γ Δ : Ctx} (f : Rename Γ Δ) : {ss : List Shape} → (es : Exprs Γ ss) →
-    SupportedArgs es = true → SupportedArgs (es.rename f) = true
-  | _, .nil, _ => rfl
-  | _, .cons e es, h => by
-    simp only [SupportedArgs, Bool.and_eq_true] at h
-    show (Supported (e.rename f) && SupportedArgs (es.rename f)) = true
-    rw [Supported.rename f e h.1, SupportedArgs.rename f es h.2]
-    rfl
-
-end
-
-theorem Supported.bindAtom {Δ : Ctx} {t r : Shape} (a : Expr Δ t)
-    (body : ∀ {Δ' : Ctx}, Rename Δ Δ' → Idx Δ' (.tensor t) → Expr Δ' r) (ha : Supported a = true)
-    (h : ∀ {Δ' : Ctx} (g : Rename Δ Δ') (y : Idx Δ' (.tensor t)), Supported (body g y) = true) :
-    Supported (bindAtom a body) = true := by
-  have hs : (Supported a && Supported (body .there .here)) = true := by rw [ha, h]; rfl
-  cases a with
-  | var y => exact h _ y
-  | op => exact hs
-  | index => exact hs
-  | share => exact hs
-  | loop => exact hs
-
-mutual
-
-theorem Supported.anfK {Γ Δ : Ctx} {r : Shape} (f : Rename Γ Δ) : {s : Shape} → (e : Expr Γ s) →
-    (k : AnfK Δ s r) → Supported e = true →
-    (∀ {Δ' : Ctx} (g : Rename Δ Δ') (a : Expr Δ' s), Supported a = true → Supported (k g a) = true) →
-    Supported (anfK f e k) = true
-  | _, .var _, _, _, hk => hk _ _ rfl
-  | _, .op _ .nil, _, _, hk => hk _ _ rfl
-  | _, .op o (.cons a as), _, h, hk => SupportedArgs.anfArgs f (.cons a as) _ h fun g xs hx => by
-    simp only [Supported, Bool.and_eq_true]
-    exact ⟨hx, hk _ _ rfl⟩
-  | _, .share v body, _, h, hk => by
-    simp only [Supported, Bool.and_eq_true] at h
-    exact Supported.anfK f v _ h.1 fun g a ha => Supported.bindAtom a _ ha fun g2 y =>
-      Supported.anfK _ body _ h.2 fun g' b hb => hk _ b hb
-  | _, .index .., _, h, _ => by simp [Supported] at h
-  | _, .loop .., _, h, _ => by simp [Supported] at h
-
-theorem SupportedArgs.anfArgs {Γ Δ : Ctx} {r : Shape} (f : Rename Γ Δ) : {ss : List Shape} →
-    (es : Exprs Γ ss) → (k : AnfArgsK Δ ss r) → SupportedArgs es = true →
-    (∀ {Δ' : Ctx} (g : Rename Δ Δ') (xs : Exprs Δ' ss), SupportedArgs xs = true →
-      Supported (k g xs) = true) →
-    Supported (Axle.anfArgs f es k) = true
-  | _, .nil, _, _, hk => hk _ _ rfl
-  | _, .cons e es, _, h, hk => by
-    simp only [SupportedArgs, Bool.and_eq_true] at h
-    exact Supported.anfK f e _ h.1 fun g a ha => SupportedArgs.anfArgs _ es _ h.2 fun g' xs hx =>
-      hk _ _ (by simp only [SupportedArgs, Bool.and_eq_true]; exact ⟨Supported.rename g' a ha, hx⟩)
-
-end
-
-/-- **Sharing every intermediate value keeps a program supported.** -/
-theorem Supported.anf {Γ : Ctx} {s : Shape} (e : Expr Γ s) (h : Supported e = true) :
-    Supported e.anf = true :=
-  Supported.anfK _ e _ h fun _ _ ha => ha
 
 /-- Every expression of `es` has what `c` asks at its inputs. -/
 def DiffWithArgs (c : Smoothness) {Γ : Ctx} (ρ : Env Γ) : {ss : List Shape} → Exprs Γ ss → Prop

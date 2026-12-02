@@ -9,7 +9,7 @@ import Axle.Program.Grad
 
 /-! # The backward pass computes the gradient
 
-`back_spec`: for a program made of operations (`Supported`) whose operations are all
+`back_spec`: for a program made of operations and shared values whose operations are all
 differentiable at their inputs (`DiffAt`), each output coordinate has a derivative along a family of
 environments, and the backward pass computes the transpose of those derivatives: for every
 cotangent `ct` and direction `dw`, it adds `⟨ct, D dw⟩` to the pairing of the cotangents of the
@@ -658,18 +658,17 @@ mutual
 environments, for every program made of operations and shared values that are differentiable at
 their inputs. -/
 theorem back_spec : ∀ {Γ : Ctx} (F : Family W Γ) {t : Shape} (e : Expr Γ t),
-    Supported e = true → DiffAt (F.E F.w0) e → BackSpec F e
-  | _, _, _, .var y, _, _ => backSpec_var y
-  | _, F, _, .op o args, hs, hm => backOpSpec F o args (by simpa [Supported] using hs) hm
-  | _, _, _, .index .., hs, _ => by simp [Supported] at hs
-  | _, _, _, .loop .., hs, _ => by simp [Supported] at hs
-  | Γ, F, _, .share (t := t) v body, hs, hm => by
-    simp only [Supported, Bool.and_eq_true] at hs
-    obtain ⟨DV, hDV, hpV⟩ := back_spec F v hs.1 hm.1
+    DiffAt (F.E F.w0) e → BackSpec F e
+  | _, _, _, .var y, _ => backSpec_var y
+  | _, F, _, .op o args, hm => backOpSpec F o args hm
+  | _, _, _, .index .., hm => hm.elim
+  | _, _, _, .loop .., hm => hm.elim
+  | Γ, F, _, .share (t := t) v body, hm => by
+    obtain ⟨DV, hDV, hpV⟩ := back_spec F v hm.1
     let Dv : W →L[ℝ] Value t := ContinuousLinearMap.pi DV
     have hv : HasFDerivAt (fun w => v.eval (F.E w)) Dv F.w0 := hasFDerivAt_pi.2 fun i => hDV i
     let F' := F.extend (fun w => v.eval (F.E w)) Dv hv
-    obtain ⟨DB, hDB, hpB⟩ := back_spec F' body hs.2 hm.2
+    obtain ⟨DB, hDB, hpB⟩ := back_spec F' body hm.2
     refine ⟨DB, fun i => hDB i, ?_⟩
     intro Ξ f ρ hρ ct G r
     let ρ1 : Env (.tensor t :: Ξ) := ((v.rename f).eval ρ, ρ)
@@ -708,26 +707,24 @@ theorem back_spec : ∀ {Γ : Ctx} (F : Family W Γ) {t : Shape} (e : Expr Γ t)
 
 /-- The backward pass through an operation computes the transpose of its derivative. -/
 theorem backOpSpec : ∀ {Γ : Ctx} (F : Family W Γ) {ins : List Shape} {t : Shape} (o : FOp ins t)
-    (args : Exprs Γ ins), SupportedArgs args = true → DiffAtOp (F.E F.w0) o args →
+    (args : Exprs Γ ins), DiffAtOp (F.E F.w0) o args →
     BackSpec F (Expr.op o args)
-  | _, _, _, _, .const .., .nil, _, _ => backSpec_const _
-  | _, _, _, _, .eye _, .nil, _, _ => backSpec_const _
-  | _, F, _, _, .unary g _, .cons a .nil, hs, hm =>
-    backSpec_unary g a (back_spec F a (by simpa [SupportedArgs] using hs) hm.1) hm.2
-  | _, F, _, _, .binary g _, .cons a (.cons c .nil), hs, hm => by
-    simp only [SupportedArgs, Bool.and_true, Bool.and_eq_true] at hs
-    exact backSpec_binary g a c (back_spec F a hs.1 hm.1) (back_spec F c hs.2 hm.2.1) hm.2.2
-  | _, F, _, _, .broadcast p t, .cons a .nil, hs, hm =>
-    backSpec_broadcast p t a (back_spec F a (by simpa [SupportedArgs] using hs) hm)
-  | _, F, _, _, .contract q m k n, .cons a (.cons c .nil), hs, hm => by
-    simp only [SupportedArgs, Bool.and_true, Bool.and_eq_true] at hs
-    exact backSpec_contract q m k n a c (back_spec F a hs.1 hm.1) (back_spec F c hs.2 hm.2)
-  | _, F, _, _, .transpose q s t, .cons a .nil, hs, hm =>
-    backSpec_transpose q s t a (back_spec F a (by simpa [SupportedArgs] using hs) hm)
-  | _, F, _, _, .sum s t, .cons a .nil, hs, hm =>
-    backSpec_sum s t a (back_spec F a (by simpa [SupportedArgs] using hs) hm)
-  | _, F, _, _, .reshape s t h, .cons a .nil, hs, hm =>
-    backSpec_reshape s t h a (back_spec F a (by simpa [SupportedArgs] using hs) hm)
+  | _, _, _, _, .const .., .nil, _ => backSpec_const _
+  | _, _, _, _, .eye _, .nil, _ => backSpec_const _
+  | _, F, _, _, .unary g _, .cons a .nil, hm =>
+    backSpec_unary g a (back_spec F a hm.1) hm.2
+  | _, F, _, _, .binary g _, .cons a (.cons c .nil), hm => by
+    exact backSpec_binary g a c (back_spec F a hm.1) (back_spec F c hm.2.1) hm.2.2
+  | _, F, _, _, .broadcast p t, .cons a .nil, hm =>
+    backSpec_broadcast p t a (back_spec F a hm)
+  | _, F, _, _, .contract q m k n, .cons a (.cons c .nil), hm => by
+    exact backSpec_contract q m k n a c (back_spec F a hm.1) (back_spec F c hm.2)
+  | _, F, _, _, .transpose q s t, .cons a .nil, hm =>
+    backSpec_transpose q s t a (back_spec F a hm)
+  | _, F, _, _, .sum s t, .cons a .nil, hm =>
+    backSpec_sum s t a (back_spec F a hm)
+  | _, F, _, _, .reshape s t h, .cons a .nil, hm =>
+    backSpec_reshape s t h a (back_spec F a hm)
 
 end
 
@@ -752,10 +749,10 @@ theorem Cot.collect_here {Γ Ξ : Ctx} {sx : Shape} (G : Cot (.tensor sx :: Γ) 
 /-- **The backward pass computes the gradient** of a scalar program made of operations and shared
 values that are differentiable at their inputs, with respect to its innermost variable. -/
 theorem back_gradient {Γ : Ctx} {sx : Shape} {ρ : Env Γ} {v : Value sx} (e : Expr (.tensor sx :: Γ) [])
-    (hs : Supported e = true) (hm : DiffAt (v, ρ) e) :
+    (hm : DiffAt (v, ρ) e) :
     (back (fun y => y) .here e (.cst [] 1)).eval (v, ρ) =
       gradientOf (fun w => e.eval (w, ρ) ()) v := by
-  obtain ⟨D, hD, hp⟩ := back_spec (Family.single ρ v) e hs hm
+  obtain ⟨D, hD, hp⟩ := back_spec (Family.single ρ v) e hm
   funext i
   have hD0 : HasFDerivAt (fun w => e.eval ((w, ρ) : Env (.tensor sx :: Γ)) ()) (D ()) v := hD ()
   rw [gradientOf, hD0.fderiv]

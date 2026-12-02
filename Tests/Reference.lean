@@ -51,6 +51,7 @@ def sections : List (String × String × List Entry) :=
        ⟨``Axle.Expr.anf_eval, none⟩, ⟨``Axle.Expr.simp, none⟩, ⟨``Axle.Expr.simp_eval, none⟩,
        ⟨``Axle.back, none⟩,
        ⟨``Axle.back_gradient, none⟩, ⟨``Axle.tan, none⟩, ⟨``Axle.tan_spec, none⟩,
+       ⟨``Axle.gradE, none⟩, ⟨``Axle.gradE_eval, none⟩, ⟨``Axle.jvpE, none⟩, ⟨``Axle.jvpE_eval, none⟩,
        ⟨``Axle.DiffAt2, none⟩, ⟨``Axle.diffAt_back, none⟩, ⟨``Axle.diffAt_tan, none⟩,
        ⟨``Axle.DiffAt, none⟩,
        ⟨``Axle.StableHLO.UnaryFn.differentiableAt_iff, none⟩,

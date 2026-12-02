@@ -73,7 +73,7 @@ open scoped Matrix
 | `Axle/Trusted/Print` | programs as StableHLO text (trusted, core Lean only) |
 | `Axle/Trusted/Axioms.lean` | Axle's axioms: each operation, programs, XLA |
 | `Axle/Trusted/Runtime` | running on XLA through PJRT, and the C bridge (trusted) |
-| `Axle/Program` | programs (`Expr`, `Body`, `FOp`, `Program`), the compiler and `Expr.compile_spec`, every intermediate value shared (`Anf.lean`), simplifying (`Simp.lean`), the backward pass and `back_gradient`, the tangent and `tan_spec` (`Forward.lean`), second derivatives (`Second.lean`), `Program.run` and `Program.xla_eq` |
+| `Axle/Program` | programs (`Expr`, `Body`, `FOp`, `Program`), the compiler and `Expr.compile_spec`, every intermediate value shared (`Anf.lean`), simplifying (`Simp.lean`), the backward pass and `back_gradient`, the tangent and `tan_spec` (`Forward.lean`), second derivatives (`Second.lean`), `∇` and `jvp` compiled with `gradE_eval` and `jvpE_eval` (`Derivative.lean`), `Program.run` and `Program.xla_eq` |
 | `Axle/Reify` | notation, the reifier (one rule per construct, in `Structural.lean` for whole tensors and `Indexed.lean` under index variables, with lemmas in `Rules.lean`, dispatched by `Reify.lean`), `∇` and its conditions (`Differentiable.lean`), `@[jit]` (`Command.lean`) |
 | `Tests` | golden texts (`Ops`), runs on XLA (`Run`, `Jit`), and the checks |
 | `docs` | the pages (`src/*.md`) of the mdBook site, its diagrams in Typst, `agents.md`, `build.sh`, and `generate.lean`, which writes the reference, the axioms and `AGENTS.md` |
@@ -489,12 +489,10 @@ than computes them again. The backward pass computes the cotangents of all varia
 value once, so each value and each cotangent is computed once and the gradient's program grows with
 the function's. The
 proof takes the derivative along a family of environments, one variable for each value in scope.
-`@[jit]`
-checks that the function is made of operations and shared values, without loops (`Supported`),
-inside `f.run_computes`. That every
-operation is differentiable at its inputs (`DiffAt`) is proven per function, from goals in your
-terms that `positivity` or your `differentiable_by` proves, that every `|·|`, `Real.sqrt` and divisor
-is never zero.
+`gradE_eval` puts these together for the program `∇` compiles to. That every operation is
+differentiable at its inputs (`DiffAt`), which also says the function has no loop, is proven per
+function, from goals in your terms that `positivity` or your `differentiable_by` proves, that every
+`|·|`, `Real.sqrt` and divisor is never zero.
 
 `jvp f x v` compiles to the tangent of forward-mode differentiation (`tan`). `tan_spec` proves it
 computes Mathlib's derivative along `v`, under the same condition.
@@ -748,7 +746,7 @@ check is never edited to make it pass. A change to one is declared with `Checks:
 | No `unsafe`, `opaque` (so no `partial`), `@[extern]` or `@[implemented_by]` outside `Axle/Trusted/Runtime/`. | `Tests/Trust.lean`, `Tests/Hygiene.lean` | build |
 | Nothing skips checking. There is no `debug.skipKernelTC`, `maxHeartbeats`, disabled linter, `@[nolint]` or `#exit`. These leave no trace in the environment, so the source is read. | `Tests/Hygiene.lean` | build |
 | Lean's kernel accepts every module, replayed from scratch. | `leanchecker` | CI |
-| The statements of the guarantees are pinned. They are `Expr.compile_spec`, `Program.compile_meaning`, `Program.compile_isSome`, `Expr.simp_eval`, `Expr.vmap_eval`, `back_gradient`, `view_gradientOf`, `nabla_vector`, `grad_view`, `tan_spec`, `jvp_view`, `diffAt_back`, `diffAt_tan`, `meaning_eq`, every axiom, `Program.xla_eq`, `Program.xla_eq_kinds`, the definitions of `Program.meaning`, `Program.run` and `Program.xla`, and the theorems `@[jit]` declares. A failing proof is fixed, never its statement weakened. | `Tests/Statements.lean` | build |
+| The statements of the guarantees are pinned. They are `Expr.compile_spec`, `Program.compile_meaning`, `Program.compile_isSome`, `Expr.simp_eval`, `Expr.vmap_eval`, `back_gradient`, `gradE_eval`, `view_gradientOf`, `nabla_vector`, `grad_view`, `tan_spec`, `jvpE_eval`, `jvp_view`, `diffAt_back`, `diffAt_tan`, `meaning_eq`, every axiom, `Program.xla_eq`, `Program.xla_eq_kinds`, the definitions of `Program.meaning`, `Program.run` and `Program.xla`, and the theorems `@[jit]` declares. A failing proof is fixed, never its statement weakened. | `Tests/Statements.lean` | build |
 | Each guarantee uses only the axioms it should. | `Tests/Meaning.lean` | build |
 | The trusted base is exactly `Axle/Trusted/`, and no trusted layer depends on the rest. | `Tests/Architecture.lean` | build |
 | Each trusted file says what is trusted about it. | `Tests/Trust.lean` | build |
@@ -1294,8 +1292,7 @@ renames into those of `x` and `ct`: one sweep (`backK`) from no cotangents, read
 
 ```lean
 Axle.back_gradient {Γ : Ctx} {sx : Shape} {ρ : Env Γ} {v : Value sx}
-  (e : Expr (Kind.tensor sx :: Γ) []) (hs : Supported e = true)
-  (hm : DiffAt (v, ρ) e) :
+  (e : Expr (Kind.tensor sx :: Γ) []) (hm : DiffAt (v, ρ) e) :
   Expr.eval (v, ρ) (back (fun {k} y => y) Idx.here e (Expr.cst [] 1)) =
     gradientOf (fun w => Expr.eval (w, ρ) e ()) v
 ```
@@ -1312,7 +1309,8 @@ Axle.tan {Γ Δ : Ctx} (f : Rename Γ Δ)
 ```
 
 **The tangent of `e`**, given the tangents `T` of its variables, with `f` renaming its
-variables into theirs. Programs that are not made of operations alone (`Supported`) get `0`.
+variables into theirs. Loops, which are not differentiated, get `0`; `tan_spec` is about
+programs differentiable at their inputs (`DiffAt`), which have none.
 
 #### `Axle.tan_spec`
 
@@ -1323,14 +1321,59 @@ Axle.tan_spec {W : Type} [NormedAddCommGroup W] [NormedSpace ℝ W] {Γ Δ : Ctx
   (∀ {s : Shape} (y : Idx Γ (Kind.tensor s)),
       Expr.eval (F.E F.w0) (T y) = (F.D (f y)) dw) →
     ∀ {t : Shape} (e : Expr Γ t),
-      Supported e = true →
-        DiffAt (Env.pull (fun {k} => f) (F.E F.w0)) e →
-          TanSpec F (fun {k} => f) dw (fun {s} => T) e
+      DiffAt (Env.pull (fun {k} => f) (F.E F.w0)) e →
+        TanSpec F (fun {k} => f) dw (fun {s} => T) e
 ```
 
 **The tangent computes the derivative along the direction**, along every family of
 environments, for every program made of operations and shared values that are differentiable at
 their inputs, given that the tangents of its variables are their derivatives.
+
+#### `Axle.gradE`
+
+```lean
+Axle.gradE {Γ : Ctx} (s : Shape) (a : Expr Γ s)
+  (b : Expr (Kind.tensor s :: Γ) []) : Expr Γ s
+```
+
+`∇ f a` compiled: `a` shared, and the backward pass of `f`'s expression `b`, in which the shared
+`a` is the innermost variable, with every intermediate value shared (`Expr.anf`), simplified
+(`Expr.simp`).
+
+#### `Axle.gradE_eval`
+
+```lean
+Axle.gradE_eval {Γ : Ctx} (ρ : Env Γ) (s : Shape) (a : Expr Γ s)
+  (b : Expr (Kind.tensor s :: Γ) []) (hd : DiffAt (Expr.eval ρ a, ρ) b) :
+  Expr.eval ρ (gradE s a b) =
+    gradientOf (fun w => Expr.eval (w, ρ) b ()) (Expr.eval ρ a)
+```
+
+**`∇` compiled computes the gradient** of `b` in its innermost variable, at `a`, where `b`'s
+operations are differentiable at their inputs.
+
+#### `Axle.jvpE`
+
+```lean
+Axle.jvpE {Γ : Ctx} (s t : Shape) (a dv : Expr Γ s)
+  (b : Expr (Kind.tensor s :: Γ) t) : Expr Γ t
+```
+
+`jvp f a dv` compiled: `a` shared, and the tangent of `f`'s expression `b`, in which the shared
+`a` is the innermost variable, with every intermediate value shared (`Expr.anf`), along `dv`,
+simplified (`Expr.simp`).
+
+#### `Axle.jvpE_eval`
+
+```lean
+Axle.jvpE_eval {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s)
+  (b : Expr (Kind.tensor s :: Γ) t) (hd : DiffAt (Expr.eval ρ a, ρ) b) :
+  Expr.eval ρ (jvpE s t a dv b) =
+    (fderiv ℝ (fun w => Expr.eval (w, ρ) b) (Expr.eval ρ a)) (Expr.eval ρ dv)
+```
+
+**`jvp` compiled computes the derivative** of `b` in its innermost variable, at `a`, along
+`dv`, where `b`'s operations are differentiable at their inputs.
 
 #### `Axle.DiffAt2`
 
