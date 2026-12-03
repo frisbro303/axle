@@ -47,9 +47,9 @@ theorem diffWith_binary_total (f : BinaryFn) (s : Shape) (a b : Expr Γ s) (ha :
 theorem diffWith_broadcast (p t : Shape) (a : Expr Γ t) (ha : DiffWith c ρ a) :
     DiffWith c ρ (.op (.broadcast p t) (.cons a .nil)) := ha
 
-theorem diffWith_contract (q m k n : Shape) (a : Expr Γ (q ++ (m ++ k)))
-    (b : Expr Γ (q ++ (k ++ n))) (ha : DiffWith c ρ a) (hb : DiffWith c ρ b) :
-    DiffWith c ρ (.op (.contract q m k n) (.cons a (.cons b .nil))) := ⟨ha, hb⟩
+theorem diffWith_contract (q m k n : Shape) (lt rt : Bool) (a : Expr Γ (q ++ Shape.blocks lt m k))
+    (b : Expr Γ (q ++ Shape.blocks rt k n)) (ha : DiffWith c ρ a) (hb : DiffWith c ρ b) :
+    DiffWith c ρ (.op (.contract q m k n lt rt) (.cons a (.cons b .nil))) := ⟨ha, hb⟩
 
 theorem diffWith_transpose (q s t : Shape) (a : Expr Γ (q ++ (s ++ t))) (ha : DiffWith c ρ a) :
     DiffWith c ρ (.op (.transpose q s t) (.cons a .nil)) := ha

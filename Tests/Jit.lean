@@ -430,6 +430,36 @@ info: [1.000000, 2.000000, 3.000000, 4.000000, 1.000000, 2.000000, 3.000000, 4.0
 -/
 #guard_msgs in #eval do IO.println (repr (← spread.run (.ofList [1, 2, 3, 4, 5, 6, 7, 8])))
 
+/-! Products with a transposed matrix contract its other dimension, and transpose nothing. -/
+
+/-- `Aᵀ B`, `A Bᵀ`, `Aᵀ Cᵀ` and `Aᵀ v`. -/
+@[jit] def transposedProducts (A B : ℝ^[3, 2]) (C : ℝ^[2, 3]) (v : ℝ^[3]) :
+    ℝ^[2, 2] × ℝ^[3, 3] × ℝ^[2, 2] × ℝ^[2] :=
+  (Aᵀ * B, A * Bᵀ, Aᵀ * Cᵀ, Aᵀ *ᵥ v)
+
+#guard ((transposedProducts.stablehlo (ft := .f32)).splitOn "stablehlo.transpose").length == 1
+
+/--
+info: [[6.000000, 8.000000], [8.000000, 10.000000]]
+[[1.000000, 2.000000, 3.000000], [3.000000, 4.000000, 7.000000], [5.000000, 6.000000, 11.000000]]
+[[22.000000, 3.000000], [28.000000, 4.000000]]
+[8.000000, 10.000000]
+-/
+#guard_msgs in #eval do
+  let (p, q, r, w) ← transposedProducts.run (ft := .f64) (.ofList [1, 2, 3, 4, 5, 6])
+    (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 2, 3, 0, 1, 0]) (.ofList [1, -1, 2])
+  IO.println (repr p)
+  IO.println (repr q)
+  IO.println (repr r)
+  IO.println (repr w)
+
+/-- The gradient of `‖Aᵀ v‖₂²` with respect to `A`, `2 v (Aᵀ v)ᵀ`. -/
+@[jit] def dTransposed (A : ℝ^[3, 2]) (v : ℝ^[3]) : ℝ^[3, 2] := ∇ (fun A => ‖Aᵀ *ᵥ v‖₂²) A
+
+/-- info: [[16.000000, 20.000000], [-16.000000, -20.000000], [32.000000, 40.000000]] -/
+#guard_msgs in #eval do
+  IO.println (repr (← dTransposed.run (ft := .f64) (.ofList [1, 2, 3, 4, 5, 6]) (.ofList [1, -1, 2])))
+
 /-! Gradients with respect to a matrix. -/
 
 /-- The gradient of a least-squares loss with respect to the weights, `2 (W x - y) xᵀ`. -/

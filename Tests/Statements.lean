@@ -305,8 +305,9 @@ info: Axle.StableHLO.spec_broadcast : ∀ (e : Axle.StableHLO.ElemType) (s t : A
 #guard_msgs in #check @Axle.StableHLO.spec_broadcast
 
 /--
-info: Axle.StableHLO.spec_dotGeneral : ∀ (ft : Axle.StableHLO.FloatType) (b m k n : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.dotGeneral ft b m k n) = (Axle.StableHLO.Op.dotGeneral ft b m k n).meaning
+info: Axle.StableHLO.spec_dotGeneral : ∀ (ft : Axle.StableHLO.FloatType) (b m k n : Axle.Shape) (lt rt : Bool),
+  Axle.StableHLO.spec.op (Axle.StableHLO.Op.dotGeneral ft b m k n lt rt) =
+    (Axle.StableHLO.Op.dotGeneral ft b m k n lt rt).meaning
 -/
 #guard_msgs in #check @Axle.StableHLO.spec_dotGeneral
 

@@ -76,13 +76,13 @@ def FOp.emit (ft : FloatType) {Δ : Scope} {r : List TensorType} :
   | _, _, .unary f s, xs, K => op1 (.unary f ft s) xs K
   | _, _, .binary f s, xs, K => op1 (.binary f ft s) xs K
   | _, _, .broadcast s t, xs, K => op1 (.broadcast (.float ft) s t) xs K
-  | _, _, .contract b m k n, xs, K => op1 (.dotGeneral ft b m k n) xs K
+  | _, _, .contract b m k n lt rt, xs, K => op1 (.dotGeneral ft b m k n lt rt) xs K
   | _, _, .transpose b s t, xs, K => op1 (.transpose (.float ft) b s t) xs K
   | _, _, .sum s t, .cons x .nil, K =>
     (K (ty ft s :: ty ft (s ++ []) :: ty ft (t ++ []) :: Δ) (fun w => .there (.there (.there w)))
         .here).map fun body =>
       .op (.constant (ty ft (t ++ [])) ⟨1, 1⟩) .nil <|
-      .op (.dotGeneral ft [] s t []) (.cons (.there x) (.cons .here .nil)) <|
+      .op (.dotGeneral ft [] s t [] false false) (.cons (.there x) (.cons .here .nil)) <|
       .op (.reshape (ty ft (s ++ [])) s (by simp [Shape.size])) (.cons .here .nil) body
   | _, _, .reshape s t h, xs, K => op1 (.reshape (ty ft s) t h) xs K
 

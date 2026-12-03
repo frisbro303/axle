@@ -40,10 +40,13 @@ inductive FOp : List Shape → Shape → Type
   | binary (f : BinaryFn) (s : Shape) : FOp [s, s] s
   /-- A tensor of shape `t` repeated over new leading dimensions `s`. -/
   | broadcast (s t : Shape) : FOp [t] (s ++ t)
-  /-- For each position of the batch dimensions `b`, the contraction of the trailing dimensions `k`
-  of the first tensor with the dimensions `k` after the batch of the second: matrix products,
-  matrix–vector products and dot products, batched. -/
-  | contract (b m k n : Shape) : FOp [b ++ (m ++ k), b ++ (k ++ n)] (b ++ (m ++ n))
+  /-- For each position of the batch dimensions `b`, the contraction of the dimensions `k` of the
+  first tensor with the dimensions `k` of the second: matrix products, matrix–vector products and
+  dot products, batched. After the batch, the first tensor has its free dimensions `m` then `k`, or
+  with `lt`, `k` then `m`, and the second has `k` then its free dimensions `n`, or with `rt`, `n`
+  then `k` (`Shape.blocks`), so that `Aᵀ * B` and `A * Bᵀ` need no transpose. -/
+  | contract (b m k n : Shape) (lt rt : Bool) :
+      FOp [b ++ Shape.blocks lt m k, b ++ Shape.blocks rt k n] (b ++ (m ++ n))
   /-- For each position of the batch dimensions `b`, the dimensions `s` after them swapped with
   the trailing ones `t`. -/
   | transpose (b s t : Shape) : FOp [b ++ (s ++ t)] (b ++ (t ++ s))
@@ -59,11 +62,12 @@ noncomputable def FOp.meaning : {ins : List Shape} → {s : Shape} → FOp ins s
   | _, _, .unary f _, v => fun i => f.eval (v.1 i)
   | _, _, .binary f _, v => fun i => f.eval (v.1 i) (v.2.1 i)
   | _, _, .broadcast _ t, v => fun i => v.1 (Index.snd t i)
-  | _, _, .contract _ m k n, v => fun i =>
+  | _, _, .contract _ m k n lt rt, v => fun i =>
     let r := Index.snd (m ++ n) i
     sumIdx fun j : Index k =>
-      v.1 (Index.append (m ++ k) (Index.fst (m ++ n) i) (Index.append k (Index.fst n r) j)) *
-        v.2.1 (Index.append (k ++ n) (Index.fst (m ++ n) i) (Index.append n j (Index.snd n r)))
+      v.1 (Index.append (Shape.blocks lt m k) (Index.fst (m ++ n) i) (Index.blocks lt (Index.fst n r) j)) *
+        v.2.1 (Index.append (Shape.blocks rt k n) (Index.fst (m ++ n) i)
+          (Index.blocks rt j (Index.snd n r)))
   | _, _, .transpose _ s t, v => fun i =>
     let r := Index.snd (t ++ s) i
     v.1 (Index.append (s ++ t) (Index.fst (t ++ s) i) (Index.append t (Index.snd s r) (Index.fst s r)))

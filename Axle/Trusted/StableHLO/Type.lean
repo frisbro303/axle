@@ -14,6 +14,12 @@ abbrev Shape := List Nat
 /-- The number of entries of a tensor of shape `s`. -/
 abbrev Shape.size (s : Shape) : Nat := s.prod
 
+/-- The dimensions `x` followed by `y`, or with `swap` the dimensions `y` followed by `x`: how an
+operand of `stablehlo.dot_general` lays out its free and its contracting dimensions. -/
+def Shape.blocks : Bool → Shape → Shape → Shape
+  | false, x, y => x ++ y
+  | true, x, y => y ++ x
+
 namespace StableHLO
 
 /-- The floating-point types. -/

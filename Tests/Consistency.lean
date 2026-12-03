@@ -42,8 +42,8 @@ def Model.Axioms (M : Model) : Prop :=
   (∀ (t : TensorType), M.op (Op.compare .eq t) = (Op.compare .eq t).meaning) ∧
   (∀ (t : TensorType), M.op (Op.select t) = (Op.select t).meaning) ∧
   (∀ (e : ElemType) (s t : Shape), M.op (Op.broadcast e s t) = (Op.broadcast e s t).meaning) ∧
-  (∀ (ft : FloatType) (b m k n : Shape),
-    M.op (Op.dotGeneral ft b m k n) = (Op.dotGeneral ft b m k n).meaning) ∧
+  (∀ (ft : FloatType) (b m k n : Shape) (lt rt : Bool),
+    M.op (Op.dotGeneral ft b m k n lt rt) = (Op.dotGeneral ft b m k n lt rt).meaning) ∧
   (∀ (e : ElemType) (b s t : Shape), M.op (Op.transpose e b s t) = (Op.transpose e b s t).meaning) ∧
   (∀ (e : ElemType) (n : Nat) (s : Shape),
     M.op (Op.dynamicSlice e n s) = (Op.dynamicSlice e n s).meaning) ∧
@@ -69,7 +69,7 @@ noncomputable def meanings : Model := ⟨fun o => o.meaning, fun p => p.meaning,
 theorem consistent : meanings.Axioms :=
   ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
     fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, fun _ => rfl, fun _ => rfl, fun _ _ _ => rfl, fun _ _ _ _ _ => rfl,
+    fun _ _ => rfl, fun _ => rfl, fun _ => rfl, fun _ _ _ => rfl, fun _ _ _ _ _ _ _ => rfl,
     fun _ _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl,
     fun p => (Prog.meaningWith_meaning p).symm, fun _ => rfl⟩
 

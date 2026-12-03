@@ -58,14 +58,21 @@ def simpUnary {Γ : Ctx} {s : Shape} (f : UnaryFn) (a : Expr Γ s) : Expr Γ s :
   | _, _ => .un f a
 
 /-- A contraction of simplified arguments, simplified: over no dimension with a tensor of ones, as
-the cotangent `1` gives, it is the other argument. -/
-def simpContract {Γ : Ctx} (q : Shape) : (m k n : Shape) → Expr Γ (q ++ (m ++ k)) →
-    Expr Γ (q ++ (k ++ n)) → Expr Γ (q ++ (m ++ n))
-  | [], [], n, a, b =>
-    if a.const? = some 1 then b else .op (.contract q [] [] n) (.cons a (.cons b .nil))
-  | m, [], [], a, b =>
-    if b.const? = some 1 then a else .op (.contract q m [] []) (.cons a (.cons b .nil))
-  | m, k, n, a, b => .op (.contract q m k n) (.cons a (.cons b .nil))
+the cotangent `1` gives, it is the other argument, or with its empty block of dimensions moved, a
+transpose that moves no entry. -/
+def simpContract {Γ : Ctx} (q : Shape) : (m k n : Shape) → (lt rt : Bool) →
+    Expr Γ (q ++ Shape.blocks lt m k) → Expr Γ (q ++ Shape.blocks rt k n) → Expr Γ (q ++ (m ++ n))
+  | [], [], n, lt, false, a, b =>
+    if a.const? = some 1 then b else .op (.contract q [] [] n lt false) (.cons a (.cons b .nil))
+  | [], [], n, lt, true, a, b =>
+    if a.const? = some 1 then .op (.transpose q n []) (.cons b .nil)
+    else .op (.contract q [] [] n lt true) (.cons a (.cons b .nil))
+  | m, [], [], false, rt, a, b =>
+    if b.const? = some 1 then a else .op (.contract q m [] [] false rt) (.cons a (.cons b .nil))
+  | m, [], [], true, rt, a, b =>
+    if b.const? = some 1 then .op (.transpose q [] m) (.cons a .nil)
+    else .op (.contract q m [] [] true rt) (.cons a (.cons b .nil))
+  | m, k, n, lt, rt, a, b => .op (.contract q m k n lt rt) (.cons a (.cons b .nil))
 
 /-- An operation that moves entries of one simplified argument, simplified: of a constant, it is
 the constant. -/
@@ -78,7 +85,7 @@ def simpMove {Γ : Ctx} {s t : Shape} (o : FOp [s] t) (a : Expr Γ s) : Expr Γ 
 def simpOp {Γ : Ctx} {ins : List Shape} {s : Shape} : FOp ins s → Exprs Γ ins → Expr Γ s
   | .unary f s, .cons a .nil => simpUnary f a
   | .binary f s, .cons a (.cons b .nil) => simpBinary f a b
-  | .contract q m k n, .cons a (.cons b .nil) => simpContract q m k n a b
+  | .contract q m k n lt rt, .cons a (.cons b .nil) => simpContract q m k n lt rt a b
   | .broadcast p t, .cons a .nil => simpMove (.broadcast p t) a
   | .transpose q s t, .cons a .nil => simpMove (.transpose q s t) a
   | .reshape s t h, .cons a .nil => simpMove (.reshape s t h) a
@@ -353,12 +360,13 @@ theorem eval_simpUnary {Γ : Ctx} {s : Shape} (ρ : Env Γ) (f : UnaryFn) (a : E
     simp [Expr.cst, Expr.eval, FOp.meaning, UnaryFn.eval]
   · rfl
 
-theorem eval_simpContract {Γ : Ctx} (ρ : Env Γ) (q : Shape) : (m k n : Shape) →
-    (a : Expr Γ (q ++ (m ++ k))) → (b : Expr Γ (q ++ (k ++ n))) → (simpContract q m k n a b).eval ρ =
-      (FOp.contract q m k n).meaning (a.eval ρ, b.eval ρ, ())
-  | [], [], n, a, b => by
+theorem eval_simpContract {Γ : Ctx} (ρ : Env Γ) (q : Shape) : (m k n : Shape) → (lt rt : Bool) →
+    (a : Expr Γ (q ++ Shape.blocks lt m k)) → (b : Expr Γ (q ++ Shape.blocks rt k n)) →
+    (simpContract q m k n lt rt a b).eval ρ =
+      (FOp.contract q m k n lt rt).meaning (a.eval ρ, b.eval ρ, ())
+  | [], [], n, lt, false, a, b => by
     show Expr.eval ρ (if a.const? = some 1 then b
-      else .op (.contract q [] [] n) (.cons a (.cons b .nil))) = _
+      else .op (.contract q [] [] n lt false) (.cons a (.cons b .nil))) = _
     split_ifs with h
     · rw [Expr.eval_of_const? ρ a h]
       funext i
@@ -368,13 +376,24 @@ theorem eval_simpContract {Γ : Ctx} (ρ : Env Γ) (q : Shape) : (m k n : Shape)
       congr 1
       exact (Index.append_fst_snd _ i).symm
     · rfl
-  | c :: m, [], [], a, b => by
+  | [], [], n, lt, true, a, b => by
+    show Expr.eval ρ (if a.const? = some 1 then .op (.transpose q n []) (.cons b .nil)
+      else .op (.contract q [] [] n lt true) (.cons a (.cons b .nil))) = _
+    split_ifs with h
+    · rw [Expr.eval_of_const? ρ a h]
+      funext i
+      simp only [Expr.eval, Exprs.eval, FOp.meaning, sumIdx_eq, Rat.cast_one, one_mul]
+      show _ = ∑ _j : Unit, _
+      simp only [Finset.univ_unique, Finset.sum_singleton]
+      rfl
+    · rfl
+  | c :: m, [], [], false, rt, a, b => by
     show Expr.eval ρ (if b.const? = some 1 then a
-      else .op (.contract q (c :: m) [] []) (.cons a (.cons b .nil))) = _
+      else .op (.contract q (c :: m) [] [] false rt) (.cons a (.cons b .nil))) = _
     split_ifs with h
     · rw [Expr.eval_of_const? ρ b h]
       funext i
-      simp only [FOp.meaning, sumIdx_eq, Rat.cast_one, mul_one]
+      simp only [FOp.meaning, sumIdx_eq, Rat.cast_one, mul_one, Index.blocks]
       show a.eval ρ i = ∑ _j : Unit, _
       simp only [Finset.univ_unique, Finset.sum_singleton]
       congr 1
@@ -383,9 +402,20 @@ theorem eval_simpContract {Γ : Ctx} (ρ : Env Γ) (q : Shape) : (m k n : Shape)
       erw [hr]
       exact (Index.append_fst_snd _ i).symm
     · rfl
-  | _ :: _, [], _ :: _, _, _ => rfl
-  | [], _ :: _, _, _, _ => rfl
-  | _ :: _, _ :: _, _, _, _ => rfl
+  | c :: m, [], [], true, rt, a, b => by
+    show Expr.eval ρ (if b.const? = some 1 then .op (.transpose q [] (c :: m)) (.cons a .nil)
+      else .op (.contract q (c :: m) [] [] true rt) (.cons a (.cons b .nil))) = _
+    split_ifs with h
+    · rw [Expr.eval_of_const? ρ b h]
+      funext i
+      simp only [Expr.eval, Exprs.eval, FOp.meaning, sumIdx_eq, Rat.cast_one, mul_one]
+      show _ = ∑ _j : Unit, _
+      simp only [Finset.univ_unique, Finset.sum_singleton]
+      rfl
+    · rfl
+  | _ :: _, [], _ :: _, _, _, _, _ => rfl
+  | [], _ :: _, _, _, _, _, _ => rfl
+  | _ :: _, _ :: _, _, _, _, _, _ => rfl
 
 theorem eval_simpMove {Γ : Ctx} {s t : Shape} (ρ : Env Γ) (o : FOp [s] t) (a : Expr Γ s)
     (ho : ∀ q : ℚ, o.meaning ((fun _ => (q : ℝ)), ()) = fun _ => (q : ℝ)) :
@@ -416,9 +446,9 @@ theorem eval_simpOp {Γ : Ctx} {ins : List Shape} {s : Shape} (ρ : Env Γ) (o :
   | binary f s =>
     match args with
     | .cons a (.cons b .nil) => exact eval_simpBinary ρ f a b
-  | contract q m k n =>
+  | contract q m k n lt rt =>
     match args with
-    | .cons a (.cons b .nil) => exact eval_simpContract ρ q m k n a b
+    | .cons a (.cons b .nil) => exact eval_simpContract ρ q m k n lt rt a b
   | _ => rfl
 
 mutual

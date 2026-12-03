@@ -133,9 +133,11 @@ axiom spec_broadcast (e : ElemType) (s t : Shape) :
 
 /-- `stablehlo.dot_general` with batch dimensions `b` and contracting dimensions `k` computes, for each
 batch position `p`, position `i` of `m` and position `j` of `n`, the sum over positions `l` of
-`k` of `x[p, i, l] · y[p, l, j]` ([specification](https://openxla.org/stablehlo/spec#dot_general)). -/
-axiom spec_dotGeneral (ft : FloatType) (b m k n : Shape) :
-    spec.op (Op.dotGeneral ft b m k n) = (Op.dotGeneral ft b m k n).meaning
+`k` of `x[p, i, l] · y[p, l, j]`, where with `lt` the operand `x` holds its contracting dimensions
+before its free ones, and is read at `[p, l, i]`, and with `rt` the operand `y` holds them after,
+and is read at `[p, j, l]` ([specification](https://openxla.org/stablehlo/spec#dot_general)). -/
+axiom spec_dotGeneral (ft : FloatType) (b m k n : Shape) (lt rt : Bool) :
+    spec.op (Op.dotGeneral ft b m k n lt rt) = (Op.dotGeneral ft b m k n lt rt).meaning
 
 /-- `stablehlo.transpose` keeping the leading dimensions `b` and swapping blocks `s` and `t` computes
 the tensor whose entry `[p, j, i]`, for positions `p` of `b`, `j` of `t` and `i` of `s`, is entry

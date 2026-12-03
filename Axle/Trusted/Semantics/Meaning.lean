@@ -109,7 +109,9 @@ its section, linked below.
   trailing dimensions, so entry `[i, j]` of the result, for `i` in the new leading dimensions `s`,
   is entry `[j]` of the operand.
 * `dotGeneral` ([spec](https://openxla.org/stablehlo/spec#dot_general)), with batch dimensions `b` leading in both operands and
-  contracting dimensions `k`, has at `[p, i, j]` the sum over `l` of `x[p, i, l] · y[p, l, j]`.
+  contracting dimensions `k`, has at `[p, i, j]` the sum over `l` of `x[p, i, l] · y[p, l, j]`,
+  where with `lt` the operand `x` is read at `[p, l, i]`, and with `rt` the operand `y` at
+  `[p, j, l]` (`Index.blocks`).
 * `transpose` ([spec](https://openxla.org/stablehlo/spec#transpose)) is the permutation that keeps `b` and swaps the blocks `s` and
   `t`, so entry `[p, j, i]` of the result is entry `[p, i, j]` of the operand.
 * `dynamicSlice` ([spec](https://openxla.org/stablehlo/spec#dynamic_slice)) is one slice along the leading dimension, at the start
@@ -124,10 +126,11 @@ noncomputable def Op.meaning : {ins : List TensorType} → {t : TensorType} → 
   | _, _, .compare d t, v => fun i => d.eval t.elem (v.1 i) (v.2.1 i)
   | _, _, .select _, v => fun i => if v.1 i then v.2.1 i else v.2.2.1 i
   | _, _, .broadcast _ _ t, v => fun i => v.1 (Index.snd t i)
-  | _, _, .dotGeneral _ _ m k n, v => fun i =>
+  | _, _, .dotGeneral _ _ m k n lt rt, v => fun i =>
     let r := Index.snd (m ++ n) i
-    ∑ j : Index k, v.1 (Index.append (m ++ k) (Index.fst (m ++ n) i) (Index.append k (Index.fst n r) j)) *
-      v.2.1 (Index.append (k ++ n) (Index.fst (m ++ n) i) (Index.append n j (Index.snd n r)))
+    ∑ j : Index k,
+      v.1 (Index.append (Shape.blocks lt m k) (Index.fst (m ++ n) i) (Index.blocks lt (Index.fst n r) j)) *
+      v.2.1 (Index.append (Shape.blocks rt k n) (Index.fst (m ++ n) i) (Index.blocks rt j (Index.snd n r)))
   | _, _, .transpose _ _ s t, v => fun i =>
     let r := Index.snd (t ++ s) i
     v.1 (Index.append (s ++ t) (Index.fst (t ++ s) i) (Index.append t (Index.snd s r) (Index.fst s r)))
