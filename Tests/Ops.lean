@@ -478,6 +478,31 @@ def ctors (ty : Name) : CoreM (List String) := do
   return i.ctors.map toString
 
 open Lean in
+/-- Each kind of constructor of `ty`, with the constructors of the type `expand` names for it. -/
+def kindsOf (ty : Name) (expand : String → Option Name) : CoreM (List String) := do
+  let mut out := []
+  for c in ← ctors ty do
+    let c := (c.splitOn ".").getLast!
+    match expand c with
+    | some t =>
+      let cs ← ctors t
+      out := out ++ cs.map (c ++ " " ++ ·)
+    | none => out := out ++ [c]
+  return out
+
+/-- The type whose constructors an operation of the model is applied to, if any. -/
+def primitiveArg : String → Option Lean.Name
+  | "unary" => some ``UnaryFn
+  | "binary" => some ``BinaryFn
+  | "compare" => some ``CompareDir
+  | _ => none
+
+open Lean in
+/-- **The primitives of the model**: every operation of StableHLO, with each entrywise function and
+comparison, as `opKind` names them. -/
+def primitives : CoreM (List String) := kindsOf ``Op primitiveArg
+
+open Lean in
 /-- Every kind of operation, of the model and of programs, that no program above has. -/
 def unprinted : CoreM (List String) := do
   let fns (c : String) (ty : Name) := return (← ctors ty).map (c ++ " " ++ ·)
@@ -486,9 +511,7 @@ def unprinted : CoreM (List String) := do
     for c in ← ctors ty do
       out := out ++ (← expand (c.splitOn ".").getLast!)
     return out
-  let ops ← named ``Op fun c => match c with
-    | "unary" => fns c ``UnaryFn | "binary" => fns c ``BinaryFn
-    | "compare" => fns c ``CompareDir | _ => return [c]
+  let ops ← primitives
   let fops ← named ``FOp fun c => match c with
     | "unary" => fns c ``UnaryFn | "binary" => fns c ``BinaryFn | _ => return [c]
   let exprs := ["index", "share", "loop"]

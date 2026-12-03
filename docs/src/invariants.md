@@ -6,16 +6,14 @@ check is never edited to make it pass. A change to one is declared with `Checks:
 
 | Invariant | Checked by | When |
 |---|---|---|
-| Every declaration depends only on `propext`, `Classical.choice` and `Quot.sound`, except `Program.xla_eq`, which also depends on Axle's axioms. | `Tests/Trust.lean` | build |
-| Only `Axle/Trusted/Axioms.lean` declares axioms and opaque constants, and its list of axioms is pinned. | `Tests/Trust.lean` | build |
-| Axle's axioms are consistent. They hold of a model built from the meaning, proven from Lean's standard axioms alone, and they are exactly what that model satisfies. | `Tests/Consistency.lean` | build |
-| Every axiom is run. A program applying its operation runs on XLA with its result checked, a module with a loop for `spec_module`. | `Tests/Run.lean` | build |
-| XLA agrees with the meaning. Every operation, on generated shapes, parameters and inputs, and programs with loops, run on XLA in `f32` and `f64`, match a floating-point evaluator that mirrors `Op.meaning` clause by clause. | `Tests/Differential.lean` | build |
+| Every declaration depends only on `propext`, `Classical.choice` and `Quot.sound`. Axle declares no axioms. | `Tests/Trust.lean`, `Tests/Meaning.lean` | build |
+| The one opaque constant outside the runtime is `exec`, what XLA computes, and what Axle assumes of it, `XlaComputes`, is pinned. | `Tests/Trust.lean`, `Tests/Statements.lean` | build |
+| Every primitive is run. A program applying it runs on XLA with its result checked, and a module with a loop. | `Tests/Run.lean` | build |
+| XLA agrees with the primitives. Every operation, on generated shapes, parameters and inputs, and programs with loops, run on XLA in `f32` and `f64`, match a floating-point evaluator that mirrors `Op.meaning` clause by clause. | `Tests/Differential.lean` | build |
 | No `unsafe`, `opaque` (so no `partial`), `@[extern]` or `@[implemented_by]` outside `Axle/Trusted/Runtime/`. | `Tests/Trust.lean`, `Tests/Hygiene.lean` | build |
 | Nothing skips checking. There is no `debug.skipKernelTC`, `maxHeartbeats`, disabled linter, `@[nolint]` or `#exit`. These leave no trace in the environment, so the source is read. | `Tests/Hygiene.lean` | build |
 | Lean's kernel accepts every module, replayed from scratch. | `leanchecker` | CI |
-| The statements of the guarantees are pinned. They are `Expr.compile_spec`, `Program.compile_meaning`, `Program.compile_isSome`, `Expr.simp_eval`, `Expr.vmap_eval`, `back_gradient`, `gradExpr_eval`, `view_gradientOf`, `nabla_vector`, `grad_view`, `tangent_spec`, `jvpExpr_eval`, `jvp_view`, `diffAt_back`, `diffAt_tangent`, `smoothAt_back`, `smoothAt_tangent`, `meaning_eq`, every axiom, `Program.xla_eq`, `Program.xla_eq_kinds`, `Program.runModule_modules`, the definitions of `Program.meaning`, `Program.run`, `Program.runModule`, `Program.module` and `Program.xla`, and the theorems `@[jit]` declares. A failing proof is fixed, never its statement weakened. | `Tests/Statements.lean` | build |
-| Each guarantee uses only the axioms it should. | `Tests/Meaning.lean` | build |
+| The statements of the guarantees are pinned. They are `Expr.compile_spec`, `Program.compile_meaning`, `Program.compile_isSome`, `Expr.simp_eval`, `Expr.vmap_eval`, `back_gradient`, `gradExpr_eval`, `view_gradientOf`, `nabla_vector`, `grad_view`, `tangent_spec`, `jvpExpr_eval`, `jvp_view`, `diffAt_back`, `diffAt_tangent`, `smoothAt_back`, `smoothAt_tangent`, `meaning_eq`, `Program.xla_eq`, `Program.runModule_modules`, the definitions of `XlaComputes`, `Program.meaning`, `Program.run`, `Program.runModule`, `Program.module` and `Program.xla`, and the theorems `@[jit]` declares. A failing proof is fixed, never its statement weakened. | `Tests/Statements.lean` | build |
 | The trusted base is exactly `Axle/Trusted/`, and no trusted layer depends on the rest. | `Tests/Architecture.lean` | build |
 | Each trusted file says what is trusted about it. | `Tests/Trust.lean` | build |
 | Every operation, entrywise function and comparison of the model, and every operation of programs, is printed by a golden test. An operation nothing uses is removed. | `Tests/Ops.lean` | build |

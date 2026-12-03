@@ -11,8 +11,8 @@ hatches the trust checks look for, `sorry`, `axiom`,
 `native_decide`, `unsafe`, `opaque`, `@[extern]` and `@[implemented_by]`, wherever they are written,
 including in tests and benchmarks.
 
-Each word is allowed only where it belongs: Axle's axioms, and the opaque constants they are about,
-in `Axle/Trusted/Axioms.lean`; the escape hatches in the runtime, which calls into C; and both in
+Each word is allowed only where it belongs: the one opaque constant, what XLA computes, in
+`Axle/Trusted/Xla.lean`; the escape hatches in the runtime, which calls into C; and both in
 `Tests/Trust.lean`, which checks that the trust checks catch them. Only code is read:
 strings, comments and docstrings, where the words are described, are skipped. `lake build Tests`
 runs this check, and so does the pre-commit hook. -/
@@ -43,12 +43,12 @@ def writers : List String := ["lakefile.lean", "docs/generate.lean"]
 def rules : List Rule :=
   [ ⟨"sorry", ["Tests/Trust.lean"], "an unproven claim"⟩,
     ⟨"admit", [], "an unproven claim"⟩,
-    ⟨"axiom", ["Axle/Trusted/Axioms.lean", "Tests/Trust.lean"], "an assumption Lean does not check"⟩,
+    ⟨"axiom", ["Tests/Trust.lean"], "an assumption Lean does not check"⟩,
     ⟨"native_decide", ["Tests/Trust.lean"], "a proof by the compiler, not the kernel"⟩,
     ⟨"ofReduceBool", [], "a proof by the compiler, not the kernel"⟩,
     ⟨"ofReduceNat", [], "a proof by the compiler, not the kernel"⟩,
     ⟨"unsafe", hatches, "code Lean does not check"⟩,
-    ⟨"opaque", "Axle/Trusted/Axioms.lean" :: hatches, "a constant Lean cannot see into"⟩,
+    ⟨"opaque", "Axle/Trusted/Xla.lean" :: hatches, "a constant Lean cannot see into"⟩,
     ⟨"extern", hatches, "an implementation Lean does not check"⟩,
     ⟨"implemented_by", hatches, "an implementation Lean does not check"⟩,
     ⟨"skipKernelTC", [], "declarations the kernel does not check"⟩,

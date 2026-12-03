@@ -25,9 +25,9 @@ must be fixed, not the statement made easier.
   `smoothAt_tangent`: they are smooth too, so derivatives nest to any depth.
 * `meaning_eq`, and the theorem `@[jit]` declares for a function (here `loss.run_computes`): the
   program is the function, as stated for users.
-* Axle's axioms (`Axle/Trusted/Axioms.lean`), `Program.xla` and `Program.xla_eq`, and the theorem
-  `@[jit]` declares that what runs computes the function (here `loss.run_spec`): what is assumed,
-  and what follows from it. -/
+* What Axle assumes, the hypothesis `XlaComputes` (`Axle/Trusted/Xla.lean`), `Program.xla` and
+  `Program.xla_eq`, and the theorem `@[jit]` declares that what runs computes the function (here
+  `loss.run_spec`): what is assumed, and what follows from it. -/
 
 /--
 info: @Axle.Expr.compile_spec : ∀ {ft : Axle.StableHLO.FloatType} {r : List Axle.StableHLO.TensorType} {Γc : Axle.Ctx}
@@ -231,135 +231,10 @@ info: Axle.Tests.Jit.loss.run_eq {ft : Axle.StableHLO.FloatType} [Axle.RunsIn ft
 #guard_msgs in #check Axle.Tests.Jit.loss.run_eq
 
 /--
-info: Axle.StableHLO.spec_constant : ∀ (t : Axle.StableHLO.TensorType) (c : t.elem.Lit),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.constant t c) = (Axle.StableHLO.Op.constant t c).meaning
+info: def Axle.StableHLO.XlaComputes : Prop :=
+∀ {ins out : List Axle.StableHLO.TensorType} (p : Axle.StableHLO.Prog ins out), Axle.StableHLO.exec p = p.meaning
 -/
-#guard_msgs in #check @Axle.StableHLO.spec_constant
-
-/--
-info: Axle.StableHLO.spec_iota : ∀ (s : Axle.Shape) (dim : Fin (List.length s)),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.iota s dim) = (Axle.StableHLO.Op.iota s dim).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_iota
-
-/--
-info: Axle.StableHLO.spec_negate : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.negate ft s) =
-    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.negate ft s).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_negate
-
-/--
-info: Axle.StableHLO.spec_abs : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.abs ft s) =
-    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.abs ft s).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_abs
-
-/--
-info: Axle.StableHLO.spec_sqrt : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sqrt ft s) =
-    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sqrt ft s).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_sqrt
-
-/--
-info: Axle.StableHLO.spec_exponential : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.exponential ft s) =
-    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.exponential ft s).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_exponential
-
-/--
-info: Axle.StableHLO.spec_sign : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sign ft s) =
-    (Axle.StableHLO.Op.unary Axle.StableHLO.UnaryFn.sign ft s).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_sign
-
-/--
-info: Axle.StableHLO.spec_add : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.add ft s) =
-    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.add ft s).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_add
-
-/--
-info: Axle.StableHLO.spec_subtract : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.subtract ft s) =
-    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.subtract ft s).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_subtract
-
-/--
-info: Axle.StableHLO.spec_multiply : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.multiply ft s) =
-    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.multiply ft s).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_multiply
-
-/--
-info: Axle.StableHLO.spec_divide : ∀ (ft : Axle.StableHLO.FloatType) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.divide ft s) =
-    (Axle.StableHLO.Op.binary Axle.StableHLO.BinaryFn.divide ft s).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_divide
-
-/--
-info: Axle.StableHLO.spec_compare_eq : ∀ (t : Axle.StableHLO.TensorType),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.compare Axle.StableHLO.CompareDir.eq t) =
-    (Axle.StableHLO.Op.compare Axle.StableHLO.CompareDir.eq t).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_compare_eq
-
-/--
-info: Axle.StableHLO.spec_select : ∀ (t : Axle.StableHLO.TensorType),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.select t) = (Axle.StableHLO.Op.select t).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_select
-
-/--
-info: Axle.StableHLO.spec_broadcast : ∀ (e : Axle.StableHLO.ElemType) (s t : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.broadcast e s t) = (Axle.StableHLO.Op.broadcast e s t).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_broadcast
-
-/--
-info: Axle.StableHLO.spec_dotGeneral : ∀ (ft : Axle.StableHLO.FloatType) (b m k n : Axle.Shape) (lt rt : Bool),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.dotGeneral ft b m k n lt rt) =
-    (Axle.StableHLO.Op.dotGeneral ft b m k n lt rt).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_dotGeneral
-
-/--
-info: Axle.StableHLO.spec_transpose : ∀ (e : Axle.StableHLO.ElemType) (b s t : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.transpose e b s t) = (Axle.StableHLO.Op.transpose e b s t).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_transpose
-
-/--
-info: Axle.StableHLO.spec_dynamicSlice : ∀ (e : Axle.StableHLO.ElemType) (n : ℕ) (s : Axle.Shape),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.dynamicSlice e n s) = (Axle.StableHLO.Op.dynamicSlice e n s).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_dynamicSlice
-
-/--
-info: Axle.StableHLO.spec_reshape : ∀ (t : Axle.StableHLO.TensorType) (s : Axle.Shape) (h : t.shape.size = s.size),
-  Axle.StableHLO.spec.op (Axle.StableHLO.Op.reshape t s h) = (Axle.StableHLO.Op.reshape t s h).meaning
--/
-#guard_msgs in #check @Axle.StableHLO.spec_reshape
-
-/--
-info: @Axle.StableHLO.spec_module : ∀ {ins out : List Axle.StableHLO.TensorType} (p : Axle.StableHLO.Prog ins out),
-  Axle.StableHLO.spec.module p = Axle.StableHLO.Prog.meaningWith (fun {ins} {t} o => Axle.StableHLO.spec.op o) p
--/
-#guard_msgs in #check @Axle.StableHLO.spec_module
-
-/--
-info: @Axle.StableHLO.xla_implements_spec : ∀ {ins out : List Axle.StableHLO.TensorType} (p : Axle.StableHLO.Prog ins out),
-  Axle.StableHLO.exec p = Axle.StableHLO.spec.module p
--/
-#guard_msgs in #check @Axle.StableHLO.xla_implements_spec
+#guard_msgs in #print Axle.StableHLO.XlaComputes
 
 /--
 info: def Axle.Program.xla : {ins outs : List Axle.Shape} →
@@ -385,19 +260,15 @@ info: Axle.Tests.Jit.loss.compiles (ft : Axle.StableHLO.FloatType) :
 #guard_msgs in #check Axle.Tests.Jit.loss.compiles
 
 /--
-info: @Axle.Program.xla_eq : ∀ {ins outs : List Axle.Shape} (ft : Axle.StableHLO.FloatType) (P : Axle.Program ins outs),
-  Axle.Program.xla ft P = P.meaning
+info: @Axle.Program.xla_eq : ∀ {ins outs : List Axle.Shape},
+  Axle.StableHLO.XlaComputes →
+    ∀ (ft : Axle.StableHLO.FloatType) (P : Axle.Program ins outs), Axle.Program.xla ft P = P.meaning
 -/
 #guard_msgs in #check @Axle.Program.xla_eq
 
-/--
-info: @Axle.Program.xla_eq_kinds : ∀ {ins outs : List Axle.Shape} (ft : Axle.StableHLO.FloatType) (P : Axle.Program ins outs),
-  Axle.AxiomsHold P.body.kinds → Axle.Program.xla ft P = P.meaning
--/
-#guard_msgs in #check @Axle.Program.xla_eq_kinds
 
 /--
-info: Axle.Tests.Jit.loss.run_spec (ft : Axle.StableHLO.FloatType) :
+info: Axle.Tests.Jit.loss.run_spec (h : Axle.StableHLO.XlaComputes) (ft : Axle.StableHLO.FloatType) :
   Axle.Program.xla ft Axle.Tests.Jit.loss.program =
     Axle.ValueFn.curry [[3, 2], [2], [3]] fun ys =>
       let X := ys.1.view;

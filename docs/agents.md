@@ -3,7 +3,8 @@
 Axle compiles ordinary Mathlib functions for OpenXLA and proves that what runs computes them. A
 user marks a function `@[jit]`. Axle builds a program from it, with a proof that Lean's kernel
 checks, compiles the program to StableHLO by a proven compiler, and runs it on XLA. What XLA computes
-rests on Axle's axioms (`Axle/Trusted/Axioms.lean`). The documentation is at
+rests on one assumption, the hypothesis `XlaComputes` (`Axle/Trusted/Xla.lean`), which the theorems
+about what runs state. Axle declares no axioms. The documentation is at
 <https://frisbro303.github.io/axle/>, and all of it follows below.
 
 This file is generated. `docs/agents.md` holds this guide, and `docs/build.sh` (or
@@ -22,7 +23,7 @@ reference. Edit those, not this file. CI fails if this file is out of date.
 - Declare changes in the commit message, with `Trusted: <what, and why it still matches StableHLO>` for
   `Axle/Trusted/` and golden texts, `Checks: <what, and why>` for checks, workflows, hooks,
   `docs/generate.lean`, the toolchain, `CONTRIBUTING.md` and these rules (`docs/agents.md`). CI rejects commits without.
-- No `sorry`, `native_decide`, `axiom` outside `Axle/Trusted/Axioms.lean`, and no `unsafe`, `opaque`,
+- No `sorry`, `native_decide` or `axiom`, no `opaque` but `exec` in `Axle/Trusted/Xla.lean`, and no `unsafe`, `opaque`,
   `@[extern]` or `@[implemented_by]` outside `Axle/Trusted/Runtime/`.
 - Tests have no side effects. Only `lakefile.lean` and `docs/generate.lean` write files, and the
   generator writes only `docs/`, `AGENTS.md`, `CONTRIBUTING.md` and `README.md`.
@@ -58,8 +59,8 @@ open scoped Matrix
   (`Body`, with the `let`s in front of the tuple shared by all of them).
 - `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out, or a tuple of tensors), `f.stablehlo`,
   `f.program`, `f.run_computes` (the program is `f`, standard axioms only), `f.run_spec` (what
-  `f.run` returns is `f`, from Axle's axioms), `f.compiles` (`f.run` does not fail before
-  reaching XLA), `f.certified` (what the kernel evaluates the program once for, both of these),
+  `f.run` returns is `f`, given `XlaComputes`), `f.compiles` (`f.run` does not fail before
+  reaching XLA),
   `f.modules` (its StableHLO, printed once) and `f.run_eq` (`f.run` is `Program.run f.program`).
 - `Tensor s ft` has `Tensor.ofList`, `fill`, `ofFn`, `toList` and `get`, and is `f32` by default.
 - Functions over `ℝ` do not run in Lean. `f.run` only works in the built library or tests, not in
@@ -73,12 +74,12 @@ open scoped Matrix
 | `Axle/Tensor` | exact values of tensors, and their views as Mathlib's types |
 | `Axle/Trusted/Semantics` | what StableHLO programs mean (trusted) |
 | `Axle/Trusted/Print` | programs as StableHLO text (trusted, core Lean only) |
-| `Axle/Trusted/Axioms.lean` | Axle's axioms: each operation, programs, XLA |
+| `Axle/Trusted/Xla.lean` | what Axle assumes: `exec`, what XLA computes, and the hypothesis `XlaComputes` |
 | `Axle/Trusted/Runtime` | running on XLA through PJRT, and the C bridge (trusted) |
 | `Axle/Program` | programs (`Expr`, `Body`, `FOp`, `Program`), the compiler and `Expr.compile_spec` (`Compile.lean`, `CompileCorrect.lean`), every intermediate value shared (`Anf.lean`), simplifying (`Simp.lean`), the backward pass and `back_gradient` (`Backward.lean`, `BackwardCorrect.lean`), the tangent and `tangent_spec` (`Forward.lean`), derivatives of derivatives (`Smooth.lean`), `∇` and `jvp` compiled with `gradExpr_eval` and `jvpExpr_eval` (`Derivative.lean`), `Program.run` and `Program.xla_eq` |
 | `Axle/Reify` | notation, the reifier (one rule per construct, in `Structural.lean` for whole tensors and `Indexed.lean` under index variables, with lemmas in `Rules.lean`, dispatched by `Reify.lean`), `∇` and its conditions (`Differentiable.lean`), `@[jit]` (`Command.lean`) |
 | `Tests` | golden texts (`Ops`), runs on XLA (`Run`, `Jit`), and the checks |
-| `docs` | the pages (`src/*.md`) of the mdBook site, its diagrams in Typst, `agents.md`, `build.sh`, and `generate.lean`, which writes the reference, the axioms and `AGENTS.md` |
+| `docs` | the pages (`src/*.md`) of the mdBook site, its diagrams in Typst, `agents.md`, `build.sh`, and `generate.lean`, which writes the reference, the assumption and `AGENTS.md` |
 | `Bench` | benchmarks, and `render.py` for the README's table and the performance page |
 
 `Tests/Architecture.lean` holds the layers and what each may import. A new directory goes there.
@@ -92,7 +93,7 @@ open scoped Matrix
 - `lake env lean file.lean` checks a scratch file but does not rebuild its imports. Build them first.
 - Generate many outputs in one Lean run, not one process each, since each run loads Mathlib.
 - `docs/build.sh` builds the site into `site/` with mdBook, rendering the diagrams with Typst, after
-  `lake env lean docs/generate.lean`, which writes `docs/src/reference.md`, `docs/src/axioms.md` and
+  `lake env lean docs/generate.lean`, which writes `docs/src/reference.md`, `docs/src/assumption.md` and
   this file. What the reference lists is in `Tests/Reference.lean`, which the build checks is
   complete. Build it first (`lake build Tests.Reference`). A helper in a module users work with is
   `private`.
@@ -100,7 +101,7 @@ open scoped Matrix
 
 ## Invariants
 
-The build and CI check soundness (only the standard axioms and Axle's, Axle's axioms consistent, no
+The build and CI check soundness (only the standard axioms, no other opaque constant than `exec`, no
 escape hatches, nothing that skips checking, kernel replay), the guarantee (pinned statements), the trusted base (each file
 states what is trusted, every operation is printed by a golden test), declared changes, layering,
 docstrings on every definition, no side effects in tests, and the documentation (complete
@@ -113,7 +114,7 @@ reference, compiling examples). `docs/src/invariants.md` lists each with what ch
   in `Tests/Jit.lean`, a row in `docs/src/functions.md`.
 - A new operation needs `FOp` and `FOp.meaning`, `FOp.emit` and its proof, the backward pass with its
   derivative and where Mathlib's `DifferentiableAt` holds (`UnaryFn.differentiableAt_iff`), and if the
-  model lacks the StableHLO operation, `StableHLO.Op`, its meaning, its text and its axiom, a golden
-  test, its pinned statement, its clause in `Tests/Consistency.lean`, a checked run in
+  model lacks the StableHLO operation, `StableHLO.Op`, its primitive, its text, a golden
+  test, a checked run in
   `Tests/Run.lean`, and its clause and cases in `Tests/Differential.lean`. `CONTRIBUTING.md` has the
   steps.

@@ -14,14 +14,14 @@ computes a function on exact real values, and each step keeps that function the 
   check. [The reifier](architecture.md#the-reifier) explains how it works.
 - **Compiling**, proven for all programs. `Expr.compile_spec` says the StableHLO program computes what
   the program does.
-- **Printing and running**, by the axioms below. They say XLA computes what the printed program
-  means, assuming every operation is exact. `f.run_spec` combines all three.
+- **Printing and running**, assumed. XLA computes each StableHLO primitive as the specification says,
+  in order, on exact values. This is a hypothesis, not an axiom: `f.run_spec` takes it as an argument,
+  and combines all three steps.
 
-`#print axioms f.run_spec` lists everything a function relies on, which is Lean's `propext`,
-`Classical.choice` and `Quot.sound`, the axioms about the operations its program has, and the two
-about modules and XLA. `@[jit]` proves `f.run_spec` from those axioms only, so for
-`‖X * w - y‖₂²` the list is `spec_dotGeneral`, `spec_subtract`, `spec_module` and
-`xla_implements_spec`.
+`#print axioms f.run_spec` lists only Lean's `propext`, `Classical.choice` and `Quot.sound`. Axle
+declares no axioms. What it assumes is stated in the theorem itself, as `XlaComputes`, so nothing is
+hidden, and were the assumption false, only the theorems that take it would say nothing. Lean itself
+would stay consistent.
 
 ## Programs
 
@@ -67,33 +67,25 @@ program's operations are smooth (`SmoothAt`), so that `back_gradient` and
 `tangent_spec` apply to them. `smoothAt_back` and `smoothAt_tangent` prove that they are then smooth too,
 so that derivatives nest to any depth, under the same condition.
 
-## Axle's axioms
+## The assumption
 
-The axioms are in `Axle/Trusted/Axioms.lean`, in three parts.
+What Axle assumes is one statement, in `Axle/Trusted/Xla.lean`. `exec p` names what XLA computes,
+running the module Axle prints for the program `p`. `XlaComputes` says it is the program's meaning:
+each operation computes its primitive, `Op.meaning`, in order, and each loop runs step by step.
 
-- **Each operation.** An operation written as StableHLO computes what the model says (`Op.meaning`).
-  Each is checked against its section of the
-  [StableHLO specification](https://openxla.org/stablehlo/spec).
-- **Programs.** A printed module computes its operations in order, its loops step by step, and returns
-  its results. Checked against the printer.
-- **XLA.** XLA computes what the specification says. A claim about XLA, not Axle.
+Each primitive is the specification's description of its operation, read over the real numbers, and
+`Op.meaning` links each to its section of the [StableHLO specification](https://openxla.org/stablehlo/spec),
+where a reviewer compares them. The assumption is also tested. `Tests/Run.lean` runs every primitive
+on XLA and checks the result, and `Tests/Differential.lean` runs every primitive on many generated
+shapes and inputs, comparing XLA with a floating-point evaluator of the primitive. The build fails
+if they disagree, or if a primitive is not tested.
 
-The axioms are about Axle's typed programs, not their text. `spec.op o` is what the specification
-says the operation `o` computes, as Axle prints it. That the printer prints each operation as its
-docstring says is part of the trusted base, below. Stated on programs, the axioms cannot contradict
-each other. Taking each opaque constant to be the meaning satisfies all of them, which
-`Tests/Consistency.lean` proves. Each axiom is also tested. `Tests/Run.lean` runs every operation on
-XLA and checks the result, and `Tests/Differential.lean` runs every operation on many generated
-shapes and inputs, comparing XLA with a floating-point evaluator of the meaning. The build fails if
-they disagree, or if an axiom is not tested.
+{{#include assumption.md}}
 
+## Floats, and other things outside the assumption
 
-{{#include axioms.md}}
-
-## Floats, and other things outside the axioms
-
-The axioms assume every operation is exact. That is an idealization. Read literally, they are false
-for floats, since in `f32` `10⁸ + 1` is `10⁸`. What they establish is that XLA runs the right
+The assumption is that every operation is exact. That is an idealization. Read literally, it is false
+for floats, since in `f32` `10⁸ + 1` is `10⁸`. What it establishes is that XLA runs the right
 computation, your function's operations in your function's arrangement. What XLA computes differs
 from that in these ways, which no theorem covers.
 
@@ -110,6 +102,6 @@ unchanged, and the plugin is the pinned one, checked by SHA-256 and a build-prov
 
 ## The trusted base
 
-`Axle/Trusted/` holds what the axioms are about, which is the typed model of StableHLO, its meaning, the
-printer, the axioms, and the runtime. Each file says what is trusted about it, and every operation
+`Axle/Trusted/` holds what the assumption is about, which is the typed model of StableHLO, its
+primitives, the printer, the assumption itself, and the runtime. Each file says what is trusted about it, and every operation
 the printer prints is shown in a golden test. [Invariants](invariants.md) lists every check.

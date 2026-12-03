@@ -2,30 +2,9 @@ import Axle.Trusted.Semantics.Meaning
 
 /-! # What StableHLO programs mean
 
-`Prog.meaning`, the exact meaning of a program, and facts about it, which the compiler's proof and
-`xla_computes` use. It is the trusted `Prog.meaningWith` with each operation's trusted
-`Op.meaning` (`Prog.meaningWith_meaning`), so it is defined here, outside the trusted base. -/
+Facts about `Prog.meaning`, the exact meaning of a program, which the compiler's proof uses. -/
 
 namespace Axle.StableHLO
-
-/-- **The meaning of a program**, each operation meaning `Op.meaning`. -/
-noncomputable def Prog.meaning : {Γ : Scope} → {r : List TensorType} → Prog Γ r → Vals Γ → Vals r
-  | _, _, .ret xs, ρ => xs.get ρ
-  | _, _, .op o xs body, ρ => body.meaning (Vals.cons (o.meaning (xs.get ρ)) ρ)
-  | _, _, .loop n init step body, ρ =>
-    body.meaning (Vals.append (Fin.foldl n (fun S k =>
-      step.meaning (Vals.cons (counter k) (Vals.append S ρ))) (init.get ρ)) ρ)
-
-theorem Prog.meaningWith_meaning : {Γ : Scope} → {r : List TensorType} → (p : Prog Γ r) →
-    p.meaningWith (fun o => o.meaning) = p.meaning
-  | _, _, .ret _ => rfl
-  | _, _, .op _ _ body => by
-    funext ρ
-    simp only [Prog.meaningWith, Prog.meaning, Prog.meaningWith_meaning body]
-  | _, _, .loop _ _ step body => by
-    funext ρ
-    simp only [Prog.meaningWith, Prog.meaning, Prog.meaningWith_meaning step,
-      Prog.meaningWith_meaning body]
 
 /-! ## Renamings -/
 
