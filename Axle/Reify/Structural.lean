@@ -11,7 +11,7 @@ namespace Axle.Reify
 open Lean Meta Elab Term
 
 /-- A name in scope: an input, or a variable of `let`, a loop or `∇`. -/
-def leafRule (t : Lean.Expr) : M (Option R) := do
+def leafRule (t : Lean.Expr) : M (Option Reified) := do
   let ctx ← read
   for leaf in ctx.leaves do
     if leaf.term == t then
@@ -21,7 +21,7 @@ def leafRule (t : Lean.Expr) : M (Option R) := do
   return none
 
 /-- `T c`, entry `c` of an array at a loop counter `c`. -/
-def counterRule (rec : Rec) (t : Lean.Expr) : M (Option R) := do
+def counterRule (rec : Rec) (t : Lean.Expr) : M (Option Reified) := do
   let ctx ← read
   let ρ := ctx.ρ
   if t.isApp then
@@ -47,7 +47,7 @@ def counterRule (rec : Rec) (t : Lean.Expr) : M (Option R) := do
 
 /-- A loop, `f^[n] x` or `Fin.foldl n f x`, as one StableHLO loop. Its step sees the counter, then
 the state, in front of the variables in scope. -/
-def loopRule (rec : Rec) (t : Lean.Expr) : M (Option R) := do
+def loopRule (rec : Rec) (t : Lean.Expr) : M (Option Reified) := do
   let ctx ← read
   let ρ := ctx.ρ
   if t.isAppOfArity ``Fin.foldl 4 || t.isAppOfArity ``Nat.iterate 4 then
@@ -66,7 +66,7 @@ def loopRule (rec : Rec) (t : Lean.Expr) : M (Option R) := do
         withVar (kindT r0.dims) u fun du =>
         withVar (mkConst ``Kind.counter) (mkApp2 (mkConst ``Fin.val) (mkNatLit n) i) fun di => do
           let leaf : Leaf := ⟨x, du, ← mkEqRefl x⟩
-          let inStep (c : Ctx) : Ctx := { c with leaves := c.leaves.push leaf, inGrad := false }
+          let inStep (c : Context) : Context := { c with leaves := c.leaves.push leaf, inGrad := false }
           let rb ← withReader (fun c => { inStep c with counters := c.counters.push (i, di, n) })
             (rec.closed body)
           unless rb.dims == r0.dims do
@@ -81,7 +81,7 @@ def loopRule (rec : Rec) (t : Lean.Expr) : M (Option R) := do
   return none
 
 /-- `let y := v; e`, with `v` computed once, as the innermost variable of `e`. -/
-def letRule (rec : Rec) (t : Lean.Expr) : M (Option R) := do
+def letRule (rec : Rec) (t : Lean.Expr) : M (Option Reified) := do
   let ctx ← read
   let ρ := ctx.ρ
   if let .letE n ty v body _ := t then
@@ -109,7 +109,7 @@ def letRule (rec : Rec) (t : Lean.Expr) : M (Option R) := do
 
 /-- Mathlib's operations on whole vectors and matrices: products, `•`, arithmetic, negation,
 transpose, the dot product, `0` and the identity matrix. -/
-def wholeRule (rec : Rec) (t : Lean.Expr) : M (Option R) := do
+def wholeRule (rec : Rec) (t : Lean.Expr) : M (Option Reified) := do
   let ctx ← read
   let ρ := ctx.ρ
   let Γ ← ctxE
@@ -118,7 +118,7 @@ def wholeRule (rec : Rec) (t : Lean.Expr) : M (Option R) := do
     if t.isAppOfArity ``dotProduct 7 then
       let rv ← rec.closed (t.getArg! 5)
       let rw ← rec.closed (t.getArg! 6)
-      let e := mkApp4 (mkConst ``dt) Γ (mkNatLit rv.dims[0]!) rv.e rw.e
+      let e := mkApp4 (mkConst ``dot) Γ (mkNatLit rv.dims[0]!) rv.e rw.e
       let pf ← mkAppM ``dot_view #[ρ, rv.e, rw.e, t.getArg! 5, t.getArg! 6, rv.pf, rw.pf]
       return some ⟨[], e, ← restate [] e pf t⟩
     return none
@@ -128,77 +128,77 @@ def wholeRule (rec : Rec) (t : Lean.Expr) : M (Option R) := do
       pure ((← evalNat (t.getArg! 1) |>.run) == some 0)
     else pure (t.isAppOfArity ``Zero.zero 2)
   if isZero then
-    let zero := mkApp2 (mkConst ``cst) Γ (← mkAppOptM ``OfNat.ofNat #[mkConst ``Rat, mkRawNatLit 0, none])
-    let pz := mkApp2 (mkConst ``cst_zero) Γ ρ
+    let zero := mkApp2 (mkConst ``number) Γ (← mkAppOptM ``OfNat.ofNat #[mkConst ``Rat, mkRawNatLit 0, none])
+    let pz := mkApp2 (mkConst ``number_zero) Γ ρ
     let zR ← mkAppOptM ``OfNat.ofNat #[mkConst ``Real, mkRawNatLit 0, none]
-    let e := mkApp3 (mkConst ``bcAll) Γ (shapeE ds) zero
-    let pf := mkAppN (mkConst ``bcAll_view) #[Γ, ρ, shapeE ds, zero, zR, pz]
+    let e := mkApp3 (mkConst ``broadcastScalar) Γ (shapeE ds) zero
+    let pf := mkAppN (mkConst ``broadcastScalar_view) #[Γ, ρ, shapeE ds, zero, zR, pz]
     return some ⟨ds, e, ← restate ds e pf t⟩
   let matVec ← if t.isAppOfArity ``HMul.hMul 6 && !isMatrix then
       pure ((← whnfR (t.getArg! 0)).getAppFn.isConstOf ``Matrix)
     else pure false
   let transposed? (x : Lean.Expr) : Option Lean.Expr :=
     if x.isAppOfArity ``Matrix.transpose 4 then some (x.getArg! 3) else none
-  let mulVec (A V : Lean.Expr) : M R := do
+  let mulVec (A V : Lean.Expr) : M Reified := do
     if let some A' := transposed? A then
       let ra ← rec.closed A'
       let rv ← rec.closed V
-      let e := mkApp5 (mkConst ``mvT) Γ (mkNatLit ra.dims[1]!) (mkNatLit ra.dims[0]!) ra.e rv.e
+      let e := mkApp5 (mkConst ``mulVecT) Γ (mkNatLit ra.dims[1]!) (mkNatLit ra.dims[0]!) ra.e rv.e
       let pf ← mkAppM ``mulVecT_view #[ρ, ra.e, rv.e, A', V, ra.pf, rv.pf]
       return ⟨ds, e, ← restate ds e pf t⟩
     let ra ← rec.closed A
     let rv ← rec.closed V
-    let e := mkApp5 (mkConst ``mv) Γ (mkNatLit ra.dims[0]!) (mkNatLit ra.dims[1]!) ra.e rv.e
+    let e := mkApp5 (mkConst ``mulVec) Γ (mkNatLit ra.dims[0]!) (mkNatLit ra.dims[1]!) ra.e rv.e
     let pf ← mkAppM ``mulVec_view #[ρ, ra.e, rv.e, A, V, ra.pf, rv.pf]
     return ⟨ds, e, ← restate ds e pf t⟩
   if matVec then
     return some (← mulVec (t.getArg! 4) (t.getArg! 5))
   if t.isAppOfArity ``HMul.hMul 6 && isMatrix then
     let (A, B) := (t.getArg! 4, t.getArg! 5)
-    let mmT (lt rt : Bool) (A B : Lean.Expr) (thm : Name) : M R := do
+    let matmulT (lt rt : Bool) (A B : Lean.Expr) (thm : Name) : M Reified := do
       let ra ← rec.closed A
       let rb ← rec.closed B
       let (m, k) := if lt then (ra.dims[1]!, ra.dims[0]!) else (ra.dims[0]!, ra.dims[1]!)
       let n := if rt then rb.dims[0]! else rb.dims[1]!
       let flag (b : Bool) : Lean.Expr := Lean.mkConst (if b then ``Bool.true else ``Bool.false)
-      let e := mkAppN (mkConst ``Reify.mmT)
+      let e := mkAppN (mkConst ``Reify.matmulT)
         #[Γ, mkNatLit m, mkNatLit k, mkNatLit n, flag lt, flag rt, ra.e, rb.e]
       let pf ← mkAppM thm #[ρ, ra.e, rb.e, A, B, ra.pf, rb.pf]
       return ⟨ds, e, ← restate ds e pf t⟩
     match transposed? A, transposed? B with
-    | some A', some B' => return some (← mmT true true A' B' ``matmulTT_view)
-    | some A', none => return some (← mmT true false A' B ``matmulTN_view)
-    | none, some B' => return some (← mmT false true A B' ``matmulNT_view)
+    | some A', some B' => return some (← matmulT true true A' B' ``matmulTT_view)
+    | some A', none => return some (← matmulT true false A' B ``matmulTN_view)
+    | none, some B' => return some (← matmulT false true A B' ``matmulNT_view)
     | none, none =>
       let ra ← rec.closed A
       let rb ← rec.closed B
-      let e := mkApp6 (mkConst ``mm) Γ (mkNatLit ra.dims[0]!) (mkNatLit ra.dims[1]!)
+      let e := mkApp6 (mkConst ``matmul) Γ (mkNatLit ra.dims[0]!) (mkNatLit ra.dims[1]!)
         (mkNatLit rb.dims[1]!) ra.e rb.e
       let pf ← mkAppM ``matmul_view #[ρ, ra.e, rb.e, A, B, ra.pf, rb.pf]
       return some ⟨ds, e, ← restate ds e pf t⟩
   if t.isAppOfArity ``HSMul.hSMul 6 then
     let rc ← rec.closed (t.getArg! 4)
     let rv ← rec.closed (t.getArg! 5)
-    let bc := (mkApp3 (mkConst ``bcAll) Γ (shapeE ds) rc.e,
-      mkAppN (mkConst ``bcAll_view) #[Γ, ρ, shapeE ds, rc.e, t.getArg! 4, rc.pf])
-    let e := mkApp5 (mkConst ``bin) Γ (shapeE ds) (mkConst ``StableHLO.BinaryFn.multiply) bc.1 rv.e
+    let bc := (mkApp3 (mkConst ``broadcastScalar) Γ (shapeE ds) rc.e,
+      mkAppN (mkConst ``broadcastScalar_view) #[Γ, ρ, shapeE ds, rc.e, t.getArg! 4, rc.pf])
+    let e := mkApp5 (mkConst ``binary) Γ (shapeE ds) (mkConst ``StableHLO.BinaryFn.multiply) bc.1 rv.e
     let pf ← mkAppM ``binary_view
       #[ρ, mkConst ``StableHLO.BinaryFn.multiply, bc.1, rv.e, ← inferType bc.2 >>= fun ty => pure (ty.getArg! 2), t.getArg! 5, bc.2, rv.pf]
     return some ⟨ds, e, ← restate ds e pf t⟩
   if let some (f, x, y) := binFn? t then
     let rx ← rec.closed x
     let ry ← rec.closed y
-    let e ← recordDivide (mkApp5 (mkConst ``bin) Γ (shapeE ds) (mkConst f) rx.e ry.e) f ds y rx ry
+    let e ← recordDivide (mkApp5 (mkConst ``binary) Γ (shapeE ds) (mkConst f) rx.e ry.e) f ds y rx ry
     let pf ← mkAppM ``binary_view #[ρ, mkConst f, rx.e, ry.e, x, y, rx.pf, ry.pf]
     return some ⟨ds, e, ← restate ds e pf t⟩
   if t.isAppOfArity ``Neg.neg 3 then
     let rx ← rec.closed (t.getArg! 2)
-    let e := mkApp4 (mkConst ``un) Γ (shapeE ds) (mkConst ``StableHLO.UnaryFn.negate) rx.e
+    let e := mkApp4 (mkConst ``unary) Γ (shapeE ds) (mkConst ``StableHLO.UnaryFn.negate) rx.e
     let pf ← mkAppM ``unary_view #[ρ, mkConst ``StableHLO.UnaryFn.negate, rx.e, t.getArg! 2, rx.pf]
     return some ⟨ds, e, ← restate ds e pf t⟩
   if t.isAppOfArity ``Matrix.transpose 4 then
     let ra ← rec.closed (t.getArg! 3)
-    let e := mkApp4 (mkConst ``tr) Γ (mkNatLit ra.dims[0]!) (mkNatLit ra.dims[1]!) ra.e
+    let e := mkApp4 (mkConst ``transpose) Γ (mkNatLit ra.dims[0]!) (mkNatLit ra.dims[1]!) ra.e
     let pf ← mkAppM ``transpose_view #[ρ, ra.e, t.getArg! 3, ra.pf]
     return some ⟨ds, e, ← restate ds e pf t⟩
   if t.isAppOfArity ``Matrix.mulVec 7 then

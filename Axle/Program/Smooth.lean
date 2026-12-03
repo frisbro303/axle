@@ -1,35 +1,43 @@
 import Axle.Program.Forward
 import Axle.Program.Simp
 
-/-! # Differentiable derivatives
+/-! # Smooth programs, and their derivatives
 
 The backward pass and the tangent of a program are programs too, made of its operations and their
 derivatives. They are differentiable at their inputs, so that they can be differentiated again,
-when the program's operations are differentiable twice over (`DiffAt2`): every `|x|` and `sign x`
-at `x ≠ 0`, every divisor nonzero, as `DiffAt` asks, and every `Real.sqrt x` at `x > 0`, since its
-derivative divides by `2 √x`. `diffAt_back` and `diffAt_tan` prove it, for every program, and
-`diffAt_simp` that simplifying keeps it. -/
+when the program's operations are smooth at their inputs (`SmoothAt`): every `|x|` and `sign x` at
+`x ≠ 0`, every divisor nonzero, as `DiffAt` asks, and every `Real.sqrt x` at `x > 0`, since its
+derivative divides by `2 √x`. `diffAt_back` and `diffAt_tangent` prove it, for every program, and
+`DiffWith.simp` that simplifying keeps it.
+
+Differentiating asks nothing more. The derivative of `|x|` is `sign x`, of `Real.sqrt x` a division
+by `2 √x`, and of `x / y` divisions by `y` and `y · y`, which ask again `x ≠ 0`, `x > 0` and
+`y ≠ 0`. So the backward pass and the tangent of a smooth program are smooth too (`smoothAt_back`,
+`smoothAt_tangent`), and can be differentiated again, to every order. Both follow from one proof for
+every condition `c` asking no more than smoothness (`diffWith_back`, `diffWith_tangent`). -/
 
 namespace Axle
 
 open StableHLO
 
-/-- Where an entrywise function of one argument, and its derivative as the backward pass computes
-it, are both differentiable: `|x|` and `sign x` at `x ≠ 0`, `Real.sqrt x` at `x > 0`. -/
-def StableHLO.UnaryFn.Twice : UnaryFn → ℝ → Prop
+/-- Where an entrywise function of one argument is smooth, as its derivatives compute it:
+`|x|` and `sign x` at `x ≠ 0`, `Real.sqrt x` at `x > 0`, whose derivative divides by `2 √x`. Mathlib's
+`Real.sqrt` is also smooth where `x < 0`, constantly `0`, but the derivative computed there divides by
+zero. -/
+def StableHLO.UnaryFn.Smooth : UnaryFn → ℝ → Prop
   | .abs, y => y ≠ 0
   | .sqrt, y => 0 < y
   | .sign, y => y ≠ 0
   | .negate, _ => True
   | .exponential, _ => True
 
-/-- Where an entrywise function of two arguments, and its partial derivatives as the backward pass
-computes them, are differentiable, given its second argument: `x / y` at `y ≠ 0`. -/
-def StableHLO.BinaryFn.Twice : BinaryFn → ℝ → Prop
+/-- Where an entrywise function of two arguments is smooth, given its second argument: `x / y` at
+`y ≠ 0`. -/
+def StableHLO.BinaryFn.Smooth : BinaryFn → ℝ → Prop
   | .divide, y => y ≠ 0
   | _, _ => True
 
-theorem StableHLO.UnaryFn.differentiableAt_of_twice (f : UnaryFn) {y : ℝ} (h : f.Twice y) :
+theorem StableHLO.UnaryFn.differentiableAt_of_smooth (f : UnaryFn) {y : ℝ} (h : f.Smooth y) :
     DifferentiableAt ℝ f.eval y :=
   f.differentiableAt_iff.2 fun hf => by
     rcases hf with rfl | rfl | rfl
@@ -37,7 +45,7 @@ theorem StableHLO.UnaryFn.differentiableAt_of_twice (f : UnaryFn) {y : ℝ} (h :
     · exact ne_of_gt h
     · exact h
 
-theorem StableHLO.BinaryFn.differentiableAt_of_twice (f : BinaryFn) {a b : ℝ} (h : f.Twice b) :
+theorem StableHLO.BinaryFn.differentiableAt_of_smooth (f : BinaryFn) {a b : ℝ} (h : f.Smooth b) :
     DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2) (a, b) :=
   f.differentiableAt_iff.2 fun hf => by subst hf; exact h
 
@@ -45,16 +53,16 @@ theorem StableHLO.BinaryFn.differentiableAt_total (f : BinaryFn) (hf : f ≠ .di
     DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2) (a, b) :=
   f.differentiableAt_iff.2 fun h => absurd h hf
 
-/-- Differentiable twice over: what `DiffAt2` asks. -/
-def Smoothness.twice : Smoothness where
-  un := UnaryFn.Twice
-  bin f _ b := f.Twice b
+/-- Smooth: what `SmoothAt` asks of each entrywise function. -/
+def Smoothness.smooth : Smoothness where
+  un := UnaryFn.Smooth
+  bin f _ b := f.Smooth b
   un_total f _ hf := by rcases hf with rfl | rfl <;> trivial
   bin_total f _ _ hf := by cases f <;> first | trivial | exact absurd rfl hf
 
-/-- **Every operation of `e` is differentiable twice over** at its inputs, in `ρ`, as `DiffAt` asks,
-and `Real.sqrt x` at `x > 0`, so that `e`'s backward pass and tangent are differentiable too. -/
-abbrev DiffAt2 {Γ : Ctx} (ρ : Env Γ) {t : Shape} (e : Expr Γ t) : Prop := DiffWith .twice ρ e
+/-- **Every operation of `e` is smooth at its inputs**, in `ρ`: differentiable as `DiffAt` asks,
+and `Real.sqrt x` at `x > 0`, so that `e`'s derivatives of every order are differentiable too. -/
+abbrev SmoothAt {Γ : Ctx} (ρ : Env Γ) {t : Shape} (e : Expr Γ t) : Prop := DiffWith .smooth ρ e
 
 /-- `c'` asks no more than `c`, of every entrywise function. -/
 structure Smoothness.Le (c c' : Smoothness) : Prop where
@@ -63,9 +71,9 @@ structure Smoothness.Le (c c' : Smoothness) : Prop where
   /-- Of functions of two arguments. -/
   bin : ∀ f a b, c.bin f a b → c'.bin f a b
 
-theorem Smoothness.twice_le_once : Smoothness.twice.Le .once where
-  un f _ h := f.differentiableAt_of_twice h
-  bin f _ _ h := f.differentiableAt_of_twice h
+theorem Smoothness.smooth_le_differentiable : Smoothness.smooth.Le .differentiable where
+  un f _ h := f.differentiableAt_of_smooth h
+  bin f _ _ h := f.differentiableAt_of_smooth h
 
 mutual
 
@@ -95,9 +103,17 @@ theorem DiffWithOp.mono {c c' : Smoothness} (hc : c.Le c') : {Γ : Ctx} → (ρ 
 
 end
 
-theorem DiffAt2.diffAt {Γ : Ctx} (ρ : Env Γ) {t : Shape} (e : Expr Γ t) (h : DiffAt2 ρ e) :
+theorem Smoothness.Le.refl (c : Smoothness) : c.Le c where
+  un _ _ h := h
+  bin _ _ _ h := h
+
+theorem SmoothAt.diffWith {c : Smoothness} (hc : Smoothness.smooth.Le c) {Γ : Ctx} (ρ : Env Γ)
+    {t : Shape} (e : Expr Γ t) (h : SmoothAt ρ e) : DiffWith c ρ e :=
+  DiffWith.mono hc ρ e h
+
+theorem SmoothAt.diffAt {Γ : Ctx} (ρ : Env Γ) {t : Shape} (e : Expr Γ t) (h : SmoothAt ρ e) :
     DiffAt ρ e :=
-  DiffWith.mono Smoothness.twice_le_once ρ e h
+  SmoothAt.diffWith Smoothness.smooth_le_differentiable ρ e h
 
 /-! ## Renaming -/
 
@@ -213,89 +229,89 @@ theorem DiffWithArgs.rename? {c : Smoothness} {Γ Δ : Ctx} {f : PRename Γ Δ} 
 
 end
 
-theorem DiffAt.rename {Γ Δ : Ctx} {f : Rename Γ Δ} {ρ : Env Γ} {ρ' : Env Δ}
-    (hf : Rename.Agrees f ρ ρ') {t : Shape} (e : Expr Γ t) (h : DiffAt ρ e) :
-    DiffAt ρ' (e.rename f) :=
-  DiffWith.rename hf e h
+theorem DiffWith.weaken {c : Smoothness} {Γ : Ctx} {k : Kind} {ρ : Env Γ} (v : k.Val) {t : Shape}
+    {e : Expr Γ t} (h : DiffWith c ρ e) : DiffWith c ((v, ρ) : Env (k :: Γ)) (e.weaken (k := k)) :=
+  DiffWith.rename (Rename.Agrees.there ρ v) e h
 
-theorem DiffAt.weaken {Γ : Ctx} {k : Kind} {ρ : Env Γ} (v : k.Val) {t : Shape} {e : Expr Γ t}
-    (h : DiffAt ρ e) : DiffAt ((v, ρ) : Env (k :: Γ)) (e.weaken (k := k)) :=
-  DiffAt.rename (Rename.Agrees.there ρ v) e h
+theorem DiffWith.of_pull {c : Smoothness} {Γ Δ : Ctx} (f : Rename Γ Δ) (ρ : Env Δ) {t : Shape}
+    {e : Expr Γ t} (h : DiffWith c (Env.pull f ρ) e) : DiffWith c ρ (e.rename f) :=
+  DiffWith.rename (Rename.agrees_pull f ρ) e h
 
-theorem DiffAt.of_pull {Γ Δ : Ctx} (f : Rename Γ Δ) (ρ : Env Δ) {t : Shape} {e : Expr Γ t}
-    (h : DiffAt (Env.pull f ρ) e) : DiffAt ρ (e.rename f) :=
-  DiffAt.rename (Rename.agrees_pull f ρ) e h
+/-! ## The building blocks of derivatives
 
-/-! ## The building blocks of derivatives -/
+Each holds for every `c` that asks no more than smoothness (`Smoothness.smooth.Le c`):
+`Smoothness.differentiable`, for differentiable derivatives, and `Smoothness.smooth` itself, for
+smooth derivatives, which can be differentiated again. -/
 
 section Blocks
 
-variable {Γ : Ctx} (ρ : Env Γ)
+variable {c : Smoothness} {Γ : Ctx} (ρ : Env Γ)
 
-theorem diffAt_cst {s : Shape} (q : ℚ) : DiffAt ρ (Expr.cst (Γ := Γ) s q) := trivial
+theorem diffWith_cst {s : Shape} (q : ℚ) : DiffWith c ρ (Expr.cst (Γ := Γ) s q) := trivial
 
-theorem diffAt_un {s : Shape} (f : UnaryFn) {a : Expr Γ s} (ha : DiffAt ρ a)
-    (hd : ∀ i, DifferentiableAt ℝ f.eval (a.eval ρ i)) : DiffAt ρ (Expr.un f a) := ⟨ha, hd⟩
+theorem diffWith_un (hc : Smoothness.smooth.Le c) {s : Shape} (f : UnaryFn) {a : Expr Γ s}
+    (ha : DiffWith c ρ a) (hd : ∀ i, f.Smooth (a.eval ρ i)) : DiffWith c ρ (Expr.un f a) :=
+  ⟨ha, fun i => hc.un f _ (hd i)⟩
 
-theorem diffAt_un_total {s : Shape} (f : UnaryFn) (hf : f = .negate ∨ f = .exponential)
-    {a : Expr Γ s} (ha : DiffAt ρ a) : DiffAt ρ (Expr.un f a) :=
-  ⟨ha, fun _ => f.differentiableAt_iff.2 fun h => by
-    rcases hf with rfl | rfl <;> rcases h with h | h | h <;> cases h⟩
+theorem diffWith_un_total {s : Shape} (f : UnaryFn) (hf : f = .negate ∨ f = .exponential)
+    {a : Expr Γ s} (ha : DiffWith c ρ a) : DiffWith c ρ (Expr.un f a) :=
+  ⟨ha, fun _ => c.un_total f _ hf⟩
 
-theorem diffAt_bin {s : Shape} (f : BinaryFn) {a b : Expr Γ s} (ha : DiffAt ρ a) (hb : DiffAt ρ b)
-    (hd : ∀ i, f.Twice (b.eval ρ i)) : DiffAt ρ (Expr.bin f a b) :=
-  ⟨ha, hb, fun _ => f.differentiableAt_of_twice (hd _)⟩
+theorem diffWith_bin (hc : Smoothness.smooth.Le c) {s : Shape} (f : BinaryFn) {a b : Expr Γ s}
+    (ha : DiffWith c ρ a) (hb : DiffWith c ρ b) (hd : ∀ i, f.Smooth (b.eval ρ i)) :
+    DiffWith c ρ (Expr.bin f a b) :=
+  ⟨ha, hb, fun i => hc.bin f _ _ (hd i)⟩
 
-theorem diffAt_bin_total {s : Shape} (f : BinaryFn) (hf : f ≠ .divide) {a b : Expr Γ s}
-    (ha : DiffAt ρ a) (hb : DiffAt ρ b) : DiffAt ρ (Expr.bin f a b) :=
-  ⟨ha, hb, fun _ => f.differentiableAt_total hf _ _⟩
+theorem diffWith_bin_total {s : Shape} (f : BinaryFn) (hf : f ≠ .divide) {a b : Expr Γ s}
+    (ha : DiffWith c ρ a) (hb : DiffWith c ρ b) : DiffWith c ρ (Expr.bin f a b) :=
+  ⟨ha, hb, fun _ => c.bin_total f _ _ hf⟩
 
-theorem diffAt_pullUnary {s : Shape} (g : UnaryFn) {a ct : Expr Γ s} (ha : DiffAt ρ a)
-    (hct : DiffAt ρ ct) (hg : ∀ i, g.Twice (a.eval ρ i)) : DiffAt ρ (pullUnary g a ct) := by
+theorem diffWith_pullUnary (hc : Smoothness.smooth.Le c) {s : Shape} (g : UnaryFn) {a ct : Expr Γ s}
+    (ha : DiffWith c ρ a) (hct : DiffWith c ρ ct) (hg : ∀ i, g.Smooth (a.eval ρ i)) :
+    DiffWith c ρ (pullUnary g a ct) := by
   cases g with
-  | negate => exact diffAt_un_total ρ _ (.inl rfl) hct
-  | abs =>
-    exact diffAt_bin_total ρ .multiply (by decide) hct
-      (diffAt_un ρ .sign ha fun i => UnaryFn.differentiableAt_of_twice .sign (hg i))
+  | negate => exact diffWith_un_total ρ _ (.inl rfl) hct
+  | abs => exact diffWith_bin_total ρ .multiply (by decide) hct (diffWith_un ρ hc .sign ha hg)
   | sqrt =>
-    refine diffAt_bin ρ .divide hct (diffAt_bin_total ρ .multiply (by decide) (diffAt_cst ρ 2)
-      (diffAt_un ρ .sqrt ha fun i => UnaryFn.differentiableAt_of_twice .sqrt (hg i))) fun i => ?_
+    refine diffWith_bin ρ hc .divide hct (diffWith_bin_total ρ .multiply (by decide)
+      (diffWith_cst ρ 2) (diffWith_un ρ hc .sqrt ha hg)) fun i => ?_
     show ((2 : ℚ) : ℝ) * Real.sqrt (a.eval ρ i) ≠ 0
     have := Real.sqrt_pos.2 (hg i)
     positivity
   | exponential =>
-    exact diffAt_bin_total ρ .multiply (by decide) hct (diffAt_un_total ρ _ (.inr rfl) ha)
-  | sign => exact diffAt_cst ρ 0
+    exact diffWith_bin_total ρ .multiply (by decide) hct (diffWith_un_total ρ _ (.inr rfl) ha)
+  | sign => exact diffWith_cst ρ 0
 
-theorem diffAt_pullLeft {s : Shape} (g : BinaryFn) {a b ct : Expr Γ s} (hb : DiffAt ρ b)
-    (hct : DiffAt ρ ct) (hg : ∀ i, g.Twice (b.eval ρ i)) : DiffAt ρ (pullLeft g a b ct) := by
+theorem diffWith_pullLeft (hc : Smoothness.smooth.Le c) {s : Shape} (g : BinaryFn) {a b ct : Expr Γ s}
+    (hb : DiffWith c ρ b) (hct : DiffWith c ρ ct) (hg : ∀ i, g.Smooth (b.eval ρ i)) :
+    DiffWith c ρ (pullLeft g a b ct) := by
   cases g with
   | add => exact hct
   | subtract => exact hct
-  | multiply => exact diffAt_bin_total ρ .multiply (by decide) hct hb
-  | divide => exact diffAt_bin ρ .divide hct hb hg
+  | multiply => exact diffWith_bin_total ρ .multiply (by decide) hct hb
+  | divide => exact diffWith_bin ρ hc .divide hct hb hg
 
-theorem diffAt_pullRight {s : Shape} (g : BinaryFn) {a b ct : Expr Γ s} (ha : DiffAt ρ a)
-    (hb : DiffAt ρ b) (hct : DiffAt ρ ct) (hg : ∀ i, g.Twice (b.eval ρ i)) :
-    DiffAt ρ (pullRight g a b ct) := by
+theorem diffWith_pullRight (hc : Smoothness.smooth.Le c) {s : Shape} (g : BinaryFn)
+    {a b ct : Expr Γ s} (ha : DiffWith c ρ a) (hb : DiffWith c ρ b) (hct : DiffWith c ρ ct)
+    (hg : ∀ i, g.Smooth (b.eval ρ i)) : DiffWith c ρ (pullRight g a b ct) := by
   cases g with
   | add => exact hct
-  | subtract => exact diffAt_un_total ρ _ (.inl rfl) hct
-  | multiply => exact diffAt_bin_total ρ .multiply (by decide) hct ha
+  | subtract => exact diffWith_un_total ρ _ (.inl rfl) hct
+  | multiply => exact diffWith_bin_total ρ .multiply (by decide) hct ha
   | divide =>
-    refine diffAt_un_total ρ _ (.inl rfl) (diffAt_bin ρ .divide
-      (diffAt_bin_total ρ .multiply (by decide) hct ha)
-      (diffAt_bin_total ρ .multiply (by decide) hb hb) fun i => ?_)
+    refine diffWith_un_total ρ _ (.inl rfl) (diffWith_bin ρ hc .divide
+      (diffWith_bin_total ρ .multiply (by decide) hct ha)
+      (diffWith_bin_total ρ .multiply (by decide) hb hb) fun i => ?_)
     show b.eval ρ i * b.eval ρ i ≠ 0
     exact mul_ne_zero (hg i) (hg i)
 
 end Blocks
 
-theorem diffAt_pick {Δ : Ctx} (ρ : Env Δ) : {Δ' : Ctx} → {t s : Shape} → (z : Idx Δ' (.tensor t)) →
-    (x : Idx Δ' (.tensor s)) → (c : Expr Δ t) → DiffAt ρ c →
-    DiffAt ρ (Idx.pick (fun s => Expr.cst s 0) z x c)
+theorem diffWith_pick {c : Smoothness} {Δ : Ctx} (ρ : Env Δ) : {Δ' : Ctx} → {t s : Shape} →
+    (z : Idx Δ' (.tensor t)) → (x : Idx Δ' (.tensor s)) → (v : Expr Δ t) → DiffWith c ρ v →
+    DiffWith c ρ (Idx.pick (fun s => Expr.cst s 0) z x v)
   | _, _, _, .here, .here, _, h => h
-  | _, _, _, .there z, .there x, c, h => diffAt_pick ρ z x c h
+  | _, _, _, .there z, .there x, v, h => diffWith_pick ρ z x v h
   | _, _, _, .here, .there _, _, _ => trivial
   | _, _, _, .there _, .here, _, _ => trivial
 
@@ -304,18 +320,20 @@ theorem Env.pull_lift_eval {Γ Δ : Ctx} {t : Shape} (f : Rename Γ Δ) (ρ : En
       (v.eval (Env.pull f ρ), Env.pull f ρ) := by
   rw [Env.pull_lift, Expr.eval_rename_pull]
 
-theorem diffAt_pullContractLeft {Γ : Ctx} (ρ : Env Γ) (q m k n : Shape) (lt rt : Bool)
-    (b : Expr Γ (q ++ Shape.blocks rt k n)) (ct : Expr Γ (q ++ (m ++ n))) (hb : DiffAt ρ b)
-    (hct : DiffAt ρ ct) : DiffAt ρ (pullContractLeft q m k n lt rt b ct) := by
+theorem diffWith_pullContractLeft {c : Smoothness} {Γ : Ctx} (ρ : Env Γ) (q m k n : Shape)
+    (lt rt : Bool) (b : Expr Γ (q ++ Shape.blocks rt k n)) (ct : Expr Γ (q ++ (m ++ n)))
+    (hb : DiffWith c ρ b) (hct : DiffWith c ρ ct) :
+    DiffWith c ρ (pullContractLeft q m k n lt rt b ct) := by
   cases lt <;> cases rt
   · exact ⟨hct, hb⟩
   · exact ⟨hct, hb⟩
   · exact ⟨hb, hct⟩
   · exact ⟨hb, hct⟩
 
-theorem diffAt_pullContractRight {Γ : Ctx} (ρ : Env Γ) (q m k n : Shape) (lt rt : Bool)
-    (a : Expr Γ (q ++ Shape.blocks lt m k)) (ct : Expr Γ (q ++ (m ++ n))) (ha : DiffAt ρ a)
-    (hct : DiffAt ρ ct) : DiffAt ρ (pullContractRight q m k n lt rt a ct) := by
+theorem diffWith_pullContractRight {c : Smoothness} {Γ : Ctx} (ρ : Env Γ) (q m k n : Shape)
+    (lt rt : Bool) (a : Expr Γ (q ++ Shape.blocks lt m k)) (ct : Expr Γ (q ++ (m ++ n)))
+    (ha : DiffWith c ρ a) (hct : DiffWith c ρ ct) :
+    DiffWith c ρ (pullContractRight q m k n lt rt a ct) := by
   cases lt <;> cases rt
   · exact ⟨ha, hct⟩
   · exact ⟨hct, ha⟩
@@ -324,170 +342,212 @@ theorem diffAt_pullContractRight {Γ : Ctx} (ρ : Env Γ) (q m k n : Shape) (lt 
 
 /-! ## The backward pass is differentiable -/
 
-theorem diffAt_upd {Ξ : Ctx} {ρ : Env Ξ} {t : Shape} (c : Expr Ξ t) (hc : DiffAt ρ c) :
-    {Γ : Ctx} → {s : Shape} → (y : Idx Γ (.tensor t)) → (z : Idx Γ (.tensor s)) → (a : Expr Ξ s) →
-    DiffAt ρ a → DiffAt ρ (Idx.upd (fun a => Expr.bin .add a c) y z a)
-  | _, _, .here, .here, _, ha => diffAt_bin_total ρ .add (by decide) ha hc
-  | _, _, .there y, .there z, a, ha => diffAt_upd c hc y z a ha
+theorem diffWith_upd {c : Smoothness} {Ξ : Ctx} {ρ : Env Ξ} {t : Shape} (d : Expr Ξ t)
+    (hd : DiffWith c ρ d) : {Γ : Ctx} → {s : Shape} → (y : Idx Γ (.tensor t)) →
+    (z : Idx Γ (.tensor s)) → (a : Expr Ξ s) → DiffWith c ρ a →
+    DiffWith c ρ (Idx.upd (fun a => Expr.bin .add a d) y z a)
+  | _, _, .here, .here, _, ha => diffWith_bin_total ρ .add (by decide) ha hd
+  | _, _, .there y, .there z, a, ha => diffWith_upd d hd y z a ha
   | _, _, .here, .there _, _, ha => ha
   | _, _, .there _, .here, _, ha => ha
 
-theorem diffAt_collect {Δ Ξ : Ctx} {sx : Shape} (x : Idx Δ (.tensor sx)) (ρ : Env Ξ) :
-    {Γ : Ctx} → (f : Rename Γ Δ) → (G : Cot Γ Ξ) →
-    (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ (G y)) → DiffAt ρ (Cot.collect x f G)
+theorem diffWith_collect {c : Smoothness} {Δ Ξ : Ctx} {sx : Shape} (x : Idx Δ (.tensor sx))
+    (ρ : Env Ξ) : {Γ : Ctx} → (f : Rename Γ Δ) → (G : Cot Γ Ξ) →
+    (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffWith c ρ (G y)) → DiffWith c ρ (Cot.collect x f G)
   | [], _, _, _ => trivial
-  | .tensor _ :: _, f, G, hG => diffAt_bin_total ρ .add (by decide)
-      (diffAt_pick ρ (f .here) x _ (hG .here))
-      (diffAt_collect x ρ (fun z => f (.there z)) (fun z => G (.there z)) fun y => hG (.there y))
+  | .tensor _ :: _, f, G, hG => diffWith_bin_total ρ .add (by decide)
+      (diffWith_pick ρ (f .here) x _ (hG .here))
+      (diffWith_collect x ρ (fun z => f (.there z)) (fun z => G (.there z)) fun y => hG (.there y))
   | .counter :: _, f, G, hG =>
-    diffAt_collect x ρ (fun z => f (.there z)) (fun z => G (.there z)) fun y => hG (.there y)
+    diffWith_collect x ρ (fun z => f (.there z)) (fun z => G (.there z)) fun y => hG (.there y)
 
 mutual
 
-/-- **The backward pass of a program differentiable twice over is differentiable** at its inputs,
-given differentiable cotangents, and what it passes them to differentiable for differentiable
-cotangents. -/
-theorem diffAt_backK {Γ Ξ : Ctx} {r : Shape} (f : Rename Γ Ξ) (ρ : Env Ξ) :
+/-- **The backward pass of a smooth program has what `c` asks** at its inputs,
+for every `c` asking no more than that, given cotangents with what `c` asks, and what it passes them
+to has it for such cotangents. -/
+theorem diffWith_backK {c : Smoothness} (hc : Smoothness.smooth.Le c) {Γ Ξ : Ctx} {r : Shape}
+    (f : Rename Γ Ξ) (ρ : Env Ξ) :
     {t : Shape} → (e : Expr Γ t) → (ct : Expr Ξ t) → (G : Cot Γ Ξ) → (K : Then Γ Ξ r) →
-    DiffAt2 (Env.pull f ρ) e → DiffAt ρ ct → (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ (G y)) →
+    SmoothAt (Env.pull f ρ) e → DiffWith c ρ ct →
+    (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffWith c ρ (G y)) →
     (∀ {Ξ' : Ctx} (g : Rename Ξ Ξ') (ρ' : Env Ξ') (G' : Cot Γ Ξ'), Env.pull g ρ' = ρ →
-      (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ' (G' y)) → DiffAt ρ' (K g G')) →
-    DiffAt ρ (backK f e ct G K)
+      (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffWith c ρ' (G' y)) → DiffWith c ρ' (K g G')) →
+    DiffWith c ρ (backK f e ct G K)
   | _, .var y, ct, _, _, _, hct, hG, hK =>
-    hK (fun z => z) ρ _ (Env.pull_id ρ) fun z => diffAt_upd ct hct y z _ (hG z)
-  | _, .op o args, ct, G, K, h, hct, hG, hK => diffAt_backOpK f ρ o args ct G K h hct hG hK
+    hK (fun z => z) ρ _ (Env.pull_id ρ) fun z => diffWith_upd ct hct y z _ (hG z)
+  | _, .op o args, ct, G, K, h, hct, hG, hK => diffWith_backOpK hc f ρ o args ct G K h hct hG hK
   | _, .index .., _, _, _, h, _, _, _ => h.elim
   | _, .loop .., _, _, _, h, _, _, _ => h.elim
   | _, .share (t := t) v body, ct, G, K, h, hct, hG, hK => by
-    refine ⟨DiffAt.of_pull f ρ (DiffAt2.diffAt _ v h.1), ?_⟩
+    refine ⟨DiffWith.of_pull f ρ (SmoothAt.diffWith hc _ v h.1), ?_⟩
     let ρ1 : Env (.tensor t :: Ξ) := ((v.rename f).eval ρ, ρ)
-    have hb : DiffAt2 (Env.pull (Rename.lift f) ρ1) body := by
+    have hb : SmoothAt (Env.pull (Rename.lift f) ρ1) body := by
       rw [Env.pull_lift_eval]
       exact h.2
     have hthere : Env.pull (Δ := .tensor t :: Ξ) (fun y => Idx.there y) ρ1 = ρ :=
       (Env.pull_there (fun y => y) _ ρ).trans (Env.pull_id ρ)
-    refine diffAt_backK (Rename.lift f) ρ1 body ct.weaken (Cot.ext G) _ hb
-      (DiffAt.weaken (k := .tensor t) _ hct) (fun y => ?_) (fun g ρ2 G1 hg hG1 => ?_)
+    refine diffWith_backK hc (Rename.lift f) ρ1 body ct.weaken (Cot.ext G) _ hb
+      (DiffWith.weaken (k := .tensor t) _ hct) (fun y => ?_) (fun g ρ2 G1 hg hG1 => ?_)
     · cases y with
       | here => trivial
-      | there y => exact DiffAt.weaken (k := .tensor t) _ (hG y)
+      | there y => exact DiffWith.weaken (k := .tensor t) _ (hG y)
     · let ρ3 : Env (.tensor t :: _) := ((G1 .here).eval ρ2, ρ2)
-      have hv : DiffAt2 (Env.pull (fun y => Idx.there (g (Idx.there (f y)))) ρ3) v := by
+      have hv : SmoothAt (Env.pull (fun y => Idx.there (g (Idx.there (f y)))) ρ3) v := by
         rw [Env.pull_there (fun y => g (.there (f y))), Env.pull_comp (fun y => Idx.there (f y)) g,
           hg, Env.pull_there f]
         exact h.1
-      refine ⟨hG1 .here, diffAt_backK _ ρ3 v (.var .here) _ _ hv trivial
-        (fun y => DiffAt.weaken (k := .tensor t) _ (hG1 (.there y)))
+      refine ⟨hG1 .here, diffWith_backK hc _ ρ3 v (.var .here) _ _ hv trivial
+        (fun y => DiffWith.weaken (k := .tensor t) _ (hG1 (.there y)))
         (fun g' ρ4 G2 hg' hG2 => hK _ ρ4 G2 ?_ hG2)⟩
       rw [Env.pull_comp (fun z => Idx.there (g (Idx.there z))) g', hg',
         Env.pull_there (fun z => g (.there z)), Env.pull_comp (fun z => Idx.there z) g, hg, hthere]
 
-/-- The backward pass through an operation differentiable twice over is differentiable. -/
-theorem diffAt_backOpK {Γ Ξ : Ctx} {r : Shape} (f : Rename Γ Ξ) (ρ : Env Ξ) :
+/-- The backward pass through a smooth operation has what `c` asks. -/
+theorem diffWith_backOpK {c : Smoothness} (hc : Smoothness.smooth.Le c) {Γ Ξ : Ctx} {r : Shape}
+    (f : Rename Γ Ξ) (ρ : Env Ξ) :
     {ins : List Shape} → {t : Shape} → (o : FOp ins t) → (args : Exprs Γ ins) → (ct : Expr Ξ t) →
     (G : Cot Γ Ξ) → (K : Then Γ Ξ r) →
-    DiffWithOp .twice (Env.pull f ρ) o args → DiffAt ρ ct →
-    (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ (G y)) →
+    DiffWithOp .smooth (Env.pull f ρ) o args → DiffWith c ρ ct →
+    (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffWith c ρ (G y)) →
     (∀ {Ξ' : Ctx} (g : Rename Ξ Ξ') (ρ' : Env Ξ') (G' : Cot Γ Ξ'), Env.pull g ρ' = ρ →
-      (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ' (G' y)) → DiffAt ρ' (K g G')) →
-    DiffAt ρ (backOpK f o args ct G K)
+      (∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffWith c ρ' (G' y)) → DiffWith c ρ' (K g G')) →
+    DiffWith c ρ (backOpK f o args ct G K)
   | _, _, .const .., .nil, _, G, _, _, _, hG, hK => hK (fun z => z) ρ G (Env.pull_id ρ) hG
   | _, _, .eye _, .nil, _, G, _, _, _, hG, hK => hK (fun z => z) ρ G (Env.pull_id ρ) hG
   | _, _, .unary g _, .cons a .nil, _, _, _, h, hct, hG, hK =>
-    diffAt_backK f ρ a _ _ _ h.1 (diffAt_pullUnary ρ g (DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1))
-      hct fun i => by rw [Expr.eval_rename_pull]; exact h.2 i) hG hK
+    diffWith_backK hc f ρ a _ _ _ h.1 (diffWith_pullUnary ρ hc g
+      (DiffWith.of_pull f ρ (SmoothAt.diffWith hc _ a h.1)) hct
+      fun i => by rw [Expr.eval_rename_pull]; exact h.2 i) hG hK
   | _, _, .binary g _, .cons a (.cons b .nil), _, _, _, h, hct, hG, hK => by
-    have ha := DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1)
-    have hb := DiffAt.of_pull f ρ (DiffAt2.diffAt _ b h.2.1)
-    have hg : ∀ i, g.Twice ((b.rename f).eval ρ i) := fun i => by
+    have ha := DiffWith.of_pull f ρ (SmoothAt.diffWith hc _ a h.1)
+    have hb := DiffWith.of_pull f ρ (SmoothAt.diffWith hc _ b h.2.1)
+    have hg : ∀ i, g.Smooth ((b.rename f).eval ρ i) := fun i => by
       rw [Expr.eval_rename_pull]; exact h.2.2 i
-    exact diffAt_backK f ρ a _ _ _ h.1 (diffAt_pullLeft ρ g hb hct hg) hG
-      fun h1 ρ1 G1 hh hG1 => diffAt_backK _ ρ1 b _ G1 _ (by rw [Env.pull_comp, hh]; exact h.2.1)
-        (DiffAt.of_pull h1 ρ1 (by rw [hh]; exact diffAt_pullRight ρ g ha hb hct hg)) hG1
+    exact diffWith_backK hc f ρ a _ _ _ h.1 (diffWith_pullLeft ρ hc g hb hct hg) hG
+      fun h1 ρ1 G1 hh hG1 => diffWith_backK hc _ ρ1 b _ G1 _ (by rw [Env.pull_comp, hh]; exact h.2.1)
+        (DiffWith.of_pull h1 ρ1 (by rw [hh]; exact diffWith_pullRight ρ hc g ha hb hct hg)) hG1
         fun h2 ρ2 G2 hh2 hG2 => hK _ ρ2 G2 (by rw [Env.pull_comp, hh2, hh]) hG2
-  | _, _, .broadcast .., .cons a .nil, _, _, _, h, hct, hG, hK => diffAt_backK f ρ a _ _ _ h hct hG hK
+  | _, _, .broadcast .., .cons a .nil, _, _, _, h, hct, hG, hK =>
+    diffWith_backK hc f ρ a _ _ _ h hct hG hK
   | _, _, .contract .., .cons a (.cons b .nil), _, _, _, h, hct, hG, hK => by
-    have ha := DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1)
-    have hb := DiffAt.of_pull f ρ (DiffAt2.diffAt _ b h.2)
-    exact diffAt_backK f ρ a _ _ _ h.1 (diffAt_pullContractLeft _ _ _ _ _ _ _ _ _ hb hct) hG
-      fun h1 ρ1 G1 hh hG1 => diffAt_backK _ ρ1 b _ G1 _ (by rw [Env.pull_comp, hh]; exact h.2)
-        (DiffAt.of_pull h1 ρ1 (by rw [hh]; exact diffAt_pullContractRight _ _ _ _ _ _ _ _ _ ha hct)) hG1
-        fun h2 ρ2 G2 hh2 hG2 => hK _ ρ2 G2 (by rw [Env.pull_comp, hh2, hh]) hG2
-  | _, _, .transpose .., .cons a .nil, _, _, _, h, hct, hG, hK => diffAt_backK f ρ a _ _ _ h hct hG hK
-  | _, _, .sum .., .cons a .nil, _, _, _, h, hct, hG, hK => diffAt_backK f ρ a _ _ _ h hct hG hK
-  | _, _, .reshape .., .cons a .nil, _, _, _, h, hct, hG, hK => diffAt_backK f ρ a _ _ _ h hct hG hK
+    have ha := DiffWith.of_pull f ρ (SmoothAt.diffWith hc _ a h.1)
+    have hb := DiffWith.of_pull f ρ (SmoothAt.diffWith hc _ b h.2)
+    exact diffWith_backK hc f ρ a _ _ _ h.1 (diffWith_pullContractLeft _ _ _ _ _ _ _ _ _ hb hct) hG
+      fun h1 ρ1 G1 hh hG1 => diffWith_backK hc _ ρ1 b _ G1 _ (by rw [Env.pull_comp, hh]; exact h.2)
+        (DiffWith.of_pull h1 ρ1 (by rw [hh]; exact diffWith_pullContractRight _ _ _ _ _ _ _ _ _ ha hct))
+        hG1 fun h2 ρ2 G2 hh2 hG2 => hK _ ρ2 G2 (by rw [Env.pull_comp, hh2, hh]) hG2
+  | _, _, .transpose .., .cons a .nil, _, _, _, h, hct, hG, hK =>
+    diffWith_backK hc f ρ a _ _ _ h hct hG hK
+  | _, _, .sum .., .cons a .nil, _, _, _, h, hct, hG, hK => diffWith_backK hc f ρ a _ _ _ h hct hG hK
+  | _, _, .reshape .., .cons a .nil, _, _, _, h, hct, hG, hK =>
+    diffWith_backK hc f ρ a _ _ _ h hct hG hK
 
 end
 
-/-- **The backward pass of a program differentiable twice over is differentiable** at its inputs,
+/-- **The backward pass of a smooth program has what `c` asks** at its inputs,
+for every `c` asking no more than that, given a cotangent with what `c` asks. -/
+theorem diffWith_back {c : Smoothness} (hc : Smoothness.smooth.Le c) {Γ Δ : Ctx} {sx : Shape}
+    (f : Rename Γ Δ) (x : Idx Δ (.tensor sx)) (ρ : Env Δ) :
+    {t : Shape} → (e : Expr Γ t) → (ct : Expr Δ t) → SmoothAt (Env.pull f ρ) e → DiffWith c ρ ct →
+    DiffWith c ρ (back f x e ct) :=
+  fun e ct h hct => diffWith_backK hc f ρ e ct Cot.zero _ h hct (fun _ => trivial)
+    fun _ ρ' G' _ hG' => diffWith_collect x ρ' f G' hG'
+
+/-- **The backward pass of a smooth program is differentiable** at its inputs,
 given a differentiable cotangent. -/
 theorem diffAt_back {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx)) (ρ : Env Δ) :
-    {t : Shape} → (e : Expr Γ t) → (ct : Expr Δ t) → DiffAt2 (Env.pull f ρ) e → DiffAt ρ ct →
+    {t : Shape} → (e : Expr Γ t) → (ct : Expr Δ t) → SmoothAt (Env.pull f ρ) e → DiffAt ρ ct →
     DiffAt ρ (back f x e ct) :=
-  fun e ct h hct => diffAt_backK f ρ e ct Cot.zero _ h hct (fun _ => trivial)
-    fun _ ρ' G' _ hG' => diffAt_collect x ρ' f G' hG'
+  diffWith_back Smoothness.smooth_le_differentiable f x ρ
+
+/-- **The backward pass of a smooth program is smooth** at
+its inputs, given a smooth cotangent. So it can be differentiated again, and its
+derivatives too, to every order. -/
+theorem smoothAt_back {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx))
+    (ρ : Env Δ) : {t : Shape} → (e : Expr Γ t) → (ct : Expr Δ t) → SmoothAt (Env.pull f ρ) e →
+    SmoothAt ρ ct → SmoothAt ρ (back f x e ct) :=
+  diffWith_back (Smoothness.Le.refl _) f x ρ
 
 /-! ## The tangent is differentiable -/
 
 mutual
 
-/-- **The tangent of a program differentiable twice over is differentiable** at its inputs, given
-differentiable tangents of its variables. -/
-theorem diffAt_tan {Γ Δ : Ctx} (f : Rename Γ Δ) (T : ∀ {s : Shape}, Idx Γ (.tensor s) → Expr Δ s)
-    (ρ : Env Δ) (hT : ∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ (T y)) :
-    {t : Shape} → (e : Expr Γ t) → DiffAt2 (Env.pull f ρ) e → DiffAt ρ (tan f T e)
+/-- **The tangent of a smooth program has what `c` asks** at its inputs, for
+every `c` asking no more than that, given tangents of its variables with what `c` asks. -/
+theorem diffWith_tangent {c : Smoothness} (hc : Smoothness.smooth.Le c) {Γ Δ : Ctx} (f : Rename Γ Δ)
+    (T : ∀ {s : Shape}, Idx Γ (.tensor s) → Expr Δ s) (ρ : Env Δ)
+    (hT : ∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffWith c ρ (T y)) :
+    {t : Shape} → (e : Expr Γ t) → SmoothAt (Env.pull f ρ) e → DiffWith c ρ (tangent f T e)
   | _, .var y, _ => hT y
-  | _, .op o args, h => diffAt_tanOp f T ρ hT o args h
+  | _, .op o args, h => diffWith_tangentOp hc f T ρ hT o args h
   | _, .index .., h => h.elim
   | _, .loop .., h => h.elim
   | _, .share (t := t) v body, h => by
-    refine ⟨DiffAt.of_pull f ρ (DiffAt2.diffAt _ v h.1), ?_⟩
+    refine ⟨DiffWith.of_pull f ρ (SmoothAt.diffWith hc _ v h.1), ?_⟩
     let a := (v.rename f).eval ρ
-    have hv := DiffAt.weaken (k := .tensor t) a (diffAt_tan f T ρ hT v h.1)
+    have hv := DiffWith.weaken (k := .tensor t) a (diffWith_tangent hc f T ρ hT v h.1)
     refine ⟨hv, ?_⟩
-    let c := (tan f T v).weaken.eval ((a, ρ) : Env (.tensor t :: Δ))
+    let d := (tangent f T v).weaken.eval ((a, ρ) : Env (.tensor t :: Δ))
     have hT' : ∀ {s : Shape} (y : Idx (.tensor t :: _) (.tensor s)),
-        DiffAt ((c, a, ρ) : Env (.tensor t :: .tensor t :: Δ)) (tangentsShare T y) := by
+        DiffWith c ((d, a, ρ) : Env (.tensor t :: .tensor t :: Δ)) (tangentsShare T y) := by
       intro s y
       cases y with
       | here => trivial
-      | there y => exact DiffAt.weaken (k := .tensor t) c (DiffAt.weaken (k := .tensor t) a (hT y))
-    have hb : DiffAt2 (Env.pull (Rename.share f) ((c, a, ρ) : Env (.tensor t :: .tensor t :: Δ)))
+      | there y =>
+        exact DiffWith.weaken (k := .tensor t) d (DiffWith.weaken (k := .tensor t) a (hT y))
+    have hb : SmoothAt (Env.pull (Rename.share f) ((d, a, ρ) : Env (.tensor t :: .tensor t :: Δ)))
         body := by
       rw [Env.pull_share]
-      show DiffAt2 ((v.rename f).eval ρ, Env.pull f ρ) body
+      show SmoothAt ((v.rename f).eval ρ, Env.pull f ρ) body
       rw [Expr.eval_rename_pull]
       exact h.2
-    exact diffAt_tan (Rename.share f) (tangentsShare T) _ hT' body hb
+    exact diffWith_tangent hc (Rename.share f) (tangentsShare T) _ hT' body hb
 
-/-- The tangent of an operation differentiable twice over is differentiable. -/
-theorem diffAt_tanOp {Γ Δ : Ctx} (f : Rename Γ Δ) (T : ∀ {s : Shape}, Idx Γ (.tensor s) → Expr Δ s)
-    (ρ : Env Δ) (hT : ∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ (T y)) :
+/-- The tangent of a smooth operation has what `c` asks. -/
+theorem diffWith_tangentOp {c : Smoothness} (hc : Smoothness.smooth.Le c) {Γ Δ : Ctx} (f : Rename Γ Δ)
+    (T : ∀ {s : Shape}, Idx Γ (.tensor s) → Expr Δ s) (ρ : Env Δ)
+    (hT : ∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffWith c ρ (T y)) :
     {ins : List Shape} → {t : Shape} → (o : FOp ins t) → (args : Exprs Γ ins) →
-    DiffWithOp .twice (Env.pull f ρ) o args → DiffAt ρ (tanOp f T o args)
+    DiffWithOp .smooth (Env.pull f ρ) o args → DiffWith c ρ (tangentOp f T o args)
   | _, _, .const .., .nil, _ => trivial
   | _, _, .eye _, .nil, _ => trivial
   | _, _, .unary g _, .cons a .nil, h =>
-    diffAt_pullUnary ρ g (DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1)) (diffAt_tan f T ρ hT a h.1)
-      fun i => by rw [Expr.eval_rename_pull]; exact h.2 i
+    diffWith_pullUnary ρ hc g (DiffWith.of_pull f ρ (SmoothAt.diffWith hc _ a h.1))
+      (diffWith_tangent hc f T ρ hT a h.1) fun i => by rw [Expr.eval_rename_pull]; exact h.2 i
   | _, _, .binary g _, .cons a (.cons b .nil), h => by
-    have ha := DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1)
-    have hb := DiffAt.of_pull f ρ (DiffAt2.diffAt _ b h.2.1)
-    have hg : ∀ i, g.Twice ((b.rename f).eval ρ i) := fun i => by
+    have ha := DiffWith.of_pull f ρ (SmoothAt.diffWith hc _ a h.1)
+    have hb := DiffWith.of_pull f ρ (SmoothAt.diffWith hc _ b h.2.1)
+    have hg : ∀ i, g.Smooth ((b.rename f).eval ρ i) := fun i => by
       rw [Expr.eval_rename_pull]; exact h.2.2 i
-    exact diffAt_bin_total _ .add (by decide)
-      (diffAt_pullLeft ρ g hb (diffAt_tan f T ρ hT a h.1) hg)
-      (diffAt_pullRight ρ g ha hb (diffAt_tan f T ρ hT b h.2.1) hg)
-  | _, _, .broadcast .., .cons a .nil, h => diffAt_tan f T ρ hT a h
+    exact diffWith_bin_total _ .add (by decide)
+      (diffWith_pullLeft ρ hc g hb (diffWith_tangent hc f T ρ hT a h.1) hg)
+      (diffWith_pullRight ρ hc g ha hb (diffWith_tangent hc f T ρ hT b h.2.1) hg)
+  | _, _, .broadcast .., .cons a .nil, h => diffWith_tangent hc f T ρ hT a h
   | _, _, .contract .., .cons a (.cons b .nil), h =>
-    diffAt_bin_total _ .add (by decide)
-      ⟨diffAt_tan f T ρ hT a h.1, DiffAt.of_pull f ρ (DiffAt2.diffAt _ b h.2)⟩
-      ⟨DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1), diffAt_tan f T ρ hT b h.2⟩
-  | _, _, .transpose .., .cons a .nil, h => diffAt_tan f T ρ hT a h
-  | _, _, .sum .., .cons a .nil, h => diffAt_tan f T ρ hT a h
-  | _, _, .reshape .., .cons a .nil, h => diffAt_tan f T ρ hT a h
+    diffWith_bin_total _ .add (by decide)
+      ⟨diffWith_tangent hc f T ρ hT a h.1, DiffWith.of_pull f ρ (SmoothAt.diffWith hc _ b h.2)⟩
+      ⟨DiffWith.of_pull f ρ (SmoothAt.diffWith hc _ a h.1), diffWith_tangent hc f T ρ hT b h.2⟩
+  | _, _, .transpose .., .cons a .nil, h => diffWith_tangent hc f T ρ hT a h
+  | _, _, .sum .., .cons a .nil, h => diffWith_tangent hc f T ρ hT a h
+  | _, _, .reshape .., .cons a .nil, h => diffWith_tangent hc f T ρ hT a h
 
 end
+
+/-- **The tangent of a smooth program is differentiable** at its inputs, given
+differentiable tangents of its variables. -/
+theorem diffAt_tangent {Γ Δ : Ctx} (f : Rename Γ Δ) (T : ∀ {s : Shape}, Idx Γ (.tensor s) → Expr Δ s)
+    (ρ : Env Δ) (hT : ∀ {s : Shape} (y : Idx Γ (.tensor s)), DiffAt ρ (T y)) :
+    {t : Shape} → (e : Expr Γ t) → SmoothAt (Env.pull f ρ) e → DiffAt ρ (tangent f T e) :=
+  diffWith_tangent Smoothness.smooth_le_differentiable f T ρ hT
+
+/-- **The tangent of a smooth program is smooth** at its
+inputs, given smooth tangents of its variables. So it can be differentiated
+again, and its derivatives too, to every order. -/
+theorem smoothAt_tangent {Γ Δ : Ctx} (f : Rename Γ Δ) (T : ∀ {s : Shape}, Idx Γ (.tensor s) → Expr Δ s)
+    (ρ : Env Δ) (hT : ∀ {s : Shape} (y : Idx Γ (.tensor s)), SmoothAt ρ (T y)) :
+    {t : Shape} → (e : Expr Γ t) → SmoothAt (Env.pull f ρ) e → SmoothAt ρ (tangent f T e) :=
+  diffWith_tangent (Smoothness.Le.refl _) f T ρ hT
 
 /-! ## Simplifying keeps a program differentiable -/
 
@@ -634,9 +694,9 @@ theorem DiffWithOp.simpWith {c : Smoothness} {Γ Δ : Ctx} {σ : Subst Γ Δ} {�
 
 end
 
-/-- **Simplifying keeps a program differentiable** at its inputs. -/
-theorem diffAt_simp {Γ : Ctx} (ρ : Env Γ) {s : Shape} (e : Expr Γ s) (h : DiffAt ρ e) :
-    DiffAt ρ e.simp :=
+/-- **Simplifying keeps what each operation has at its inputs**, differentiable or smooth. -/
+theorem DiffWith.simp {c : Smoothness} {Γ : Ctx} (ρ : Env Γ) {s : Shape} (e : Expr Γ s)
+    (h : DiffWith c ρ e) : DiffWith c ρ e.simp :=
   DiffWith.simpWith (Subst.Agrees.id ρ) (fun _ => trivial) e h
 
 end Axle

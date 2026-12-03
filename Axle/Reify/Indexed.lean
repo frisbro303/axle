@@ -14,26 +14,26 @@ open Lean Meta Elab Term
 /-- A number under the index variables `Γ`: `x ^ 2`, an entrywise function of one or two
 numbers, or a sum `∑ j, e`. -/
 def scalarRule (rec : Rec) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) :
-    M (Option R) := do
+    M (Option Reified) := do
   let ds := Γ.toList.map (·.2)
   let target ← lam Γ b
   if b.isAppOfArity ``HPow.hPow 6 then
     if (← evalNat (b.getArg! 5) |>.run) == some 2 then
       let r ← rec.scalar Γ (b.getArg! 4)
-      let e := mkApp3 (mkConst ``sq) (← ctxE) (shapeE ds) r.e
+      let e := mkApp3 (mkConst ``square) (← ctxE) (shapeE ds) r.e
       let pf ← mkAppM ``square_view #[(← read).ρ, r.e, ← lam Γ (b.getArg! 4), r.pf]
       return some ⟨ds, e, ← restate ds e pf target⟩
   if let some (f, x) := unFn? b then
     let r ← rec.scalar Γ x
     let s := shapeE ds
-    let e ← recordUnary (mkApp4 (mkConst ``un) (← ctxE) s (mkConst f) r.e) f ds (← lam Γ x) r
+    let e ← recordUnary (mkApp4 (mkConst ``unary) (← ctxE) s (mkConst f) r.e) f ds (← lam Γ x) r
     let pf ← mkAppM ``unary_view #[(← read).ρ, mkConst f, r.e, ← lam Γ x, r.pf]
     return some ⟨ds, e, ← restate ds e pf target⟩
   if let some (f, x, y) := binFn? b then
     let rx ← rec.scalar Γ x
     let ry ← rec.scalar Γ y
     let s := shapeE ds
-    let e ← recordDivide (mkApp5 (mkConst ``bin) (← ctxE) s (mkConst f) rx.e ry.e) f ds
+    let e ← recordDivide (mkApp5 (mkConst ``binary) (← ctxE) s (mkConst f) rx.e ry.e) f ds
       (← lam Γ y) rx ry
     let pf ← mkAppM ``binary_view
       #[(← read).ρ, mkConst f, rx.e, ry.e, ← lam Γ x, ← lam Γ y, rx.pf, ry.pf]
@@ -47,15 +47,15 @@ def scalarRule (rec : Rec) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) :
       unsupported m!"Axle supports sums over all of `Fin n` only:{indentExpr b}"
     return some (← withLocalDeclD `j idxTy fun j => do
       let r ← rec.scalar (Γ.push (j, k)) (body.beta #[j]).headBeta
-      let e := mkApp4 (mkConst ``sumAll) (← ctxE) (shapeE ds) (mkNatLit k) r.e
-      let pf := mkAppN (mkConst ``sumAll_view)
+      let e := mkApp4 (mkConst ``sumLast) (← ctxE) (shapeE ds) (mkNatLit k) r.e
+      let pf := mkAppN (mkConst ``sumLast_view)
         #[← ctxE, (← read).ρ, shapeE ds, mkNatLit k, r.e, ← lam (Γ.push (j, k)) (body.beta #[j]), r.pf]
       return ⟨ds, e, ← restate ds e pf target⟩)
   return none
 
 /-- `⟪x, y⟫` of vectors that depend on the index variables, one batched dot product. -/
 def batchedDotRule (rec : Rec) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) :
-    M (Option R) := do
+    M (Option Reified) := do
   let ds := Γ.toList.map (·.2)
   let target ← lam Γ b
   if !Γ.isEmpty && b.isAppOfArity ``dotProduct 7 then
@@ -63,13 +63,13 @@ def batchedDotRule (rec : Rec) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) :
     if let some [n] ← dimsOf (← inferType x) then
       let rx ← rec.any Γ x
       let ry ← rec.any Γ y
-      let e := mkAppN (mkConst ``bdt) #[← ctxE, shapeE ds, mkNatLit n, rx.e, ry.e]
-      let pf ← mkAppM ``bdt_view #[(← read).ρ, shapeE ds, rx.e, ry.e, ← lam Γ x, ← lam Γ y, rx.pf, ry.pf]
+      let e := mkAppN (mkConst ``batchDot) #[← ctxE, shapeE ds, mkNatLit n, rx.e, ry.e]
+      let pf ← mkAppM ``batchDot_view #[(← read).ρ, shapeE ds, rx.e, ry.e, ← lam Γ x, ← lam Γ y, rx.pf, ry.pf]
       return some ⟨ds, e, ← restate ds e pf target⟩
   return none
 
 /-- `T i j …`, a tensor without index variables applied to index variables. -/
-def indexedRule (rec : Rec) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M (Option R) := do
+def indexedRule (rec : Rec) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M (Option Reified) := do
   let args := b.getAppArgs
   let k := (args.reverse.takeWhile fun a => Γ.any fun (i, _) => a == i).size
   if k == 0 then return none
@@ -85,17 +85,17 @@ def indexedRule (rec : Rec) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M 
   if idx == List.range n then return some ⟨ds, r.e, ← restate ds r.e r.pf target⟩
   if idx.length < n && idx == (List.range idx.length).map (· + (n - idx.length)) then
     let pre := shapeE (ds.take (n - idx.length))
-    let e := mkApp4 (mkConst ``liftAll) (← ctxE) pre (shapeE r.dims) r.e
-    let pf := mkAppN (mkConst ``liftAll_view) #[← ctxE, ρ, pre, shapeE r.dims, r.e, T, r.pf]
+    let e := mkApp4 (mkConst ``broadcast) (← ctxE) pre (shapeE r.dims) r.e
+    let pf := mkAppN (mkConst ``broadcast_view) #[← ctxE, ρ, pre, shapeE r.dims, r.e, T, r.pf]
     return some ⟨ds, e, ← restate ds e pf target⟩
   match n, idx with
   | 2, [1, 0] =>
-    let e := mkApp4 (mkConst ``tr) (← ctxE) (mkNatLit r.dims[0]!) (mkNatLit r.dims[1]!) r.e
+    let e := mkApp4 (mkConst ``transpose) (← ctxE) (mkNatLit r.dims[0]!) (mkNatLit r.dims[1]!) r.e
     let pf ← mkAppM ``transpose_view #[ρ, r.e, T, r.pf]
     return some ⟨ds, e, ← restate ds e pf target⟩
   | 2, [0] =>
-    let e := mkApp4 (mkConst ``cols) (← ctxE) (mkNatLit ds[0]!) (mkNatLit ds[1]!) r.e
-    let pf ← mkAppOptM ``cols_view #[← ctxE, ρ, none, mkNatLit ds[1]!, r.e, T, r.pf]
+    let e := mkApp4 (mkConst ``columns) (← ctxE) (mkNatLit ds[0]!) (mkNatLit ds[1]!) r.e
+    let pf ← mkAppOptM ``columns_view #[← ctxE, ρ, none, mkNatLit ds[1]!, r.e, T, r.pf]
     return some ⟨ds, e, ← restate ds e pf target⟩
   | _, _ =>
     unless idx.eraseDups.length == idx.length do
@@ -108,8 +108,8 @@ def indexedRule (rec : Rec) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M 
     let mut pf := r.pf
     if !missing.isEmpty then
       let pre := shapeE (missing.map dim)
-      e := mkApp4 (mkConst ``liftAll) (← ctxE) pre (shapeE r.dims) r.e
-      pf := mkAppN (mkConst ``liftAll_view) #[← ctxE, ρ, pre, shapeE r.dims, r.e, T, r.pf]
+      e := mkApp4 (mkConst ``broadcast) (← ctxE) pre (shapeE r.dims) r.e
+      pf := mkAppN (mkConst ``broadcast_view) #[← ctxE, ρ, pre, shapeE r.dims, r.e, T, r.pf]
       V := (← inferType pf).appArg!
     let pos (l : Nat) : Nat := (cur.findIdx? (· == l)).getD 0
     let inOrder := ((List.range n).zip ((List.range n).drop 1)).takeWhile (fun (a, c) => pos a < pos c)
@@ -121,8 +121,8 @@ def indexedRule (rec : Rec) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M 
         continue
       let bS := shapeE ((cur.take p).map dim)
       let tS := shapeE ((cur.drop (p + 1)).map dim)
-      let e' := mkApp5 (mkConst ``mvl) (← ctxE) bS (mkNatLit (dim l)) tS e
-      pf := mkAppN (mkConst ``mvl_view) #[← ctxE, ρ, bS, mkNatLit (dim l), tS, e, V, pf]
+      let e' := mkApp5 (mkConst ``moveLast) (← ctxE) bS (mkNatLit (dim l)) tS e
+      pf := mkAppN (mkConst ``moveLast_view) #[← ctxE, ρ, bS, mkNatLit (dim l), tS, e, V, pf]
       V := (← inferType pf).appArg!
       e := e'
       cur := cur.erase l ++ [l]
@@ -138,7 +138,7 @@ def batchable (t : Lean.Expr) : Bool :=
 /-- `T i j …`, a tensor-valued term `T` that depends on the index variables before `i j …`,
 applied to the last of them in order, such as `(A b * B b) i j` inside `⊞ b i j`. It is `T` under
 the earlier index variables. -/
-def appliedRule (rec : Rec) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M (Option R) := do
+def appliedRule (rec : Rec) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M (Option Reified) := do
   let args := b.getAppArgs
   let n := Γ.size
   let mut k := 0
@@ -159,7 +159,7 @@ def appliedRule (rec : Rec) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M 
 /-- A product, a matrix times a vector or a transpose of tensors that depend on the index
 variables `Γ`: one batched operation, with them as its batch dimensions. -/
 def batchedRule (rec : Rec) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) (bd : List Nat) :
-    M (Option R) := do
+    M (Option Reified) := do
   let ds := Γ.toList.map (·.2)
   let all := ds ++ bd
   let ρ := (← read).ρ
@@ -179,23 +179,23 @@ def batchedRule (rec : Rec) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) (bd 
           if k == k' then
             let rx ← rec.any Γ x
             let ry ← rec.any Γ y
-            let e := mkAppN (mkConst ``bmm) #[← ctxE, shapeE ds, mkNatLit m, mkNatLit k, mkNatLit n, rx.e, ry.e]
-            let pf ← mkAppM ``bmm_view #[ρ, shapeE ds, rx.e, ry.e, ← lam Γ x, ← lam Γ y, rx.pf, ry.pf]
+            let e := mkAppN (mkConst ``batchMatmul) #[← ctxE, shapeE ds, mkNatLit m, mkNatLit k, mkNatLit n, rx.e, ry.e]
+            let pf ← mkAppM ``batchMatmul_view #[ρ, shapeE ds, rx.e, ry.e, ← lam Γ x, ← lam Γ y, rx.pf, ry.pf]
             return some ⟨all, e, ← restate all e pf target⟩
         | [m, k], [k'] =>
           if k == k' then
             let rx ← rec.any Γ x
             let ry ← rec.any Γ y
-            let e := mkAppN (mkConst ``bmv) #[← ctxE, shapeE ds, mkNatLit m, mkNatLit k, rx.e, ry.e]
-            let pf ← mkAppM ``bmv_view #[ρ, shapeE ds, rx.e, ry.e, ← lam Γ x, ← lam Γ y, rx.pf, ry.pf]
+            let e := mkAppN (mkConst ``batchMulVec) #[← ctxE, shapeE ds, mkNatLit m, mkNatLit k, rx.e, ry.e]
+            let pf ← mkAppM ``batchMulVec_view #[ρ, shapeE ds, rx.e, ry.e, ← lam Γ x, ← lam Γ y, rx.pf, ry.pf]
             return some ⟨all, e, ← restate all e pf target⟩
         | _, _ => pure ()
     if b.isAppOfArity ``Matrix.transpose 4 then
       let x := b.getArg! 3
       if let some [m, n] ← dimsOf (← inferType x) then
         let rx ← rec.any Γ x
-        let e := mkAppN (mkConst ``btr) #[← ctxE, shapeE ds, mkNatLit m, mkNatLit n, rx.e]
-        let pf ← mkAppM ``btr_view #[ρ, shapeE ds, rx.e, ← lam Γ x, rx.pf]
+        let e := mkAppN (mkConst ``batchTranspose) #[← ctxE, shapeE ds, mkNatLit m, mkNatLit n, rx.e]
+        let pf ← mkAppM ``batchTranspose_view #[ρ, shapeE ds, rx.e, ← lam Γ x, rx.pf]
         return some ⟨all, e, ← restate all e pf target⟩
   return none
 
@@ -207,7 +207,7 @@ structure Entry where
   /-- The shape of `T b`. -/
   shape : List Nat
   /-- `T`, reified. -/
-  r : R
+  r : Reified
   /-- The context `T` was reified in. -/
   Γ : Lean.Expr
   /-- The environment `T` was reified in. -/
@@ -239,7 +239,7 @@ def keepAll (d : Lean.Expr) : List Lean.Expr → Lean.Expr
 in it is reified as a batch and held by a variable, the body is compiled once, for one position
 `b`, with each `T b` the slice of its variable, and batched with `Expr.vmap`. `vmap_view` proves the
 batch is `⊞ b => body`. -/
-def batchRule (rec : Rec) (t : Lean.Expr) (d : Nat) (bd : List Nat) : M R := do
+def batchRule (rec : Rec) (t : Lean.Expr) (d : Nat) (bd : List Nat) : M Reified := do
   let t' := if t.isAppOfArity ``DFunLike.coe 6 && (t.getArg! 4).isConstOf ``Matrix.of
     then t.getArg! 5 else t
   let .lam bn bty body _ := t' | unsupported m!"Axle cannot compile{indentExpr t}"
@@ -276,7 +276,7 @@ def batchRule (rec : Rec) (t : Lean.Expr) (d : Nat) (bd : List Nat) : M R := do
         let leaves := ((ys.zip hys).zipIdx).map fun ((y, hy), j) =>
           ({ term := y, depth := n0 + j, proof := hy } : Leaf)
         let slicesArr := slices.reverse.toArray
-        let inBody (c : Ctx) : Ctx := { c with kinds := slicesArr, ρ := ρb, inGrad := false }
+        let inBody (c : Context) : Context := { c with kinds := slicesArr, ρ := ρb, inGrad := false }
         let r ← withReader (fun c => { inBody c with leaves := c.leaves ++ leaves.toArray })
           (rec.any #[] body')
         unless r.dims == bd do unsupported m!"Axle cannot batch{indentExpr t}"

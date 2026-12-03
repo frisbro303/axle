@@ -67,13 +67,13 @@ private def summarize (ins outs P : Lean.Expr) : MetaM (List Name × Bool) := do
   let ctors := (← getConstInfoInduct ``StableHLO.OpKind).ctors
   return ((ctors.zipIdx.filter fun (_, i) => m.testBit (i + 1)).map (·.1), m.testBit 0)
 
-/-- A proof that the kinds `ks` are `OK` (`KindsOK`), from their axioms only. -/
-private def kindsOKProof : List Name → MetaM Lean.Expr
-  | [] => return Lean.mkConst ``KindsOK.nil
+/-- A proof that the kinds `ks` are `OK` (`AxiomsHold`), from their axioms only. -/
+private def axiomsHoldProof : List Name → MetaM Lean.Expr
+  | [] => return Lean.mkConst ``AxiomsHold.nil
   | k :: ks => do
     let ksE ← mkListLit (Lean.mkConst ``StableHLO.OpKind) (ks.map Lean.mkConst)
-    return mkApp4 (Lean.mkConst ``KindsOK.cons) (Lean.mkConst k) ksE
-      (Lean.mkConst (← kindAxiom k)) (← kindsOKProof ks)
+    return mkApp4 (Lean.mkConst ``AxiomsHold.cons) (Lean.mkConst k) ksE
+      (Lean.mkConst (← kindAxiom k)) (← axiomsHoldProof ks)
 
 /-- `@[jit]` compiles a function of real numbers, vectors and matrices for XLA. -/
 syntax (name := jitAttr) "jit" : attr
@@ -136,8 +136,8 @@ private def jitDecl (stx : Syntax) (tactic : Option Syntax) : CommandElabM Unit 
       let lhs := mkApp4 (Lean.mkConst ``Program.xla) ins out ft prog
       mkForallFVars #[ft] (← mkEq lhs g)
     let runSpecPf ← withLocalDeclD `ft ftTy fun ft => do
-      let hk := mkAppN (Lean.mkConst ``Program.Certified.kindsOK) #[ins, out, ksE, prog,
-        ← kindsOKProof ks, hcert]
+      let hk := mkAppN (Lean.mkConst ``Program.Certified.axiomsHold) #[ins, out, ksE, prog,
+        ← axiomsHoldProof ks, hcert]
       let xlaEq := mkAppN (Lean.mkConst ``Program.xla_eq_kinds) #[ins, out, ft, prog, hk]
       mkLambdaFVars #[ft] (← mkEqTrans xlaEq (Lean.mkConst (name `run_computes)))
     try addDecl <| .thmDecl { name := name `run_spec, levelParams := [], type := runSpec, value := runSpecPf }

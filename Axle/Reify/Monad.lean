@@ -4,7 +4,7 @@ import Axle.Reify.Gradient
 
 /-! # The reifier's monad and helpers
 
-What every rule of the reifier uses: the context (`Ctx`), the state (`St`), a reified term (`R`),
+What every rule of the reifier uses: the context (`Context`), the state (`State`), a reified term (`Reified`),
 the two kinds of error, for the user's terms (`unsupported`) and for bugs in Axle (`internal`),
 reading shapes, restating proofs (`restate`), and the recursive calls a rule makes (`Rec`). -/
 
@@ -24,7 +24,7 @@ structure Leaf where
   proof : Lean.Expr
 
 /-- Where the reifier is: the variables in scope, their environment, and the names they stand for. -/
-structure Ctx where
+structure Context where
   /-- What each variable in scope holds (`Kind`), outermost first. -/
   kinds : Array Lean.Expr
   /-- The environment (`Env`), of the variables in scope. -/
@@ -37,14 +37,14 @@ structure Ctx where
   to be differentiable. -/
   inGrad : Bool := false
   /-- Whether the term is inside a `∇` or `jvp` that is itself inside another, so that its
-  operations must be differentiable twice over. -/
-  strong : Bool := false
+  operations must be smooth. -/
+  smooth : Bool := false
   /-- The user's `differentiable_by` tactic, if any. -/
   tactic : Option Syntax := none
 
 /-- A reified term: its shape, its expression, and the proof that the expression's value,
 viewed, is the term. -/
-structure R where
+structure Reified where
   /-- The shape. -/
   dims : List Nat
   /-- The expression. -/
@@ -61,30 +61,30 @@ structure Cond where
   /-- A proof that `goal` implies the condition. -/
   imp : Lean.Expr
   /-- Inside a `∇` or `jvp` that is itself differentiated, a proof that `goal` implies the
-  operation's condition to be differentiable twice over (`DiffAt2`). -/
-  twice : Option Lean.Expr := none
+  operation's condition to be smooth (`SmoothAt`). -/
+  smooth : Option Lean.Expr := none
 
 /-- A `∇` or `jvp` inside another, as the outer one's proof that it is differentiable needs it: as
 a function of the value it differentiates at, a proof that its function's operations are
-differentiable twice over. Its node in the program carries its position (`tagged`). -/
-structure Second where
+smooth. Its node in the program carries its position (`tagged`). -/
+structure Nested where
   /-- The proof, as a function of the value it differentiates at. -/
   pf : Lean.Expr
 
 /-- The reifier's state: the conditions recorded inside `∇`, and the `∇` and `jvp` nested in
 others. -/
-structure St where
+structure State where
   /-- The conditions recorded inside `∇`. -/
   conds : Array Cond := #[]
   /-- The `∇` and `jvp` nested in others. -/
-  seconds : Array Second := #[]
+  nested : Array Nested := #[]
 
 /-- The key under which a node of a program carries the position of its condition (`Cond`). -/
 def condKey : Name := `Axle.cond
 
 /-- The key under which the node of a nested `∇` or `jvp` carries the position of its proof
-(`Second`). -/
-def secondKey : Name := `Axle.second
+(`Nested`). -/
+def nestedKey : Name := `Axle.second
 
 /-- The node `e`, carrying the position `k` under `key`. The annotation is metadata, which neither
 the kernel nor definitional equality sees. -/
@@ -100,7 +100,7 @@ def tagOf? (key : Name) (e : Lean.Expr) : Option Nat :=
   | _ => none
 
 /-- The reifier's monad: the context, and the state. -/
-abbrev M := ReaderT Ctx (StateRefT St TermElabM)
+abbrev M := ReaderT Context (StateRefT State TermElabM)
 
 /-- Where to read what `@[jit]` compiles. -/
 def functionsPage : String := "https://frisbro303.github.io/axle/functions.html"
@@ -236,7 +236,7 @@ def restate (ds : List Nat) (e pf X : Lean.Expr) : M Lean.Expr := do
   mkExpectedTypeHint pf ty
 
 /-- A numeral: `0`, `1`, `n`, or a decimal such as `0.5`. -/
-def reifyNumeral (b : Lean.Expr) : M (Option R) := do
+def reifyNumeral (b : Lean.Expr) : M (Option Reified) := do
   let ρ := (← read).ρ
   let Γ ← ctxE
   unless (← whnfR (← inferType b)).isConstOf ``Real do return none
@@ -244,19 +244,19 @@ def reifyNumeral (b : Lean.Expr) : M (Option R) := do
     let some n ← (evalNat (b.getArg! 1)).run | return none
     let (q, pf) ← match n with
       | 0 => pure (← mkAppOptM ``OfNat.ofNat #[mkConst ``Rat, mkRawNatLit 0, none],
-          mkApp2 (mkConst ``cst_zero) Γ ρ)
+          mkApp2 (mkConst ``number_zero) Γ ρ)
       | 1 => pure (← mkAppOptM ``OfNat.ofNat #[mkConst ``Rat, mkRawNatLit 1, none],
-          mkApp2 (mkConst ``cst_one) Γ ρ)
+          mkApp2 (mkConst ``number_one) Γ ρ)
       | _ => do
-        let pf ← mkAppOptM ``cst_nat #[Γ, ρ, mkRawNatLit n, none]
+        let pf ← mkAppOptM ``number_nat #[Γ, ρ, mkRawNatLit n, none]
         pure (← mkAppOptM ``OfNat.ofNat #[mkConst ``Rat, mkRawNatLit n, none], pf)
-    let e := mkApp2 (mkConst ``cst) Γ q
+    let e := mkApp2 (mkConst ``number) Γ q
     return some ⟨[], e, ← restate [] e pf b⟩
   if b.isAppOfArity ``OfScientific.ofScientific 5 then
     let (m, sgn, ex) := (b.getArg! 2, b.getArg! 3, b.getArg! 4)
     let q ← mkAppOptM ``OfScientific.ofScientific #[mkConst ``Rat, none, m, sgn, ex]
-    let e := mkApp2 (mkConst ``cst) Γ q
-    let pf := mkApp5 (mkConst ``cst_sci) Γ ρ m sgn ex
+    let e := mkApp2 (mkConst ``number) Γ q
+    let pf := mkApp5 (mkConst ``number_sci) Γ ρ m sgn ex
     return some ⟨[], e, ← restate [] e pf b⟩
   return none
 
@@ -341,10 +341,10 @@ def withLocalDecls' {α : Type} : List (Name × (Array Lean.Expr → M Lean.Expr
 `mutual` block (`Axle/Reify/Reify.lean`). -/
 structure Rec where
   /-- A term without index variables. -/
-  closed : Lean.Expr → M R
+  closed : Lean.Expr → M Reified
   /-- A number depending on the index variables. -/
-  scalar : Array (Lean.Expr × Nat) → Lean.Expr → M R
+  scalar : Array (Lean.Expr × Nat) → Lean.Expr → M Reified
   /-- A term of any shape under the index variables. -/
-  any : Array (Lean.Expr × Nat) → Lean.Expr → M R
+  any : Array (Lean.Expr × Nat) → Lean.Expr → M Reified
 
 end Axle.Reify

@@ -1,6 +1,6 @@
 import Mathlib
 import Axle.Program.Program
-import Axle.Program.GradCorrect
+import Axle.Program.BackwardCorrect
 import Axle.Program.Vmap
 import Axle.Program.Simp
 import Axle.Reify.Command

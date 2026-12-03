@@ -136,9 +136,9 @@ theorem xla_computes {ins out : List TensorType} (p : Prog ins out) :
   exact spec_op_meaning o
 
 /-- **XLA computes what a program means**, from the axioms about the operations it has. -/
-theorem xla_computes_of {ins out : List TensorType} (p : Prog ins out) (h : p.SpecOK) :
+theorem xla_computes_of {ins out : List TensorType} (p : Prog ins out) (h : p.MeetsSpec) :
     exec p = p.meaning := by
-  rw [xla_implements_spec, spec_module, Prog.meaningWith_specOK p h]
+  rw [xla_implements_spec, spec_module, Prog.meaningWith_meetsSpec p h]
 
 end StableHLO
 
@@ -169,22 +169,22 @@ theorem Program.xla_eq {ins outs : List Shape} (ft : FloatType) (P : Program ins
 
 /-- The operations of the StableHLO a program compiles to compute their meanings, if its kinds
 are `OK`. -/
-theorem Program.compile_specOK {ins outs : List Shape} {ft : FloatType}
-    (P : Program ins outs) (h : KindsOK P.body.kinds)
-    {p : Prog (ins.map (ty ft)) (outs.map (ty ft))} (hp : P.compile ft = some p) : p.SpecOK :=
-  Body.compile_specOK P.body _ _ h hp
+theorem Program.compile_meetsSpec {ins outs : List Shape} {ft : FloatType}
+    (P : Program ins outs) (h : AxiomsHold P.body.kinds)
+    {p : Prog (ins.map (ty ft)) (outs.map (ty ft))} (hp : P.compile ft = some p) : p.MeetsSpec :=
+  Body.compile_meetsSpec P.body _ _ h hp
 
 /-- **What runs computes the program**, from the axioms about the kinds of operation it compiles to:
 what `P.run` returns is `P.meaning`. `@[jit]` proves `f.run_spec` this way, so that
 `#print axioms f.run_spec` lists only the axioms `f` needs. -/
 theorem Program.xla_eq_kinds {ins outs : List Shape} (ft : FloatType) (P : Program ins outs)
-    (h : KindsOK P.body.kinds) : P.xla ft = P.meaning := by
+    (h : AxiomsHold P.body.kinds) : P.xla ft = P.meaning := by
   rw [← ValueFn.curry_uncurry ins P.meaning, Program.xla]
   congr 1
   funext xs
   split
   · next p hp =>
-    rw [StableHLO.xla_computes_of p (P.compile_specOK h hp), Program.compile_meaning ft P hp xs,
+    rw [StableHLO.xla_computes_of p (P.compile_meetsSpec h hp), Program.compile_meaning ft P hp xs,
       ofVals_toVals]
   · rfl
 
@@ -199,10 +199,10 @@ theorem Program.Certified.bound {ins outs : List Shape} {ks : List OpKind} {P : 
   simp only [Program.Certified, Bool.and_eq_true] at h
   exact h.1
 
-theorem Program.Certified.kindsOK {ins outs : List Shape} {ks : List OpKind} {P : Program ins outs}
-    (hk : KindsOK ks) (h : P.Certified ks = true) : KindsOK P.body.kinds := by
+theorem Program.Certified.axiomsHold {ins outs : List Shape} {ks : List OpKind} {P : Program ins outs}
+    (hk : AxiomsHold ks) (h : P.Certified ks = true) : AxiomsHold P.body.kinds := by
   simp only [Program.Certified, Bool.and_eq_true] at h
-  exact KindsOK.of_all hk h.2
+  exact AxiomsHold.of_all hk h.2
 
 /-! ## Running -/
 

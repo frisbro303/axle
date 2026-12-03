@@ -63,7 +63,7 @@ body reads the batch through terms `T b`, with `b` last.
 
 `jvp f x v` is the derivative of `f` at `x` along `v`, Mathlib's `fderiv ℝ f x v` (`jvp_vector`), for
 `x`, `v` and `f x` tensors of any shape, so it gives the Jacobian of `f` applied to `v`. `@[jit]`
-compiles it by forward-mode differentiation, proven to compute it (`tan_spec`) under the same
+compiles it by forward-mode differentiation, proven to compute it (`tangent_spec`) under the same
 condition as `∇`, that every operation is differentiable at its inputs, with the same goals for
 `|·|`, `Real.sqrt` and division.
 
@@ -71,15 +71,20 @@ condition as `∇`, that every operation is differentiable at its inputs, with t
 @[jit] def dExp (x v : ℝ^[3]) : ℝ^[3] := jvp (fun x => ⊞ i => Real.exp (x i)) x v
 ```
 
-## Second derivatives
+## Derivatives of derivatives
 
 A gradient or a derivative along a direction can itself be differentiated, so a Hessian times a
 vector is `jvp (fun x => ∇ f x) x v`, or `∇ (fun x => ⟪∇ f x, v⟫) x`. The inner derivative's
-operations must then be differentiable twice over. That asks the same as for `∇`, except that
+operations must then be smooth. That asks the same as for `∇`, except that
 `Real.sqrt x` needs `0 < x`, since the derivative of `Real.sqrt` divides by `2 √x`. `positivity`
 proves it for `Real.sqrt (‖x‖₂² + 1)`, and `differentiable_by` otherwise. `diffAt_back` and
-`diffAt_tan` prove, for every program, that its backward pass and tangent are then differentiable.
-A third derivative is not compiled.
+`diffAt_tangent` prove, for every program, that its backward pass and tangent are then differentiable.
+
+Derivatives nest to any depth, under the same condition. Differentiating `|x|`, `Real.sqrt x` and
+`x / y` gives `sign x`, a division by `2 √x`, and divisions by `y` and `y · y`, which ask again
+`x ≠ 0`, `0 < x` and `y ≠ 0`. So the derivatives of a smooth function are
+smooth too (`smoothAt_back`, `smoothAt_tangent`), and a third or fourth derivative,
+such as `jvp (fun x => jvp (fun x => ∇ f x) x v) x v`, asks nothing more than a second.
 
 ```lean
 @[jit] def hvp (x v : ℝ^[3]) : ℝ^[3] :=

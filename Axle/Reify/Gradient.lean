@@ -59,23 +59,23 @@ positive. -/
 theorem sqrt_differentiableAt {Γ : Ctx} (ρ : Env Γ) {s : Shape} (a : Expr Γ s) (X : View s)
     (h : (a.eval ρ).view = X) (hX : View.AllPos X) :
     ∀ i, DifferentiableAt ℝ UnaryFn.sqrt.eval (a.eval ρ i) :=
-  fun i => UnaryFn.differentiableAt_of_twice .sqrt (View.allPos_value _ (h ▸ hX) i)
+  fun i => UnaryFn.differentiableAt_of_smooth .sqrt (View.allPos_value _ (h ▸ hX) i)
 
-/-- `|a|` is differentiable twice over at every entry the user's term `X` shows is nonzero. -/
-theorem abs_twice {Γ : Ctx} (ρ : Env Γ) {s : Shape} (a : Expr Γ s) (X : View s)
-    (h : (a.eval ρ).view = X) (hX : View.AllNe X) : ∀ i, UnaryFn.abs.Twice (a.eval ρ i) :=
+/-- `|a|` is smooth at every entry the user's term `X` shows is nonzero. -/
+theorem abs_smooth {Γ : Ctx} (ρ : Env Γ) {s : Shape} (a : Expr Γ s) (X : View s)
+    (h : (a.eval ρ).view = X) (hX : View.AllNe X) : ∀ i, UnaryFn.abs.Smooth (a.eval ρ i) :=
   fun i => View.allNe_value _ (h ▸ hX) i
 
-/-- `Real.sqrt a` is differentiable twice over at every entry the user's term `X` shows is
+/-- `Real.sqrt a` is smooth at every entry the user's term `X` shows is
 positive. -/
-theorem sqrt_twice {Γ : Ctx} (ρ : Env Γ) {s : Shape} (a : Expr Γ s) (X : View s)
-    (h : (a.eval ρ).view = X) (hX : View.AllPos X) : ∀ i, UnaryFn.sqrt.Twice (a.eval ρ i) :=
+theorem sqrt_smooth {Γ : Ctx} (ρ : Env Γ) {s : Shape} (a : Expr Γ s) (X : View s)
+    (h : (a.eval ρ).view = X) (hX : View.AllPos X) : ∀ i, UnaryFn.sqrt.Smooth (a.eval ρ i) :=
   fun i => View.allPos_value _ (h ▸ hX) i
 
-/-- `a / b` is differentiable twice over at every entry where the user's term `Y` for `b` is
+/-- `a / b` is smooth at every entry where the user's term `Y` for `b` is
 nonzero. -/
-theorem divide_twice {Γ : Ctx} (ρ : Env Γ) {s : Shape} (b : Expr Γ s) (Y : View s)
-    (h : (b.eval ρ).view = Y) (hY : View.AllNe Y) : ∀ i, BinaryFn.divide.Twice (b.eval ρ i) :=
+theorem divide_smooth {Γ : Ctx} (ρ : Env Γ) {s : Shape} (b : Expr Γ s) (Y : View s)
+    (h : (b.eval ρ).view = Y) (hY : View.AllNe Y) : ∀ i, BinaryFn.divide.Smooth (b.eval ρ i) :=
   fun i => View.allNe_value _ (h ▸ hY) i
 
 
@@ -100,8 +100,8 @@ theorem grad_view {Γ : Ctx} (ρ : Env Γ) (s : Shape) (a : Expr Γ s) (b : Expr
     (X : View s) (φ : View s → ℝ) (ha : (a.eval ρ).view = X)
     (hb : ∀ u : Value s, (b.eval (u, ρ)).view = φ u.view)
     (hd : DiffAt (a.eval ρ, ρ) b) :
-    ((gradE s a b).eval ρ).view = gradView φ X := by
-  rw [gradE_eval ρ s a b hd]
+    ((gradExpr s a b).eval ρ).view = gradView φ X := by
+  rw [gradExpr_eval ρ s a b hd]
   have : (fun w : Value s => Expr.eval (w, ρ) b ()) = fun w => φ w.view := funext hb
   rw [this, view_gradientOf, ha]
 
@@ -109,8 +109,8 @@ theorem jvp_view {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s) (b : 
     (X V : View s) (φ : View s → View t) (ha : (a.eval ρ).view = X) (hv : (dv.eval ρ).view = V)
     (hb : ∀ u : Value s, (b.eval (u, ρ)).view = φ u.view)
     (hd : DiffAt (a.eval ρ, ρ) b) :
-    ((jvpE s t a dv b).eval ρ).view = jvpView φ X V := by
-  rw [jvpE_eval ρ s t a dv b hd]
+    ((jvpExpr s t a dv b).eval ρ).view = jvpView φ X V := by
+  rw [jvpExpr_eval ρ s t a dv b hd]
   have hf : (fun w : Value s => Value.ofView (φ w.view)) = fun w => b.eval (w, ρ) := by
     funext w
     rw [← hb w, Value.ofView_view]
