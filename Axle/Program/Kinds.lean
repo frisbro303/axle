@@ -110,8 +110,8 @@ def StableHLO.OpKind.OK : OpKind → Prop
   | .select => ∀ (t : TensorType), spec.op (Op.select t) = (Op.select t).meaning
   | .broadcast => ∀ (e : ElemType) (s t : Shape),
     spec.op (Op.broadcast e s t) = (Op.broadcast e s t).meaning
-  | .dotGeneral => ∀ (ft : FloatType) (b m k n : Shape),
-    spec.op (Op.dotGeneral ft b m k n) = (Op.dotGeneral ft b m k n).meaning
+  | .dotGeneral => ∀ (ft : FloatType) (b m k n : Shape) (lt rt : Bool),
+    spec.op (Op.dotGeneral ft b m k n lt rt) = (Op.dotGeneral ft b m k n lt rt).meaning
   | .transpose => ∀ (e : ElemType) (b s t : Shape),
     spec.op (Op.transpose e b s t) = (Op.transpose e b s t).meaning
   | .dynamicSlice => ∀ (e : ElemType) (n : Nat) (s : Shape),
@@ -136,7 +136,7 @@ theorem StableHLO.Op.spec_of_OK {ins : List TensorType} {t : TensorType} :
   | .compare .eq t, h => h t
   | .select t, h => h t
   | .broadcast e s t, h => h e s t
-  | .dotGeneral ft b m k n, h => h ft b m k n
+  | .dotGeneral ft b m k n lt rt, h => h ft b m k n lt rt
   | .transpose e b s t, h => h e b s t
   | .dynamicSlice e n s, h => h e n s
   | .reshape t s h', h => h t s h'
@@ -249,7 +249,7 @@ theorem FOp.emit_specOK {Δ : Scope} {r : List TensorType} : {ins : List Shape} 
     op1_specOK _ _ hK h (Op.spec_of_OK _ (hk f.kind (by simp [FOp.kinds])))
   | _, _, .broadcast _ _, _, _, hk, hK, _, h =>
     op1_specOK _ _ hK h (Op.spec_of_OK _ (hk .broadcast (by simp [FOp.kinds])))
-  | _, _, .contract _ _ _ _, _, _, hk, hK, _, h =>
+  | _, _, .contract _ _ _ _ _ _, _, _, hk, hK, _, h =>
     op1_specOK _ _ hK h (Op.spec_of_OK _ (hk .dotGeneral (by simp [FOp.kinds])))
   | _, _, .transpose _ _ _, _, _, hk, hK, _, h =>
     op1_specOK _ _ hK h (Op.spec_of_OK _ (hk .transpose (by simp [FOp.kinds])))

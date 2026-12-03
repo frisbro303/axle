@@ -57,9 +57,9 @@ def tanOp {Γ Δ : Ctx} (f : Rename Γ Δ) (T : ∀ {s : Shape}, Idx Γ (.tensor
     .bin .add (pullLeft g (a.rename f) (b.rename f) (tan f T a))
       (pullRight g (a.rename f) (b.rename f) (tan f T b))
   | _, _, .broadcast p t, .cons a .nil => .op (.broadcast p t) (.cons (tan f T a) .nil)
-  | _, _, .contract q m k n, .cons a (.cons b .nil) =>
-    .bin .add (.op (.contract q m k n) (.cons (tan f T a) (.cons (b.rename f) .nil)))
-      (.op (.contract q m k n) (.cons (a.rename f) (.cons (tan f T b) .nil)))
+  | _, _, .contract q m k n lt rt, .cons a (.cons b .nil) =>
+    .bin .add (.op (.contract q m k n lt rt) (.cons (tan f T a) (.cons (b.rename f) .nil)))
+      (.op (.contract q m k n lt rt) (.cons (a.rename f) (.cons (tan f T b) .nil)))
   | _, _, .transpose q s t, .cons a .nil => .op (.transpose q s t) (.cons (tan f T a) .nil)
   | _, _, .sum s t, .cons a .nil => .op (.sum s t) (.cons (tan f T a) .nil)
   | _, _, .reshape s t h, .cons a .nil => .op (.reshape s t h) (.cons (tan f T a) .nil)
@@ -172,30 +172,28 @@ theorem tanSpec_reshape (s t : Shape) (h : s.size = t.size) (a : Expr Γ s)
   exact ⟨fun i => D ((Index.equivFin s).symm (Fin.cast h.symm (Index.equivFin t i))),
     fun i => hD _, fun i => ht _⟩
 
-theorem tanSpec_contract (q m k n : Shape) (a : Expr Γ (q ++ (m ++ k))) (b : Expr Γ (q ++ (k ++ n)))
-    (ha : TanSpec F f dw T a) (hb : TanSpec F f dw T b) :
-    TanSpec F f dw T (Expr.op (.contract q m k n) (.cons a (.cons b .nil))) := by
+theorem tanSpec_contract (q m k n : Shape) (lt rt : Bool) (a : Expr Γ (q ++ Shape.blocks lt m k))
+    (b : Expr Γ (q ++ Shape.blocks rt k n)) (ha : TanSpec F f dw T a) (hb : TanSpec F f dw T b) :
+    TanSpec F f dw T (Expr.op (.contract q m k n lt rt) (.cons a (.cons b .nil))) := by
   obtain ⟨DA, hDA, htA⟩ := ha
   obtain ⟨DB, hDB, htB⟩ := hb
+  let ia (i : Index (q ++ (m ++ n))) (j : Index k) : Index (q ++ Shape.blocks lt m k) :=
+    Index.append (Shape.blocks lt m k) (Index.fst (m ++ n) i)
+      (Index.blocks lt (Index.fst n (Index.snd (m ++ n) i)) j)
+  let ib (i : Index (q ++ (m ++ n))) (j : Index k) : Index (q ++ Shape.blocks rt k n) :=
+    Index.append (Shape.blocks rt k n) (Index.fst (m ++ n) i)
+      (Index.blocks rt j (Index.snd n (Index.snd (m ++ n) i)))
   refine ⟨fun i => ∑ j : Index k,
-      (a.eval (Env.pull f (F.E F.w0)) (Index.append (m ++ k) (Index.fst (m ++ n) i)
-          (Index.append k (Index.fst n (Index.snd (m ++ n) i)) j)) •
-        DB (Index.append (k ++ n) (Index.fst (m ++ n) i)
-          (Index.append n j (Index.snd n (Index.snd (m ++ n) i)))) +
-       b.eval (Env.pull f (F.E F.w0)) (Index.append (k ++ n) (Index.fst (m ++ n) i)
-          (Index.append n j (Index.snd n (Index.snd (m ++ n) i)))) •
-        DA (Index.append (m ++ k) (Index.fst (m ++ n) i)
-          (Index.append k (Index.fst n (Index.snd (m ++ n) i)) j))),
+      (a.eval (Env.pull f (F.E F.w0)) (ia i j) • DB (ib i j) +
+       b.eval (Env.pull f (F.E F.w0)) (ib i j) • DA (ia i j)),
     fun i => ?_, fun i => ?_⟩
   · show HasFDerivAt (fun w => sumIdx fun j : Index k =>
-        a.eval (Env.pull f (F.E w)) (Index.append (m ++ k) (Index.fst (m ++ n) i)
-          (Index.append k (Index.fst n (Index.snd (m ++ n) i)) j)) *
-        b.eval (Env.pull f (F.E w)) (Index.append (k ++ n) (Index.fst (m ++ n) i)
-          (Index.append n j (Index.snd n (Index.snd (m ++ n) i))))) _ F.w0
+        a.eval (Env.pull f (F.E w)) (ia i j) * b.eval (Env.pull f (F.E w)) (ib i j)) _ F.w0
     simp only [sumIdx_eq]
     exact HasFDerivAt.fun_sum fun j _ => (hDA _).mul (hDB _)
-  · show (Expr.bin .add (.op (.contract q m k n) (.cons (tan f T a) (.cons (b.rename f) .nil)))
-      (.op (.contract q m k n) (.cons (a.rename f) (.cons (tan f T b) .nil)))).eval (F.E F.w0) i = _
+  · show (Expr.bin .add (.op (.contract q m k n lt rt) (.cons (tan f T a) (.cons (b.rename f) .nil)))
+      (.op (.contract q m k n lt rt) (.cons (a.rename f) (.cons (tan f T b) .nil)))).eval
+        (F.E F.w0) i = _
     simp only [eval_bin, BinaryFn.eval, Expr.eval, Exprs.eval, FOp.meaning, sumIdx_eq, htA, htB,
       Expr.eval_rename_pull, FunLike.coe_sum, Finset.sum_apply, add_apply, smul_apply, smul_eq_mul,
       ← Finset.sum_add_distrib]
@@ -281,8 +279,8 @@ theorem tanOp_spec : ∀ {Γ Δ : Ctx} (F : Family W Δ) (f : Rename Γ Δ) (dw 
       hm.2.2
   | _, _, F, f, dw, T, hT, _, _, .broadcast p t, .cons a .nil, hm =>
     tanSpec_broadcast p t a (tan_spec F f dw T hT a hm)
-  | _, _, F, f, dw, T, hT, _, _, .contract q m k n, .cons a (.cons c .nil), hm => by
-    exact tanSpec_contract q m k n a c (tan_spec F f dw T hT a hm.1)
+  | _, _, F, f, dw, T, hT, _, _, .contract q m k n lt rt, .cons a (.cons c .nil), hm => by
+    exact tanSpec_contract q m k n lt rt a c (tan_spec F f dw T hT a hm.1)
       (tan_spec F f dw T hT c hm.2)
   | _, _, F, f, dw, T, hT, _, _, .transpose q s t, .cons a .nil, hm =>
     tanSpec_transpose q s t a (tan_spec F f dw T hT a hm)

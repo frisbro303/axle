@@ -62,12 +62,20 @@ def cols {Γ : Ctx} (m n : ℕ) (a : Expr Γ [m]) : Expr Γ [m, n] :=
 def tr {Γ : Ctx} (m n : ℕ) (a : Expr Γ [m, n]) : Expr Γ [n, m] := .op (.transpose [] [m] [n]) (.cons a .nil)
 /-- The matrix product. -/
 def mm {Γ : Ctx} (m k n : ℕ) (a : Expr Γ [m, k]) (b : Expr Γ [k, n]) : Expr Γ [m, n] :=
-  .op (.contract [] [m] [k] [n]) (.cons a (.cons b .nil))
+  .op (.contract [] [m] [k] [n] false false) (.cons a (.cons b .nil))
+/-- The matrix product of `A`, `B` or their transposes, as `lt` and `rt` say, without transposing
+either: `a` is `A`, of shape `[k, m]` with `lt`, and `b` is `B`, of shape `[n, k]` with `rt`. -/
+def mmT {Γ : Ctx} (m k n : ℕ) (lt rt : Bool) (a : Expr Γ (Shape.blocks lt [m] [k]))
+    (b : Expr Γ (Shape.blocks rt [k] [n])) : Expr Γ [m, n] :=
+  .op (.contract [] [m] [k] [n] lt rt) (.cons a (.cons b .nil))
+/-- A transposed matrix times a vector, without transposing the matrix. -/
+def mvT {Γ : Ctx} (m n : ℕ) (a : Expr Γ [n, m]) (b : Expr Γ [n]) : Expr Γ [m] :=
+  .op (.contract [] [m] [n] [] true false) (.cons a (.cons b .nil))
 /-- A matrix times a vector. -/
 def mv {Γ : Ctx} (m n : ℕ) (a : Expr Γ [m, n]) (b : Expr Γ [n]) : Expr Γ [m] :=
-  .op (.contract [] [m] [n] []) (.cons a (.cons b .nil))
+  .op (.contract [] [m] [n] [] false false) (.cons a (.cons b .nil))
 /-- The dot product. -/
-def dt {Γ : Ctx} (n : ℕ) (a b : Expr Γ [n]) : Expr Γ [] := .op (.contract [] [] [n] []) (.cons a (.cons b .nil))
+def dt {Γ : Ctx} (n : ℕ) (a b : Expr Γ [n]) : Expr Γ [] := .op (.contract [] [] [n] [] false false) (.cons a (.cons b .nil))
 /-- The identity matrix. -/
 def eye {Γ : Ctx} (n : ℕ) : Expr Γ [n, n] := .op (.eye n) .nil
 variable {Γ : Ctx} (ρ : Env Γ)
@@ -178,6 +186,34 @@ theorem matmul_view {m k n : ℕ} (a : Expr Γ [m, k]) (b : Expr Γ [k, n]) (A :
   funext i j
   exact (sumIdx_eq _).trans (Index.sum_vector _)
 
+theorem matmulTN_view {m k n : ℕ} (a : Expr Γ [k, m]) (b : Expr Γ [k, n])
+    (A : Matrix (Fin k) (Fin m) ℝ) (B : Matrix (Fin k) (Fin n) ℝ) (ha : (a.eval ρ).view = A)
+    (hb : (b.eval ρ).view = B) : ((mmT m k n true false a b).eval ρ).view = Aᵀ * B := by
+  rw [← ha, ← hb]
+  funext i j
+  exact (sumIdx_eq _).trans (Index.sum_vector _)
+
+theorem matmulNT_view {m k n : ℕ} (a : Expr Γ [m, k]) (b : Expr Γ [n, k])
+    (A : Matrix (Fin m) (Fin k) ℝ) (B : Matrix (Fin n) (Fin k) ℝ) (ha : (a.eval ρ).view = A)
+    (hb : (b.eval ρ).view = B) : ((mmT m k n false true a b).eval ρ).view = A * Bᵀ := by
+  rw [← ha, ← hb]
+  funext i j
+  exact (sumIdx_eq _).trans (Index.sum_vector _)
+
+theorem matmulTT_view {m k n : ℕ} (a : Expr Γ [k, m]) (b : Expr Γ [n, k])
+    (A : Matrix (Fin k) (Fin m) ℝ) (B : Matrix (Fin n) (Fin k) ℝ) (ha : (a.eval ρ).view = A)
+    (hb : (b.eval ρ).view = B) : ((mmT m k n true true a b).eval ρ).view = Aᵀ * Bᵀ := by
+  rw [← ha, ← hb]
+  funext i j
+  exact (sumIdx_eq _).trans (Index.sum_vector _)
+
+theorem mulVecT_view {m n : ℕ} (a : Expr Γ [n, m]) (b : Expr Γ [n]) (A : Matrix (Fin n) (Fin m) ℝ)
+    (V : Fin n → ℝ) (ha : (a.eval ρ).view = A) (hb : (b.eval ρ).view = V) :
+    ((mvT m n a b).eval ρ).view = Aᵀ.mulVec V := by
+  rw [← ha, ← hb]
+  funext i
+  exact (sumIdx_eq _).trans (Index.sum_vector _)
+
 theorem mulVec_view {m n : ℕ} (a : Expr Γ [m, n]) (b : Expr Γ [n]) (A : Matrix (Fin m) (Fin n) ℝ)
     (V : Fin n → ℝ) (ha : (a.eval ρ).view = A) (hb : (b.eval ρ).view = V) :
     ((mv m n a b).eval ρ).view =
@@ -218,10 +254,10 @@ def View.batch2 {s t u : Shape} (f : View s → View t → View u) :
   | _ :: b, x, y => fun i => View.batch2 f b (x i) (y i)
 
 theorem view_contract_batch {m k n : Shape} (F : View (m ++ k) → View (k ++ n) → View (m ++ n))
-    (hF : ∀ v w, Value.view ((FOp.contract [] m k n).meaning (v, w, ())) =
+    (hF : ∀ v w, Value.view ((FOp.contract [] m k n false false).meaning (v, w, ())) =
       F (Value.view v) (Value.view w)) :
     (b : Shape) → (v : Value (b ++ (m ++ k))) → (w : Value (b ++ (k ++ n))) →
-    Value.view ((FOp.contract b m k n).meaning (v, w, ())) =
+    Value.view ((FOp.contract b m k n false false).meaning (v, w, ())) =
       View.batch2 F b (Value.view v) (Value.view w)
   | [], v, w => hF v w
   | _ :: b, v, w => funext fun i =>
@@ -237,15 +273,15 @@ theorem view_transpose_batch {s t : Shape} (F : View (s ++ t) → View (t ++ s))
 /-- A batch of matrix products. -/
 def bmm {Γ : Ctx} (b : Shape) (m k n : ℕ) (a : Expr Γ (b ++ [m, k])) (c : Expr Γ (b ++ [k, n])) :
     Expr Γ (b ++ [m, n]) :=
-  .op (.contract b [m] [k] [n]) (.cons a (.cons c .nil))
+  .op (.contract b [m] [k] [n] false false) (.cons a (.cons c .nil))
 
 /-- A batch of matrices times vectors. -/
 def bmv {Γ : Ctx} (b : Shape) (m n : ℕ) (a : Expr Γ (b ++ [m, n])) (c : Expr Γ (b ++ [n])) : Expr Γ (b ++ [m]) :=
-  .op (.contract b [m] [n] []) (.cons a (.cons c .nil))
+  .op (.contract b [m] [n] [] false false) (.cons a (.cons c .nil))
 
 /-- A batch of dot products. -/
 def bdt {Γ : Ctx} (b : Shape) (n : ℕ) (a c : Expr Γ (b ++ [n])) : Expr Γ (b ++ []) :=
-  .op (.contract b [] [n] []) (.cons a (.cons c .nil))
+  .op (.contract b [] [n] [] false false) (.cons a (.cons c .nil))
 
 /-- A batch of transposed matrices. -/
 def btr {Γ : Ctx} (b : Shape) (m n : ℕ) (a : Expr Γ (b ++ [m, n])) : Expr Γ (b ++ [n, m]) :=

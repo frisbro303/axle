@@ -150,7 +150,7 @@ def diffWithProof (t c : Lean.Expr) (cond : Nat → MetaM Lean.Expr)
         return mkAppN (mkConst ``diffWith_broadcast) #[c, Γ, ρ, oa[0]!, oa[1]!, a, ← rec' a]
       | some ``FOp.contract, [a, b] =>
         return mkAppN (mkConst ``diffWith_contract)
-          #[c, Γ, ρ, oa[0]!, oa[1]!, oa[2]!, oa[3]!, a, b, ← rec' a, ← rec' b]
+          #[c, Γ, ρ, oa[0]!, oa[1]!, oa[2]!, oa[3]!, oa[4]!, oa[5]!, a, b, ← rec' a, ← rec' b]
       | some ``FOp.transpose, [a] =>
         return mkAppN (mkConst ``diffWith_transpose) #[c, Γ, ρ, oa[0]!, oa[1]!, oa[2]!, a, ← rec' a]
       | some ``FOp.sum, [a] =>

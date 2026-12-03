@@ -66,11 +66,13 @@ def opF {ins : List TensorType} {t : TensorType} (o : Op ins t) (a : Nat → FV)
   | .select _ => Array.ofFn (n := (a 1).size) fun q =>
     if at! (a 0) q != 0 then at! (a 1) q else at! (a 2) q
   | .broadcast _ s t => Array.ofFn (n := (s ++ t).prod) fun q => at! (a 0) (q % t.prod)
-  | .dotGeneral _ b m k n =>
+  | .dotGeneral _ b m k n lt rt =>
     let (M, K, N) := (m.prod, k.prod, n.prod)
     Array.ofFn (n := b.prod * M * N) fun q =>
       let (p, i, j) := (q / (M * N), (q / N) % M, q % N)
-      sumF K fun l => at! (a 0) ((p * M + i) * K + l) * at! (a 1) ((p * K + l) * N + j)
+      sumF K fun l =>
+        at! (a 0) (if lt then (p * K + l) * M + i else (p * M + i) * K + l) *
+          at! (a 1) (if rt then (p * N + j) * K + l else (p * K + l) * N + j)
   | .transpose _ b s t =>
     let (S, T) := (s.prod, t.prod)
     Array.ofFn (n := b.prod * T * S) fun q =>
@@ -193,10 +195,10 @@ def unaryCase (ft : FloatType) (f : UnaryFn) (s : Shape) (x : List Float) : Case
 def binaryCase (ft : FloatType) (f : BinaryFn) (s : Shape) (x y : List Float) : Case :=
   ⟨s!"binary {repr f} on {s}", ft, [s, s], s, apply2 (.binary f ft s), [x, y]⟩
 
-/-- A batched contraction. -/
-def dotCase (ft : FloatType) (b m k n : Shape) (x y : List Float) : Case :=
-  ⟨s!"dot_general {b} {m} {k} {n}", ft, [b ++ (m ++ k), b ++ (k ++ n)], b ++ (m ++ n),
-    apply2 (.dotGeneral ft b m k n), [x, y]⟩
+/-- A batched contraction, with the contracting dimensions of each operand first or last. -/
+def dotCase (ft : FloatType) (b m k n : Shape) (lt rt : Bool) (x y : List Float) : Case :=
+  ⟨s!"dot_general {b} {m} {k} {n} {lt} {rt}", ft, [b ++ Shape.blocks lt m k, b ++ Shape.blocks rt k n],
+    b ++ (m ++ n), apply2 (.dotGeneral ft b m k n lt rt), [x, y]⟩
 
 /-- A batched transposition. -/
 def transposeCase (ft : FloatType) (b s t : Shape) (x : List Float) : Case :=
@@ -260,8 +262,9 @@ def cases (ft : FloatType) (seed : Nat) : List Case :=
   let i := 1 :: shape seed 30 2
   let (sn, ss) := (pick seed 33 1 4, shape seed 34 2)
   unary ++ binary ++
-  [dotCase ft b m k n (values seed 9 (b ++ (m ++ k)).prod) (values seed 10 (b ++ (k ++ n)).prod),
-    transposeCase ft tb ts tt (values seed 14 (tb ++ (ts ++ tt)).prod),
+  ([false, true].flatMap fun lt => [false, true].map fun rt =>
+    dotCase ft b m k n lt rt (values seed 9 (b ++ (m ++ k)).prod) (values seed 10 (b ++ (k ++ n)).prod)) ++
+  [transposeCase ft tb ts tt (values seed 14 (tb ++ (ts ++ tt)).prod),
     broadcastCase ft bs bt (values seed 17 bt.prod),
     constantCase ft s ⟨(pick seed 24 0 200 : Nat) - 100, pick seed 25 1 12⟩,
     selectCase ft s (smallInts seed 26 s.prod) (smallInts seed 27 s.prod) (values seed 28 s.prod)

@@ -90,10 +90,13 @@ inductive Op : List TensorType → TensorType → Type
   dimensions `s`. -/
   | broadcast (e : ElemType) (s t : Shape) : Op [⟨t, e⟩] ⟨s ++ t, e⟩
   /-- `stablehlo.dot_general` with batch dimensions `b`, the leading dimensions of both operands,
-  contracting the trailing dimensions `k` of the first operand with the dimensions `k` after the
-  batch dimensions of the second. -/
-  | dotGeneral (ft : FloatType) (b m k n : Shape) :
-      Op [⟨b ++ (m ++ k), .float ft⟩, ⟨b ++ (k ++ n), .float ft⟩] ⟨b ++ (m ++ n), .float ft⟩
+  contracting the dimensions `k` of the first operand with the dimensions `k` of the second. After
+  the batch dimensions, the first operand has its free dimensions `m` then `k`, or with `lt`, `k`
+  then `m`, and the second has `k` then its free dimensions `n`, or with `rt`, `n` then `k`
+  (`Shape.blocks`). The result has the batch, then `m`, then `n`. -/
+  | dotGeneral (ft : FloatType) (b m k n : Shape) (lt rt : Bool) :
+      Op [⟨b ++ Shape.blocks lt m k, .float ft⟩, ⟨b ++ Shape.blocks rt k n, .float ft⟩]
+        ⟨b ++ (m ++ n), .float ft⟩
   /-- `stablehlo.transpose` keeping the leading dimensions `b` and swapping the dimensions `s` after
   them with the trailing ones `t`. -/
   | transpose (e : ElemType) (b s t : Shape) : Op [⟨b ++ (s ++ t), e⟩] ⟨b ++ (t ++ s), e⟩

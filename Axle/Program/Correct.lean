@@ -85,7 +85,7 @@ theorem FOp.emit_spec {Δ : Scope} {r : List TensorType} : {ins : List Shape} �
   | _, _, .unary _ _, _, _, _, _, _, hK, h => op1_spec hK h
   | _, _, .binary _ _, _, _, _, _, _, hK, h => op1_spec hK h
   | _, _, .broadcast _ _, _, _, _, _, _, hK, h => op1_spec hK h
-  | _, _, .contract _ _ _ _, _, _, _, Φ, _, hK, h => by
+  | _, _, .contract _ _ _ _ _ _, _, _, _, Φ, _, hK, h => by
     rw [op1_spec hK h]
     congr 1
     funext i
@@ -297,7 +297,7 @@ theorem FOp.emit_isSome {Δ : Scope} {r : List TensorType} : {ins : List Shape} 
   | _, _, .unary _ _, _, _, hK => op1_isSome _ _ hK
   | _, _, .binary _ _, _, _, hK => op1_isSome _ _ hK
   | _, _, .broadcast _ _, _, _, hK => op1_isSome _ _ hK
-  | _, _, .contract _ _ _ _, _, _, hK => op1_isSome _ _ hK
+  | _, _, .contract _ _ _ _ _ _, _, _, hK => op1_isSome _ _ hK
   | _, _, .transpose _ _ _, _, _, hK => op1_isSome _ _ hK
   | _, _, .sum _ _, .cons _ .nil, _, hK => by simp only [FOp.emit, Option.isSome_map]; exact hK _ _ _
   | _, _, .reshape _ _ _, _, _, hK => op1_isSome _ _ hK

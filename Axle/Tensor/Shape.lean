@@ -84,6 +84,12 @@ def Index.append : {s : Shape} → (t : Shape) → Index s → Index t → Index
   | [], _, _, j => j
   | _ :: _, t, (a, i), j => (a, Index.append t i j)
 
+/-- A position of `Shape.blocks swap x y` from positions of `x` and `y`: the position of `x`
+first, or with `swap`, the position of `y` first. -/
+def Index.blocks : (swap : Bool) → {x y : Shape} → Index x → Index y → Index (Shape.blocks swap x y)
+  | false, _, y, i, j => Index.append y i j
+  | true, x, _, i, j => Index.append x j i
+
 /-- The `s` part of a position of `s ++ t`. -/
 def Index.fst : {s : Shape} → (t : Shape) → Index (s ++ t) → Index s
   | [], _, _ => ()

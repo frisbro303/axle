@@ -154,6 +154,31 @@ def doubleBig : Program [[1000000]] [[1000000]] := .one (.bin .add v0 v0)
   expect "batched matrix product" (maxAbsDiff r.toList expected < 1e-12)
 
 #eval do
+  let a : Tensor [3, 2] .f64 := random [3, 2] 6
+  let b : Tensor [3, 4] .f64 := random [3, 4] 7
+  let r ← opMatmulTN.run a b
+  let expected := (List.finRange 2).flatMap fun i => (List.finRange 4).map fun j =>
+    (List.finRange 3).foldl (fun acc k => acc + a.get (k, i, ()) * b.get (k, j, ())) 0
+  expect "a transposed matrix times a matrix" (maxAbsDiff r.toList expected < 1e-12)
+
+#eval do
+  let a : Tensor [2, 3] .f64 := random [2, 3] 8
+  let b : Tensor [4, 3] .f64 := random [4, 3] 9
+  let r ← opMatmulNT.run a b
+  let expected := (List.finRange 2).flatMap fun i => (List.finRange 4).map fun j =>
+    (List.finRange 3).foldl (fun acc k => acc + a.get (i, k, ()) * b.get (j, k, ())) 0
+  expect "a matrix times a transposed matrix" (maxAbsDiff r.toList expected < 1e-12)
+
+#eval do
+  let a : Tensor [5, 3, 2] .f64 := random [5, 3, 2] 10
+  let b : Tensor [5, 4, 3] .f64 := random [5, 4, 3] 11
+  let r ← opBatchMatmulTT.run a b
+  let expected := (List.finRange 5).flatMap fun p => (List.finRange 2).flatMap fun i =>
+    (List.finRange 4).map fun j => (List.finRange 3).foldl (fun acc k =>
+      acc + a.get (p, k, i, ()) * b.get (p, j, k, ())) 0
+  expect "batched transposed matrix products" (maxAbsDiff r.toList expected < 1e-12)
+
+#eval do
   let a : Tensor [5, 2, 3] .f64 := random [5, 2, 3] 5
   let r ← opBatchTranspose.run a
   let expected := (List.finRange 5).flatMap fun p => (List.finRange 3).flatMap fun i =>
@@ -187,7 +212,8 @@ def runKinds {ins outs : List Shape} (P : Program ins outs) : List String :=
 def checkedRuns : List String :=
   [runKinds affine, runKinds opNeg, runKinds opAbs, runKinds opSqrt, runKinds opExp,
     runKinds opSign, runKinds opSub, runKinds opMul, runKinds opDiv, runKinds opScale,
-    runKinds opBatchMatmul, runKinds opTranspose, runKinds opBatchTranspose, runKinds opSum,
+    runKinds opBatchMatmul, runKinds opMatmulTN, runKinds opMatmulNT, runKinds opBatchMatmulTT,
+    runKinds opTranspose, runKinds opBatchTranspose, runKinds opSum,
     runKinds opReshape, runKinds rowSum, runKinds runningSum, runKinds shared, runKinds opEye,
     runKinds opConst, runKinds third, runKinds twice].flatten
 
@@ -207,7 +233,7 @@ def evidence : List (Lean.Name × String) :=
     (``spec_compare_eq, opKind (Op.compare .eq (.scalar .i32))),
     (``spec_select, opKind (Op.select (.scalar (.float .f32)))),
     (``spec_broadcast, opKind (Op.broadcast (.float .f32) [] [])),
-    (``spec_dotGeneral, opKind (Op.dotGeneral .f32 [] [] [] [])),
+    (``spec_dotGeneral, opKind (Op.dotGeneral .f32 [] [] [] [] false false)),
     (``spec_transpose, opKind (Op.transpose (.float .f32) [] [] [])),
     (``spec_dynamicSlice, opKind (Op.dynamicSlice (.float .f32) 1 [])),
     (``spec_reshape, opKind (Op.reshape (.scalar (.float .f32)) [] rfl)),

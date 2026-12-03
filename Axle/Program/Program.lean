@@ -121,7 +121,7 @@ theorem spec_op_meaning : {ins : List TensorType} → {t : TensorType} → (o : 
   | _, _, .compare .eq t => spec_compare_eq t
   | _, _, .select t => spec_select t
   | _, _, .broadcast e s t => spec_broadcast e s t
-  | _, _, .dotGeneral ft b m k n => spec_dotGeneral ft b m k n
+  | _, _, .dotGeneral ft b m k n lt rt => spec_dotGeneral ft b m k n lt rt
   | _, _, .transpose e b s t => spec_transpose e b s t
   | _, _, .dynamicSlice e n s => spec_dynamicSlice e n s
   | _, _, .reshape t s h => spec_reshape t s h

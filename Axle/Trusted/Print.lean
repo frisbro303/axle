@@ -91,10 +91,12 @@ def Op.mlir {ins : List TensorType} {out : TensorType} (o : Op ins out) (a : Lis
   | .select t => s!"stablehlo.select {x}, {y}, {z} : {TensorType.mlir ⟨t.shape, .i1⟩}, {t.mlir}"
   | .broadcast _ s t =>
     s!"stablehlo.broadcast_in_dim {x}, dims = {dimsMlir (dimRange s.length t.length)} : {sig}"
-  | .dotGeneral _ b m k _ =>
+  | .dotGeneral _ b m k n lt rt =>
     let batching := if b.isEmpty then ""
       else s!"batching_dims = {dimsMlir (dimRange 0 b.length)} x {dimsMlir (dimRange 0 b.length)}, "
-    s!"stablehlo.dot_general {x}, {y}, {batching}contracting_dims = {dimsMlir (dimRange (b.length + m.length) k.length)} x {dimsMlir (dimRange b.length k.length)} : {sig}"
+    let lhs := if lt then dimRange b.length k.length else dimRange (b.length + m.length) k.length
+    let rhs := if rt then dimRange (b.length + n.length) k.length else dimRange b.length k.length
+    s!"stablehlo.dot_general {x}, {y}, {batching}contracting_dims = {dimsMlir lhs} x {dimsMlir rhs} : {sig}"
   | .transpose _ b s t =>
     s!"stablehlo.transpose {x}, dims = {dimsMlir (dimRange 0 b.length ++ dimRange (b.length + s.length) t.length ++ dimRange b.length s.length)} : {sig}"
   | .dynamicSlice _ _ s =>

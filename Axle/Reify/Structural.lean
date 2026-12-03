@@ -137,19 +137,45 @@ def wholeRule (rec : Rec) (t : Lean.Expr) : M (Option R) := do
   let matVec ← if t.isAppOfArity ``HMul.hMul 6 && !isMatrix then
       pure ((← whnfR (t.getArg! 0)).getAppFn.isConstOf ``Matrix)
     else pure false
-  if matVec then
-    let ra ← rec.closed (t.getArg! 4)
-    let rv ← rec.closed (t.getArg! 5)
+  let transposed? (x : Lean.Expr) : Option Lean.Expr :=
+    if x.isAppOfArity ``Matrix.transpose 4 then some (x.getArg! 3) else none
+  let mulVec (A V : Lean.Expr) : M R := do
+    if let some A' := transposed? A then
+      let ra ← rec.closed A'
+      let rv ← rec.closed V
+      let e := mkApp5 (mkConst ``mvT) Γ (mkNatLit ra.dims[1]!) (mkNatLit ra.dims[0]!) ra.e rv.e
+      let pf ← mkAppM ``mulVecT_view #[ρ, ra.e, rv.e, A', V, ra.pf, rv.pf]
+      return ⟨ds, e, ← restate ds e pf t⟩
+    let ra ← rec.closed A
+    let rv ← rec.closed V
     let e := mkApp5 (mkConst ``mv) Γ (mkNatLit ra.dims[0]!) (mkNatLit ra.dims[1]!) ra.e rv.e
-    let pf ← mkAppM ``mulVec_view #[ρ, ra.e, rv.e, t.getArg! 4, t.getArg! 5, ra.pf, rv.pf]
-    return some ⟨ds, e, ← restate ds e pf t⟩
+    let pf ← mkAppM ``mulVec_view #[ρ, ra.e, rv.e, A, V, ra.pf, rv.pf]
+    return ⟨ds, e, ← restate ds e pf t⟩
+  if matVec then
+    return some (← mulVec (t.getArg! 4) (t.getArg! 5))
   if t.isAppOfArity ``HMul.hMul 6 && isMatrix then
-    let ra ← rec.closed (t.getArg! 4)
-    let rb ← rec.closed (t.getArg! 5)
-    let e := mkApp6 (mkConst ``mm) Γ (mkNatLit ra.dims[0]!) (mkNatLit ra.dims[1]!)
-      (mkNatLit rb.dims[1]!) ra.e rb.e
-    let pf ← mkAppM ``matmul_view #[ρ, ra.e, rb.e, t.getArg! 4, t.getArg! 5, ra.pf, rb.pf]
-    return some ⟨ds, e, ← restate ds e pf t⟩
+    let (A, B) := (t.getArg! 4, t.getArg! 5)
+    let mmT (lt rt : Bool) (A B : Lean.Expr) (thm : Name) : M R := do
+      let ra ← rec.closed A
+      let rb ← rec.closed B
+      let (m, k) := if lt then (ra.dims[1]!, ra.dims[0]!) else (ra.dims[0]!, ra.dims[1]!)
+      let n := if rt then rb.dims[0]! else rb.dims[1]!
+      let flag (b : Bool) : Lean.Expr := Lean.mkConst (if b then ``Bool.true else ``Bool.false)
+      let e := mkAppN (mkConst ``Reify.mmT)
+        #[Γ, mkNatLit m, mkNatLit k, mkNatLit n, flag lt, flag rt, ra.e, rb.e]
+      let pf ← mkAppM thm #[ρ, ra.e, rb.e, A, B, ra.pf, rb.pf]
+      return ⟨ds, e, ← restate ds e pf t⟩
+    match transposed? A, transposed? B with
+    | some A', some B' => return some (← mmT true true A' B' ``matmulTT_view)
+    | some A', none => return some (← mmT true false A' B ``matmulTN_view)
+    | none, some B' => return some (← mmT false true A B' ``matmulNT_view)
+    | none, none =>
+      let ra ← rec.closed A
+      let rb ← rec.closed B
+      let e := mkApp6 (mkConst ``mm) Γ (mkNatLit ra.dims[0]!) (mkNatLit ra.dims[1]!)
+        (mkNatLit rb.dims[1]!) ra.e rb.e
+      let pf ← mkAppM ``matmul_view #[ρ, ra.e, rb.e, A, B, ra.pf, rb.pf]
+      return some ⟨ds, e, ← restate ds e pf t⟩
   if t.isAppOfArity ``HSMul.hSMul 6 then
     let rc ← rec.closed (t.getArg! 4)
     let rv ← rec.closed (t.getArg! 5)
@@ -176,11 +202,7 @@ def wholeRule (rec : Rec) (t : Lean.Expr) : M (Option R) := do
     let pf ← mkAppM ``transpose_view #[ρ, ra.e, t.getArg! 3, ra.pf]
     return some ⟨ds, e, ← restate ds e pf t⟩
   if t.isAppOfArity ``Matrix.mulVec 7 then
-    let ra ← rec.closed (t.getArg! 5)
-    let rv ← rec.closed (t.getArg! 6)
-    let e := mkApp5 (mkConst ``mv) Γ (mkNatLit ra.dims[0]!) (mkNatLit ra.dims[1]!) ra.e rv.e
-    let pf ← mkAppM ``mulVec_view #[ρ, ra.e, rv.e, t.getArg! 5, t.getArg! 6, ra.pf, rv.pf]
-    return some ⟨ds, e, ← restate ds e pf t⟩
+    return some (← mulVec (t.getArg! 5) (t.getArg! 6))
   let isOne ← if t.isAppOfArity ``OfNat.ofNat 3 then
       pure ((← evalNat (t.getArg! 1) |>.run) == some 1)
     else pure (t.isAppOfArity ``One.one 2)

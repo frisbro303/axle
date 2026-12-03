@@ -32,7 +32,7 @@ StableHLO is printed once for each float type (`f.modules`), and compiled by XLA
 | Construct | Meaning |
 |---|---|
 | `x + y`, `x - y`, `-x`, `x * y`, `x / y` | arithmetic, entrywise on vectors |
-| `A * B`, `A * x`, `A *ᵥ x`, `Aᵀ`, `1` | matrix product, matrix times vector, transpose, identity |
+| `A * B`, `A * x`, `A *ᵥ x`, `Aᵀ`, `1` | matrix product, matrix times vector, transpose, identity. `Aᵀ * B`, `A * Bᵀ` and `Aᵀ *ᵥ x` transpose nothing |
 | `c • x` | a number times a tensor |
 | `⟪x, y⟫`, `x ⬝ᵥ y`, `‖x‖₂²` | dot product, squared length |
 | `Real.exp x`, `Real.sqrt x`, `\|x\|`, `x ^ 2` | entrywise functions |
@@ -110,8 +110,9 @@ every operation in the function is differentiable at its inputs, as Mathlib's `D
 defines it (`DiffAt`). Every intermediate value of the function is computed once and shared by
 the backward pass (`Expr.anf`), and so is its cotangent, so the gradient's program grows in
 proportion to the function's. The backward pass is simplified before it is compiled, so it adds no
-zeros, multiplies by no ones and computes no value it does not use (`Expr.simp`), and the backward
-pass of a matrix times a vector transposes no matrix. Both are proven to compute the same function.
+zeros, multiplies by no ones and computes no value it does not use (`Expr.simp`, proven to
+compute the same function). The backward pass of a product transposes neither factor: it contracts
+the cotangent with the other factor along the dimensions they share.
 
 Every operation is differentiable everywhere, except `|x|` and `Real.sqrt x` where `x = 0`, and
 `x / y` where `y = 0`. For each of those inside `∇`, `@[jit]` needs a proof that `x`, or `y`, is

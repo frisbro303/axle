@@ -304,21 +304,23 @@ theorem Env.pull_lift_eval {Γ Δ : Ctx} {t : Shape} (f : Rename Γ Δ) (ρ : En
       (v.eval (Env.pull f ρ), Env.pull f ρ) := by
   rw [Env.pull_lift, Expr.eval_rename_pull]
 
-theorem diffAt_pullContractLeft {Γ : Ctx} (ρ : Env Γ) (q m k n : Shape) (b : Expr Γ (q ++ (k ++ n)))
-    (ct : Expr Γ (q ++ (m ++ n))) (hb : DiffAt ρ b) (hct : DiffAt ρ ct) :
-    DiffAt ρ (pullContractLeft q m k n b ct) := by
-  unfold pullContractLeft
-  split
-  · exact ⟨hb, hct⟩
+theorem diffAt_pullContractLeft {Γ : Ctx} (ρ : Env Γ) (q m k n : Shape) (lt rt : Bool)
+    (b : Expr Γ (q ++ Shape.blocks rt k n)) (ct : Expr Γ (q ++ (m ++ n))) (hb : DiffAt ρ b)
+    (hct : DiffAt ρ ct) : DiffAt ρ (pullContractLeft q m k n lt rt b ct) := by
+  cases lt <;> cases rt
   · exact ⟨hct, hb⟩
+  · exact ⟨hct, hb⟩
+  · exact ⟨hb, hct⟩
+  · exact ⟨hb, hct⟩
 
-theorem diffAt_pullContractRight {Γ : Ctx} (ρ : Env Γ) (q m k n : Shape)
-    (a : Expr Γ (q ++ (m ++ k))) (ct : Expr Γ (q ++ (m ++ n))) (ha : DiffAt ρ a)
-    (hct : DiffAt ρ ct) : DiffAt ρ (pullContractRight q m k n a ct) := by
-  unfold pullContractRight
-  split
+theorem diffAt_pullContractRight {Γ : Ctx} (ρ : Env Γ) (q m k n : Shape) (lt rt : Bool)
+    (a : Expr Γ (q ++ Shape.blocks lt m k)) (ct : Expr Γ (q ++ (m ++ n))) (ha : DiffAt ρ a)
+    (hct : DiffAt ρ ct) : DiffAt ρ (pullContractRight q m k n lt rt a ct) := by
+  cases lt <;> cases rt
+  · exact ⟨ha, hct⟩
   · exact ⟨hct, ha⟩
   · exact ⟨ha, hct⟩
+  · exact ⟨hct, ha⟩
 
 /-! ## The backward pass is differentiable -/
 
@@ -407,9 +409,9 @@ theorem diffAt_backOpK {Γ Ξ : Ctx} {r : Shape} (f : Rename Γ Ξ) (ρ : Env Ξ
   | _, _, .contract .., .cons a (.cons b .nil), _, _, _, h, hct, hG, hK => by
     have ha := DiffAt.of_pull f ρ (DiffAt2.diffAt _ a h.1)
     have hb := DiffAt.of_pull f ρ (DiffAt2.diffAt _ b h.2)
-    exact diffAt_backK f ρ a _ _ _ h.1 (diffAt_pullContractLeft _ _ _ _ _ _ _ hb hct) hG
+    exact diffAt_backK f ρ a _ _ _ h.1 (diffAt_pullContractLeft _ _ _ _ _ _ _ _ _ hb hct) hG
       fun h1 ρ1 G1 hh hG1 => diffAt_backK _ ρ1 b _ G1 _ (by rw [Env.pull_comp, hh]; exact h.2)
-        (DiffAt.of_pull h1 ρ1 (by rw [hh]; exact diffAt_pullContractRight _ _ _ _ _ _ _ ha hct)) hG1
+        (DiffAt.of_pull h1 ρ1 (by rw [hh]; exact diffAt_pullContractRight _ _ _ _ _ _ _ _ _ ha hct)) hG1
         fun h2 ρ2 G2 hh2 hG2 => hK _ ρ2 G2 (by rw [Env.pull_comp, hh2, hh]) hG2
   | _, _, .transpose .., .cons a .nil, _, _, _, h, hct, hG, hK => diffAt_backK f ρ a _ _ _ h hct hG hK
   | _, _, .sum .., .cons a .nil, _, _, _, h, hct, hG, hK => diffAt_backK f ρ a _ _ _ h hct hG hK
@@ -520,24 +522,36 @@ theorem diffWith_simpUnary {s : Shape} (f : UnaryFn) (a : Expr Γ s) (ha : DiffW
   · exact trivial
   · exact ⟨ha, hd⟩
 
-theorem diffWith_simpContract (q : Shape) : (m k n : Shape) →
-    (a : Expr Γ (q ++ (m ++ k))) → (b : Expr Γ (q ++ (k ++ n))) → DiffWith c ρ a → DiffWith c ρ b →
-    DiffWith c ρ (simpContract q m k n a b)
-  | [], [], n, a, b, ha, hb => by
+theorem diffWith_simpContract (q : Shape) : (m k n : Shape) → (lt rt : Bool) →
+    (a : Expr Γ (q ++ Shape.blocks lt m k)) → (b : Expr Γ (q ++ Shape.blocks rt k n)) →
+    DiffWith c ρ a → DiffWith c ρ b → DiffWith c ρ (simpContract q m k n lt rt a b)
+  | [], [], n, lt, false, a, b, ha, hb => by
     show DiffWith c ρ (if a.const? = some 1 then b
-      else .op (.contract q [] [] n) (.cons a (.cons b .nil)))
+      else .op (.contract q [] [] n lt false) (.cons a (.cons b .nil)))
     split_ifs
     · exact hb
     · exact ⟨ha, hb⟩
-  | _ :: _, [], [], a, b, ha, hb => by
+  | [], [], n, lt, true, a, b, ha, hb => by
+    show DiffWith c ρ (if a.const? = some 1 then .op (.transpose q n []) (.cons b .nil)
+      else .op (.contract q [] [] n lt true) (.cons a (.cons b .nil)))
+    split_ifs
+    · exact hb
+    · exact ⟨ha, hb⟩
+  | _ :: _, [], [], false, rt, a, b, ha, hb => by
     show DiffWith c ρ (if b.const? = some 1 then a
-      else .op (.contract q _ [] []) (.cons a (.cons b .nil)))
+      else .op (.contract q _ [] [] false rt) (.cons a (.cons b .nil)))
     split_ifs
     · exact ha
     · exact ⟨ha, hb⟩
-  | _ :: _, [], _ :: _, _, _, ha, hb => ⟨ha, hb⟩
-  | [], _ :: _, _, _, _, ha, hb => ⟨ha, hb⟩
-  | _ :: _, _ :: _, _, _, _, ha, hb => ⟨ha, hb⟩
+  | _ :: _, [], [], true, rt, a, b, ha, hb => by
+    show DiffWith c ρ (if b.const? = some 1 then .op (.transpose q [] _) (.cons a .nil)
+      else .op (.contract q _ [] [] true rt) (.cons a (.cons b .nil)))
+    split_ifs
+    · exact ha
+    · exact ⟨ha, hb⟩
+  | _ :: _, [], _ :: _, _, _, _, _, ha, hb => ⟨ha, hb⟩
+  | [], _ :: _, _, _, _, _, _, ha, hb => ⟨ha, hb⟩
+  | _ :: _, _ :: _, _, _, _, _, _, ha, hb => ⟨ha, hb⟩
 
 theorem diffWith_simpMove {s t : Shape} (o : FOp [s] t) (a : Expr Γ s)
     (h : DiffWith c ρ a → DiffWith c ρ (.op o (.cons a .nil))) (ha : DiffWith c ρ a) :
@@ -609,8 +623,8 @@ theorem DiffWithOp.simpWith {c : Smoothness} {Γ Δ : Ctx} {σ : Subst Γ Δ} {�
       fun i => by rw [Expr.simpWith_eval hσ, Expr.simpWith_eval hσ]; exact h.2.2 i
   | _, _, .broadcast .., .cons a .nil, h =>
     diffWith_simpMove ρ' _ _ id (DiffWith.simpWith hσ hd a h)
-  | _, _, .contract q m k n, .cons a (.cons b .nil), h =>
-    diffWith_simpContract ρ' q m k n _ _ (DiffWith.simpWith hσ hd a h.1)
+  | _, _, .contract q m k n lt rt, .cons a (.cons b .nil), h =>
+    diffWith_simpContract ρ' q m k n lt rt _ _ (DiffWith.simpWith hσ hd a h.1)
       (DiffWith.simpWith hσ hd b h.2)
   | _, _, .transpose .., .cons a .nil, h =>
     diffWith_simpMove ρ' _ _ id (DiffWith.simpWith hσ hd a h)

@@ -26,8 +26,8 @@ def FOp.vmapE (n : ℕ) {Γ : Ctx} : {ins : List Shape} → {s : Shape} → FOp 
   | _, _, .unary f s, xs => .op (.unary f (n :: s)) xs
   | _, _, .binary f s, xs => .op (.binary f (n :: s)) xs
   | _, _, .broadcast p t, .cons x .nil =>
-    .op (.contract [n] p [] t) (.cons (.op (.const (n :: (p ++ [])) 1) .nil) (.cons x .nil))
-  | _, _, .contract q m k l, xs => .op (.contract (n :: q) m k l) xs
+    .op (.contract [n] p [] t false false) (.cons (.op (.const (n :: (p ++ [])) 1) .nil) (.cons x .nil))
+  | _, _, .contract q m k l lt rt, xs => .op (.contract (n :: q) m k l lt rt) xs
   | _, _, .transpose q s t, xs => .op (.transpose (n :: q) s t) xs
   | _, _, .sum s t, xs => .op (.sum (n :: s) t) xs
   | _, _, .reshape s t h, xs => .op (.reshape (n :: s) (n :: t) (by simp [Shape.size, h])) xs
