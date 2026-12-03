@@ -4,8 +4,8 @@ import Tests.Jit
 
 Fails the build if the theorems that make what runs compute the function depend on anything but
 Lean's standard axioms: the compiler's correctness (`Expr.compile_spec`, `Program.compile_meaning`),
-the backward pass's (`back_gradient`), and, for one function of each kind, the theorem `@[jit]`
-declares and Lean's kernel checked. -/
+the backward pass's (`back_gradient`), what runs (`Program.xla_eq`), and, for functions of each
+kind, the theorems `@[jit]` declares and Lean's kernel checked. -/
 
 /-- info: 'Axle.Expr.compile_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Axle.Expr.compile_spec
@@ -25,32 +25,11 @@ declares and Lean's kernel checked. -/
 /-- info: 'Axle.Tests.Jit.euler.run_computes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Axle.Tests.Jit.euler.run_computes
 
-/-! What runs computes a function, `run_spec`, depends in addition on the axioms about the
-operations its program has, and the two about modules and XLA, and on no other axiom of Axle's. The
-loss `‖X * w - y‖₂²` is a product, a subtraction and a dot product, so its guarantee rests on the
-axioms about `dot_general` and `subtract`. -/
+/-! What runs computes a function, `run_spec`, depends on no other axiom either: what Axle assumes of
+XLA is the hypothesis `XlaComputes`, which the theorem states. -/
 
-/--
-info: 'Axle.Tests.Jit.loss.run_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- Axle.StableHLO.spec_dotGeneral,
- Axle.StableHLO.spec_module,
- Axle.StableHLO.spec_subtract,
- Axle.StableHLO.xla_implements_spec]
--/
+/-- info: 'Axle.Tests.Jit.loss.run_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Axle.Tests.Jit.loss.run_spec
 
-/-! A long program's guarantee rests on the axioms of its few kinds of operation. -/
-
-/--
-info: 'Axle.Tests.Jit.long.run_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- Axle.StableHLO.spec_add,
- Axle.StableHLO.spec_dotGeneral,
- Axle.StableHLO.spec_module,
- Axle.StableHLO.spec_multiply,
- Axle.StableHLO.xla_implements_spec]
--/
-#guard_msgs in #print axioms Axle.Tests.Jit.long.run_spec
+/-- info: 'Axle.Program.xla_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Axle.Program.xla_eq

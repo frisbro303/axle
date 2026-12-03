@@ -11,9 +11,8 @@ XLA compiles for fixed sizes. Alongside `f`, `@[jit]` declares the following.
 | `f.run_eq` | `f.run` is `Program.run f.program`, checked by Lean's kernel |
 | `f.program` | the program `@[jit]` built from `f` |
 | `f.run_computes` | `f.program` computes `f`, checked by Lean's kernel |
-| `f.run_spec` | what `f.run` returns is `f`, from Axle's [axioms](trust.md) |
+| `f.run_spec` | what `f.run` returns is `f`, given that XLA computes StableHLO's primitives, the one [assumption](trust.md) |
 | `f.compiles` | `f.program` compiles, so `f.run` reaches XLA, checked by Lean's kernel |
-| `f.certified` | `f.program` compiles and uses only the operations whose axioms `f.run_spec` rests on, checked by Lean's kernel, which evaluates the program once for both |
 
 `f.run` computes in `f32`, or in `f64` for `f64` tensors or with `f.run (ft := .f64)`. Its
 StableHLO is printed once for each float type (`f.modules`), and compiled by XLA on the first call.

@@ -59,20 +59,10 @@ def sections : List (String × String × List Entry) :=
        ⟨``Axle.DiffAt, none⟩,
        ⟨``Axle.StableHLO.UnaryFn.differentiableAt_iff, none⟩,
        ⟨``Axle.StableHLO.BinaryFn.differentiableAt_iff, none⟩, ⟨``Axle.StableHLO.Op.meaning, none⟩]),
-    ("The assumptions",
-      "Axle's axioms, in `Axle/Trusted/Axioms.lean`, and what follows from them.",
-      [⟨``Axle.StableHLO.exec, none⟩, ⟨``Axle.StableHLO.spec.op, none⟩,
-       ⟨``Axle.StableHLO.spec.module, none⟩] ++
-      ([``Axle.StableHLO.spec_constant, ``Axle.StableHLO.spec_iota, ``Axle.StableHLO.spec_negate,
-        ``Axle.StableHLO.spec_abs, ``Axle.StableHLO.spec_sqrt, ``Axle.StableHLO.spec_exponential,
-        ``Axle.StableHLO.spec_sign, ``Axle.StableHLO.spec_add, ``Axle.StableHLO.spec_subtract,
-        ``Axle.StableHLO.spec_multiply, ``Axle.StableHLO.spec_divide,
-        ``Axle.StableHLO.spec_compare_eq, ``Axle.StableHLO.spec_select,
-        ``Axle.StableHLO.spec_broadcast, ``Axle.StableHLO.spec_dotGeneral,
-        ``Axle.StableHLO.spec_transpose,
-        ``Axle.StableHLO.spec_dynamicSlice, ``Axle.StableHLO.spec_reshape,
-        ``Axle.StableHLO.spec_module, ``Axle.StableHLO.xla_implements_spec,
-        ``Axle.StableHLO.xla_computes].map fun n => ⟨n, none⟩)) ]
+    ("The assumption",
+      "What Axle assumes of XLA, in `Axle/Trusted/Xla.lean`: a hypothesis the theorems about what runs take, not an axiom.",
+      [⟨``Axle.StableHLO.exec, none⟩, ⟨``Axle.StableHLO.XlaComputes, none⟩,
+       ⟨``Axle.StableHLO.Prog.meaning, none⟩]) ]
 
 /-- Declarations of the modules users work with that users do not see. Helpers used in one module
 are `private` instead, so that only these, which the runtime's modules share, need listing. -/

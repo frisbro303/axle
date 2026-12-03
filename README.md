@@ -29,7 +29,8 @@ theorem loss_nonneg (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : 0 ≤ loss X 
 ```
 
 `loss` is a Mathlib function, so theorems about it are Mathlib theorems. `@[jit]` compiles it to
-`loss.run` and proves `loss.run_spec`, that what `loss.run` returns is `loss`, from Axle's axioms. `∇` is
+`loss.run` and proves `loss.run_spec`, that what `loss.run` returns is `loss`, given that XLA computes
+StableHLO's primitives. `∇` is
 reverse-mode differentiation, proven to compute Mathlib's gradient, `jvp` forward mode, proven to
 compute Mathlib's derivative, and either can be differentiated again. Running needs no proofs.
 
@@ -54,10 +55,10 @@ Median milliseconds per call over 10 rounds, in `f32` on the CPU, measured with
 
 ## What is trusted
 
-Axle's axioms, in `Axle/Trusted/Axioms.lean`, say that each StableHLO operation computes what the
-specification says, a printed module computes its operations in order, and XLA computes what the
-specification says. `#print axioms f.run_spec` lists them. Everything else, the front end and the
-compiler included, is checked by Lean's kernel. Rounding is not analysed. See
+Axle declares no axioms. What it assumes of XLA, that XLA computes each StableHLO primitive as the
+specification says, in order, is a hypothesis, `XlaComputes` in `Axle/Trusted/Xla.lean`, which
+`f.run_spec` states. Everything else, the front end and the compiler included, is checked by Lean's
+kernel from Lean's standard axioms alone. Rounding is not analysed. See
 [Trust](https://frisbro303.github.io/axle/trust.html).
 
 ## Building

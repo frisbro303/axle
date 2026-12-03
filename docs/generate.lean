@@ -1,11 +1,11 @@
 import Axle
 import Tests.Reference
 
-/-! # Generating the reference and the list of axioms
+/-! # Generating the reference and the assumption
 
 `lake env lean docs/generate.lean` writes, in Markdown, `docs/src/reference.md`, the reference of
 everything users work with, each declaration's signature and docstring in sections,
-`docs/src/axioms.md`, Axle's axioms as the page on trust lists them, and `AGENTS.md`, the guide for
+`docs/src/assumption.md`, what Axle assumes as the page on trust states it, and `AGENTS.md`, the guide for
 coding agents with the whole documentation. What the reference lists is in `Tests/Reference.lean`,
 which the build checks is complete, so `lake build Tests.Reference` comes first. `docs/build.sh`
 runs it before building the site with mdBook, and the Checks workflow runs it to check that
@@ -40,31 +40,19 @@ def render : MetaM String := do
       out := out ++ "\n" ++ (← entry e)
   return out
 
-/-- Axle's axioms, in three parts, as they are listed on the page on trust. -/
-def axiomParts : List (String × List Name) :=
-  [ ("Each operation", [``Axle.StableHLO.spec_constant, ``Axle.StableHLO.spec_iota,
-      ``Axle.StableHLO.spec_negate, ``Axle.StableHLO.spec_abs, ``Axle.StableHLO.spec_sqrt,
-      ``Axle.StableHLO.spec_exponential, ``Axle.StableHLO.spec_sign, ``Axle.StableHLO.spec_add,
-      ``Axle.StableHLO.spec_subtract, ``Axle.StableHLO.spec_multiply, ``Axle.StableHLO.spec_divide,
-      ``Axle.StableHLO.spec_compare_eq, ``Axle.StableHLO.spec_select,
-      ``Axle.StableHLO.spec_broadcast, ``Axle.StableHLO.spec_dotGeneral,
-      ``Axle.StableHLO.spec_transpose,
-      ``Axle.StableHLO.spec_dynamicSlice, ``Axle.StableHLO.spec_reshape]),
-    ("Programs", [``Axle.StableHLO.spec_module]),
-    ("XLA", [``Axle.StableHLO.xla_implements_spec]) ]
-
-/-- Axle's axioms, as part of the page on trust. -/
-def renderAxioms : MetaM String := do
+/-- What Axle assumes, as part of the page on trust: the hypothesis `XlaComputes`, as defined, and
+the constant it is about. -/
+def renderAssumption : MetaM String := do
   let mut out := ""
-  for (title, names) in axiomParts do
-    out := out ++ s!"### {title}\n"
-    for n in names do
-      let doc := ((← findDocString? (← getEnv) n).getD "").trimAscii.toString
-      let sig ← withTheReader Core.Context (fun ctx => { ctx with
-          openDecls := [.simple `Axle [], .simple `Axle.StableHLO []] }) do
-        return (← PrettyPrinter.ppSignature n).fmt.pretty 80
-      out := out ++ s!"\n{doc}\n\n```lean\naxiom {sig}\n```\n"
-    out := out ++ "\n"
+  for (n, keyword) in [(``Axle.StableHLO.exec, "opaque "), (``Axle.StableHLO.XlaComputes, "")] do
+    let doc := ((← findDocString? (← getEnv) n).getD "").trimAscii.toString
+    let text ← withTheReader Core.Context (fun ctx => { ctx with
+        openDecls := [.simple `Axle [], .simple `Axle.StableHLO []] }) do
+      if keyword == "" then
+        let some (.defnInfo d) := (← getEnv).find? n | throwError "{n} is not a definition"
+        return s!"def {n} : {← ppExpr d.type} :=\n  {← ppExpr d.value}"
+      else return keyword ++ (← PrettyPrinter.ppSignature n).fmt.pretty 80
+    out := out ++ s!"\n{doc}\n\n```lean\n{text}\n```\n"
   return out
 
 /-- Where the site is published. -/
@@ -77,10 +65,10 @@ def pages (summary : String) : List String :=
     | rest :: _ => some ((rest.splitOn ")").headD "")
     | [] => none
 
-/-- A page as part of `AGENTS.md`: its headings one level down, the axioms in place of their
+/-- A page as part of `AGENTS.md`: its headings one level down, the assumption in place of its
 include, no images, and links to other pages as links to the site. -/
-def forAgents (page axioms : String) (names : List String) : String := Id.run do
-  let page := page.replace "{{#include axioms.md}}" axioms
+def forAgents (page assumption : String) (names : List String) : String := Id.run do
+  let page := page.replace "{{#include assumption.md}}" assumption
   let page := names.foldl (fun t n =>
     t.replace s!"]({n}" s!"]({siteUrl}{(n.dropEnd 3).toString}.html") page
   let mut out := #[]
@@ -93,13 +81,13 @@ def forAgents (page axioms : String) (names : List String) : String := Id.run do
 
 /-- `AGENTS.md`, the guide for coding agents, `docs/agents.md`, then every page of the
 documentation and the reference, in Markdown. -/
-def agents (axioms reference : String) : IO String := do
+def agents (assumption reference : String) : IO String := do
   let names := pages (← IO.FS.readFile "docs/src/SUMMARY.md")
   let mut out := (← IO.FS.readFile "docs/agents.md").trimAscii.toString ++
     "\n\n# The documentation\n\nThe documentation, as published at " ++ siteUrl ++ ".\n"
   for n in names do
     let text ← if n == "reference.md" then pure reference else IO.FS.readFile s!"docs/src/{n}"
-    out := out ++ "\n" ++ (forAgents text.trimAscii.toString axioms names) ++ "\n"
+    out := out ++ "\n" ++ (forAgents text.trimAscii.toString assumption names) ++ "\n"
   return out
 
 /-- Whether the generator may write `path`: only the documentation, `docs/`, and `AGENTS.md`,
@@ -117,7 +105,7 @@ end Axle.Docs
 
 #eval show MetaM Unit from do
   let reference ← Axle.Docs.render
-  let axioms ← Axle.Docs.renderAxioms
+  let assumption ← Axle.Docs.renderAssumption
   Axle.Docs.write "docs/src/reference.md" reference
-  Axle.Docs.write "docs/src/axioms.md" axioms
-  Axle.Docs.write "AGENTS.md" (← Axle.Docs.agents axioms reference)
+  Axle.Docs.write "docs/src/assumption.md" assumption
+  Axle.Docs.write "AGENTS.md" (← Axle.Docs.agents assumption reference)

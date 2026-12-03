@@ -102,7 +102,7 @@ jobs:
           out.mkdir(parents=True, exist_ok=True)
           failed = False
           for page in sorted(pathlib.Path("docs/src").glob("*.md")):
-              if page.name in ("reference.md", "axioms.md", "SUMMARY.md"):
+              if page.name in ("reference.md", "assumption.md", "SUMMARY.md"):
                   continue
               blocks = re.findall(r"^```lean\n(.*?)^```", page.read_text(), re.M | re.S)
               if not blocks:

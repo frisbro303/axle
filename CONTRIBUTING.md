@@ -32,7 +32,7 @@ output needs a declared reason.
 
 `Axle/Trusted/` is reviewed against the
 [StableHLO specification](https://openxla.org/stablehlo/spec), not proven. It holds the typed model
-of StableHLO, its meaning, the printer, Axle's axioms and the runtime. Keep it small. Most new
+of StableHLO, its primitives, the printer, the hypothesis `XlaComputes` and the runtime. Keep it small. Most new
 functionality compiles to existing operations and touches neither the trusted base nor the compiler.
 
 ## Adding a construct to `@[jit]`
@@ -53,13 +53,13 @@ When StableHLO has something existing operations cannot express, or express fast
 
 1. Add the constructor to `FOp` (`Axle/Program/Expr.lean`), with its meaning in `FOp.meaning`.
 2. Give its StableHLO in `FOp.emit` and prove its case of `FOp.emit_spec`, usually `op1_spec`.
-3. If the model lacks the StableHLO operation, add it to `StableHLO.Op` with its meaning and its
-   text, and its axiom to `Axle/Trusted/Axioms.lean`. This is a `Trusted:` change.
+3. If the model lacks the StableHLO operation, add it to `StableHLO.Op` with its primitive in
+   `Op.meaning`, reviewed against its section of the specification, and its text. This is a
+   `Trusted:` change.
 4. Give its backward pass in `back` and prove its case, or leave it out of `Supported`.
-5. Add a golden test to `Tests/Ops.lean`, pin the new axiom in `Tests/Statements.lean`, add it to
-   `Model.Axioms` in `Tests/Consistency.lean`, which proves the axioms have a model, run the
-   operation on XLA in `Tests/Run.lean`, with its result checked and the axiom in `evidence`, and
-   add its clause to `opF` and generated cases to `Tests/Differential.lean`.
+5. Add a golden test to `Tests/Ops.lean`, run the operation on XLA in `Tests/Run.lean`, with its
+   result checked, and add its clause to `opF` and generated cases to `Tests/Differential.lean`.
+   The build fails until every primitive is printed, run and compared.
 
 Each `match` is total, so the build fails until every part is given.
 

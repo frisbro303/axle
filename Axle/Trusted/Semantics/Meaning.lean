@@ -8,7 +8,7 @@ import Axle.Tensor.Shape
 
 The exact meaning of Axle's typed model of StableHLO: floats are real numbers, `i1` booleans and
 `i32` integers, and each operation computes its result exactly (`Op.meaning`). A program applies its
-operations in order, and a loop of `n` steps is `Fin.foldl n` (`Prog.meaningWith`).
+operations in order, and a loop of `n` steps is `Fin.foldl n` (`Prog.meaning`).
 
 This file holds definitions only, which Lean checks. That they match StableHLO is what is trusted.
 Facts about them, which are proven, are in `Axle/Program/Meaning.lean`.
@@ -157,15 +157,14 @@ def Vals.append {Γ : Scope} : {ts : List TensorType} → Vals ts → Vals Γ �
 /-- The counter of step `k` of a loop. -/
 def counter (k : ℕ) : TensorType.Val (.scalar .i32) := fun _ => (k : ℤ)
 
-/-- **The meaning of a program** in which each operation `o` means `sem o`. The axiom `spec_module`
-states what StableHLO's modules mean in these terms, and with `Op.meaning` it is the exact meaning
-of programs (`Prog.meaning`, in `Axle/Program/Meaning.lean`, outside the trusted base). -/
-noncomputable def Prog.meaningWith (sem : ∀ {ins : List TensorType} {t : TensorType}, Op ins t → Vals ins → t.Val) :
-    {Γ : Scope} → {r : List TensorType} → Prog Γ r → Vals Γ → Vals r
+/-- **The meaning of a program**: each operation computes its primitive (`Op.meaning`), in order,
+each loop runs its step `n` times from its initial state, counting from `0`, and the results are the
+variables `ret` names. -/
+noncomputable def Prog.meaning : {Γ : Scope} → {r : List TensorType} → Prog Γ r → Vals Γ → Vals r
   | _, _, .ret xs, ρ => xs.get ρ
-  | _, _, .op o xs body, ρ => body.meaningWith sem (Vals.cons (sem o (xs.get ρ)) ρ)
+  | _, _, .op o xs body, ρ => body.meaning (Vals.cons (o.meaning (xs.get ρ)) ρ)
   | _, _, .loop n init step body, ρ =>
-    body.meaningWith sem (Vals.append (Fin.foldl n (fun S k =>
-      step.meaningWith sem (Vals.cons (counter k) (Vals.append S ρ))) (init.get ρ)) ρ)
+    body.meaning (Vals.append (Fin.foldl n (fun S k =>
+      step.meaning (Vals.cons (counter k) (Vals.append S ρ))) (init.get ρ)) ρ)
 
 end Axle.StableHLO

@@ -1,6 +1,5 @@
 import Tests.Check
 import Tests.Ops
-import Tests.Trust
 
 /-! # Running programs on XLA
 
@@ -185,12 +184,11 @@ def doubleBig : Program [[1000000]] [[1000000]] := .one (.bin .add v0 v0)
     (List.finRange 2).map fun j => a.get (p, j, i, ())
   expect "batched transpose" (r.toList == expected)
 
-/-! ## Every axiom is run
+/-! ## Every primitive is run
 
-Each of Axle's axioms is evidenced by a run whose result is checked above: an operation's axiom
-by a program that applies the operation, `spec_module` by one with a loop, and
-`xla_implements_spec` by any. The build fails if an axiom has no evidence, or its evidence is
-in no program run above. -/
+What Axle assumes, `XlaComputes`, is that XLA computes each primitive, in order, and loops step by
+step. Each primitive is evidenced by a run whose result is checked above, and loops by one with a
+loop. The build fails if a primitive, or loops, has no checked run. -/
 
 namespace Axle.Tests
 
@@ -217,38 +215,10 @@ def checkedRuns : List String :=
     runKinds opReshape, runKinds rowSum, runKinds runningSum, runKinds shared, runKinds opEye,
     runKinds opConst, runKinds third, runKinds twice].flatten
 
-/-- What each axiom needs a run of. -/
-def evidence : List (Lean.Name × String) :=
-  [ (``spec_constant, opKind (Op.constant (.scalar (.float .f32)) ⟨0, 1⟩)),
-    (``spec_iota, opKind (Op.iota [1] ⟨0, by decide⟩)),
-    (``spec_negate, opKind (Op.unary .negate .f32 [])),
-    (``spec_abs, opKind (Op.unary .abs .f32 [])),
-    (``spec_sqrt, opKind (Op.unary .sqrt .f32 [])),
-    (``spec_exponential, opKind (Op.unary .exponential .f32 [])),
-    (``spec_sign, opKind (Op.unary .sign .f32 [])),
-    (``spec_add, opKind (Op.binary .add .f32 [])),
-    (``spec_subtract, opKind (Op.binary .subtract .f32 [])),
-    (``spec_multiply, opKind (Op.binary .multiply .f32 [])),
-    (``spec_divide, opKind (Op.binary .divide .f32 [])),
-    (``spec_compare_eq, opKind (Op.compare .eq (.scalar .i32))),
-    (``spec_select, opKind (Op.select (.scalar (.float .f32)))),
-    (``spec_broadcast, opKind (Op.broadcast (.float .f32) [] [])),
-    (``spec_dotGeneral, opKind (Op.dotGeneral .f32 [] [] [] [] false false)),
-    (``spec_transpose, opKind (Op.transpose (.float .f32) [] [] [])),
-    (``spec_dynamicSlice, opKind (Op.dynamicSlice (.float .f32) 1 [])),
-    (``spec_reshape, opKind (Op.reshape (.scalar (.float .f32)) [] rfl)),
-    (``spec_module, "while"),
-    (``xla_implements_spec, "run") ]
-
 open Lean in
-/-- Axle's axioms without evidence, or whose evidence no checked run has. -/
+/-- The primitives, and loops, that no checked run applies. -/
 def unrun : CoreM (List String) := do
-  let mut out := []
-  for ax in (axleAxioms (← getEnv)).qsort (·.toString < ·.toString) do
-    match evidence.lookup ax with
-    | none => out := out ++ [s!"{ax}: no evidence named"]
-    | some k => unless checkedRuns.contains k do out := out ++ [s!"{ax}: no run applies {k}"]
-  return out
+  return ((← primitives) ++ ["while"]).filter (!checkedRuns.contains ·)
 
 /-- info: [] -/
 #guard_msgs in #eval unrun

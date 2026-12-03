@@ -1,6 +1,6 @@
-import Axle.Program.Kinds
+import Axle.Program.CompileCorrect
 import Axle.Program.Tensor
-import Axle.Trusted.Axioms
+import Axle.Trusted.Xla
 
 /-! # Programs
 
@@ -8,8 +8,8 @@ A program has inputs of shapes `ins`, which are the variables in scope of its bo
 innermost, and results of shapes `outs`. `Program.meaning` is the function of real tensors it computes, and
 `Program.compile` the StableHLO program it compiles to, which computes the same
 (`Program.compile_meaning`). `Program.run` runs that StableHLO on XLA, through PJRT. What it returns
-is `Program.xla`, and `Program.xla_eq` proves that is the program's meaning, from Axle's one
-assumption, `StableHLO.xla_computes`. -/
+is `Program.xla`, and `Program.xla_eq` proves that is the program's meaning, given Axle's one
+assumption, the hypothesis `XlaComputes`. -/
 
 namespace Axle
 
@@ -100,48 +100,6 @@ theorem Program.compile_meaning {ins outs : List Shape} (ft : FloatType)
   rw [Program.meaning, ValueFn.uncurry_curry]
   exact Body.compile_spec P.body _ _ (inputEnv ins xs) _ (inputVars_agrees ft ins xs) h
 
-namespace StableHLO
-
-/-! ## What follows from Axle's axioms -/
-
-/-- Every operation, as Axle prints it, computes its meaning. -/
-theorem spec_op_meaning : {ins : List TensorType} → {t : TensorType} → (o : Op ins t) →
-    spec.op o = o.meaning
-  | _, _, .constant t c => spec_constant t c
-  | _, _, .iota s dim => spec_iota s dim
-  | _, _, .unary .negate ft s => spec_negate ft s
-  | _, _, .unary .abs ft s => spec_abs ft s
-  | _, _, .unary .sqrt ft s => spec_sqrt ft s
-  | _, _, .unary .exponential ft s => spec_exponential ft s
-  | _, _, .unary .sign ft s => spec_sign ft s
-  | _, _, .binary .add ft s => spec_add ft s
-  | _, _, .binary .subtract ft s => spec_subtract ft s
-  | _, _, .binary .multiply ft s => spec_multiply ft s
-  | _, _, .binary .divide ft s => spec_divide ft s
-  | _, _, .compare .eq t => spec_compare_eq t
-  | _, _, .select t => spec_select t
-  | _, _, .broadcast e s t => spec_broadcast e s t
-  | _, _, .dotGeneral ft b m k n lt rt => spec_dotGeneral ft b m k n lt rt
-  | _, _, .transpose e b s t => spec_transpose e b s t
-  | _, _, .dynamicSlice e n s => spec_dynamicSlice e n s
-  | _, _, .reshape t s h => spec_reshape t s h
-
-/-- **XLA computes what a program means.** Running the StableHLO Axle prints for a program computes,
-on exact values, the program's meaning. -/
-theorem xla_computes {ins out : List TensorType} (p : Prog ins out) :
-    exec p = p.meaning := by
-  rw [xla_implements_spec, spec_module, ← Prog.meaningWith_meaning]
-  congr
-  funext _ _ o
-  exact spec_op_meaning o
-
-/-- **XLA computes what a program means**, from the axioms about the operations it has. -/
-theorem xla_computes_of {ins out : List TensorType} (p : Prog ins out) (h : p.MeetsSpec) :
-    exec p = p.meaning := by
-  rw [xla_implements_spec, spec_module, Prog.meaningWith_meetsSpec p h]
-
-end StableHLO
-
 /-! ## What XLA computes -/
 
 /-- **What `P.run` returns**, on exact values, when it returns. That is what XLA computes
@@ -154,55 +112,16 @@ noncomputable def Program.xla {ins outs : List Shape} (ft : FloatType)
     | some p => ofVals ft (StableHLO.exec p (toVals ft xs))
     | none => ValueFn.uncurry ins P.meaning xs
 
-/-- **What runs computes the program.** What `P.run` returns, when it returns, is `P.meaning`. This
-follows from `StableHLO.xla_computes`, which rests on Axle's axioms, that XLA computes the meaning of
-the StableHLO Axle prints. -/
-theorem Program.xla_eq {ins outs : List Shape} (ft : FloatType) (P : Program ins outs) :
-    P.xla ft = P.meaning := by
+/-- **What runs computes the program.** What `P.run` returns, when it returns, is `P.meaning`, given
+that XLA computes the primitives (`XlaComputes`). -/
+theorem Program.xla_eq {ins outs : List Shape} (h : XlaComputes) (ft : FloatType)
+    (P : Program ins outs) : P.xla ft = P.meaning := by
   rw [← ValueFn.curry_uncurry ins P.meaning, Program.xla]
   congr 1
   funext xs
   split
-  · next p h =>
-    rw [StableHLO.xla_computes, Program.compile_meaning ft P h xs, ofVals_toVals]
+  · next p hp => rw [h p, Program.compile_meaning ft P hp xs, ofVals_toVals]
   · rfl
-
-/-- The operations of the StableHLO a program compiles to compute their meanings, if its kinds
-are `OK`. -/
-theorem Program.compile_meetsSpec {ins outs : List Shape} {ft : FloatType}
-    (P : Program ins outs) (h : AxiomsHold P.body.kinds)
-    {p : Prog (ins.map (ty ft)) (outs.map (ty ft))} (hp : P.compile ft = some p) : p.MeetsSpec :=
-  Body.compile_meetsSpec P.body _ _ h hp
-
-/-- **What runs computes the program**, from the axioms about the kinds of operation it compiles to:
-what `P.run` returns is `P.meaning`. `@[jit]` proves `f.run_spec` this way, so that
-`#print axioms f.run_spec` lists only the axioms `f` needs. -/
-theorem Program.xla_eq_kinds {ins outs : List Shape} (ft : FloatType) (P : Program ins outs)
-    (h : AxiomsHold P.body.kinds) : P.xla ft = P.meaning := by
-  rw [← ValueFn.curry_uncurry ins P.meaning, Program.xla]
-  congr 1
-  funext xs
-  split
-  · next p hp =>
-    rw [StableHLO.xla_computes_of p (P.compile_meetsSpec h hp), Program.compile_meaning ft P hp xs,
-      ofVals_toVals]
-  · rfl
-
-/-- **What `@[jit]` checks of a program by evaluating it once**: that it compiles (`Bound`), and
-that each of its operations is of one of the kinds `ks`. The kernel checks it in `f.certified`, and
-`f.compiles` and `f.run_spec` follow from it. -/
-def Program.Certified {ins outs : List Shape} (ks : List OpKind) (P : Program ins outs) : Bool :=
-  P.Bound && P.body.kinds.all ks.contains
-
-theorem Program.Certified.bound {ins outs : List Shape} {ks : List OpKind} {P : Program ins outs}
-    (h : P.Certified ks = true) : P.Bound = true := by
-  simp only [Program.Certified, Bool.and_eq_true] at h
-  exact h.1
-
-theorem Program.Certified.axiomsHold {ins outs : List Shape} {ks : List OpKind} {P : Program ins outs}
-    (hk : AxiomsHold ks) (h : P.Certified ks = true) : AxiomsHold P.body.kinds := by
-  simp only [Program.Certified, Bool.and_eq_true] at h
-  exact AxiomsHold.of_all hk h.2
 
 /-! ## Running -/
 

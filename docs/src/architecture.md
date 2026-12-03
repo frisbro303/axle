@@ -13,14 +13,14 @@ this.
 | `Axle/Reify` | Notation, the reifier, and `@[jit]`. |
 | `Axle/Program` | Programs, the compiler and its proof, reverse- and forward-mode differentiation with their proofs, and running. |
 | `Axle/Trusted/Runtime` | Running StableHLO on XLA through PJRT, and its C bridge. |
-| `Axle/Trusted/Axioms` | Axle's axioms. |
+| `Axle/Trusted/Xla` | What Axle assumes of XLA, a hypothesis. |
 | `Axle/Trusted/Print` | Programs as StableHLO text. Core Lean only. |
 | `Axle/Trusted/Semantics` | What StableHLO programs mean, over the real numbers. |
 | `Axle/Tensor` | Exact values of tensors, and their views as Mathlib's types. |
 | `Axle/Trusted/StableHLO` | A typed model of StableHLO, in which every program is well typed. Core Lean only. |
 
-Only the runtime may step outside Lean's logic, to call into C, and only `Axle/Trusted/Axioms` may
-declare axioms. No trusted layer depends on `Axle/Program` or `Axle/Reify`.
+Only the runtime may step outside Lean's logic, to call into C. Nothing declares an axiom, and the one
+opaque constant, `exec`, names what XLA computes. No trusted layer depends on `Axle/Program` or `Axle/Reify`.
 
 ## The reifier
 

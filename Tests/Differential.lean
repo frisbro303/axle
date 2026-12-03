@@ -1,8 +1,9 @@
 import Tests.Run
 
-/-! # The axioms, tested against XLA
+/-! # What Axle assumes, tested against XLA
 
-Axle's axioms say that XLA computes `Op.meaning` and `Prog.meaning`, on exact values. This test
+Axle assumes that XLA computes `Prog.meaning`, each primitive `Op.meaning` in order, on exact
+values (`XlaComputes`). This test
 checks that claim on many programs. `opF` and `progF` compute the meaning in floating
 point, clause by clause as `Axle/Trusted/Semantics/Meaning.lean` defines it, so that a reviewer can
 compare the two side by side. Each case is a program applying one operation, or a few, to
@@ -11,7 +12,7 @@ start indices out of range, which `dynamic_slice` clamps. It runs on XLA in `f32
 its result must agree with `progF` up to rounding. The programs of `Tests/Ops.lean`, with
 loops and shared values, run the same way on generated inputs.
 
-The build fails if a case disagrees, or if an axiom's operation (`evidence`) is in no case. The
+The build fails if a case disagrees, or if a primitive (`primitives`), or loops, are in no case. The
 inputs avoid the two places where the meaning and floats part on purpose: square roots of negative
 numbers and division by zero. -/
 
@@ -299,16 +300,14 @@ def Case.kinds (c : Case) : List String :=
   progKinds c.prog ++ (if hasLoop c.prog then ["while"] else []) ++ ["run"]
 
 open Lean in
-/-- Run every case: the disagreements, and the axioms whose operation no case exercised. -/
+/-- Run every case: the disagreements, and the primitives, and loops, that no case exercised. -/
 def check : CoreM (List String) := do
   let mut bad := []
   for c in all do
     if let some e ← c.run then bad := bad ++ [e]
   let seen := all.flatMap Case.kinds
-  for ax in (axleAxioms (← getEnv)).qsort (·.toString < ·.toString) do
-    match evidence.lookup ax with
-    | none => bad := bad ++ [s!"{ax}: no evidence named"]
-    | some k => unless seen.contains k do bad := bad ++ [s!"{ax}: no case applies {k}"]
+  for k in (← primitives) ++ ["while"] do
+    unless seen.contains k do bad := bad ++ [s!"{k}: no case applies it"]
   return bad
 
 /-- info: [] -/
