@@ -21,7 +21,7 @@ open Lean Meta Elab Term
 mutual
 
 /-- Reify `b`, a real number depending on the index variables `Γ`, as a tensor over `Γ`. -/
-def reify (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := do
+def reify (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M Reified := do
   match fuel with
   | 0 => unsupported m!"Axle cannot compile a term this deep"
   | fuel + 1 =>
@@ -30,8 +30,8 @@ def reify (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := 
   let ds := Γ.toList.map (·.2)
   if !Γ.isEmpty && !Γ.any (fun (i, _) => b.containsFVar i.fvarId!) then
     let r ← reifyClosed fuel b
-    let e := mkApp3 (mkConst ``bcAll) (← ctxE) (shapeE ds) r.e
-    let pf := mkAppN (mkConst ``bcAll_view) #[← ctxE, (← read).ρ, shapeE ds, r.e, b, r.pf]
+    let e := mkApp3 (mkConst ``broadcastScalar) (← ctxE) (shapeE ds) r.e
+    let pf := mkAppN (mkConst ``broadcastScalar_view) #[← ctxE, (← read).ρ, shapeE ds, r.e, b, r.pf]
     return ⟨ds, e, ← restate ds e pf (← lam Γ b)⟩
   if Γ.isEmpty then
     if let some r ← reifyStructural fuel b then return r
@@ -44,7 +44,7 @@ def reify (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := 
   unsupported m!"Axle cannot compile{indentExpr b}"
 
 /-- A term of any shape under the index variables `Γ`. -/
-def reifyAny (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M R := do
+def reifyAny (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) : M Reified := do
   match ← dimsOf (← inferType b) with
   | some [] => reify fuel Γ b
   | some bd => reifyT fuel Γ b bd
@@ -55,7 +55,7 @@ It is a tensor of shape `ds ++ bd`, for the dimensions `ds` of `Γ` and `bd` of 
 index variables is repeated over them. A product, a matrix times a vector or a transpose of such
 terms is one batched operation, with the index variables as its batch dimensions (`batchedRule`).
 `⊞` opens its binder as one more index variable. Anything else is read entry by entry. -/
-def reifyT (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) (bd : List Nat) : M R := do
+def reifyT (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) (bd : List Nat) : M Reified := do
   match fuel with
   | 0 => unsupported m!"Axle cannot compile a term this deep"
   | fuel + 1 =>
@@ -66,8 +66,8 @@ def reifyT (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) (bd : Li
   let target ← lam Γ b
   if !Γ.isEmpty && !Γ.any (fun (i, _) => b.containsFVar i.fvarId!) then
     let r ← reifyClosed fuel b
-    let e := mkApp4 (mkConst ``liftAll) (← ctxE) (shapeE ds) (shapeE r.dims) r.e
-    let pf := mkAppN (mkConst ``liftAll_view) #[← ctxE, (← read).ρ, shapeE ds, shapeE r.dims, r.e, b, r.pf]
+    let e := mkApp4 (mkConst ``broadcast) (← ctxE) (shapeE ds) (shapeE r.dims) r.e
+    let pf := mkAppN (mkConst ``broadcast_view) #[← ctxE, (← read).ρ, shapeE ds, shapeE r.dims, r.e, b, r.pf]
     return ⟨all, e, ← restate all e pf target⟩
   if !Γ.isEmpty then
     if let some r ← batchedRule rec' Γ b bd then return r
@@ -89,7 +89,7 @@ def reifyT (fuel : Nat) (Γ : Array (Lean.Expr × Nat)) (b : Lean.Expr) (bd : Li
     return ⟨all, r.e, ← restate all r.e r.pf target⟩
 
 /-- Reify a term without index variables: a real number, or a tensor of any rank. -/
-def reifyClosed (fuel : Nat) (t : Lean.Expr) : M R := do
+def reifyClosed (fuel : Nat) (t : Lean.Expr) : M Reified := do
   match fuel with
   | 0 => unsupported m!"Axle cannot compile a term this deep"
   | fuel + 1 =>
@@ -104,7 +104,7 @@ def reifyClosed (fuel : Nat) (t : Lean.Expr) : M R := do
 
 /-- The constructs on whole tensors: names, entries at loop counters, loops, `let`, `∇`, `jvp`, and
 Mathlib's operations on vectors and matrices (`Axle/Reify/Structural.lean`). -/
-def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option R) := do
+def reifyStructural (fuel : Nat) (t : Lean.Expr) : M (Option Reified) := do
   match fuel with
   | 0 => unsupported m!"Axle cannot compile a term this deep"
   | fuel + 1 =>
@@ -161,39 +161,39 @@ def reifyBody (outs : List (List Nat)) : Nat → Lean.Expr → M (Lean.Expr × L
       if let .letE n ty v body _ := t then
         let rv ← reifyClosed fuel v
         let value := mkApp4 (mkConst ``Axle.Expr.eval) Γ ρ (shapeE rv.dims) rv.e
-        let (inner, R, pfB) ← withLocalDeclD n ty fun y =>
+        let (inner, res, pfB) ← withLocalDeclD n ty fun y =>
           withVar (kindT rv.dims) value fun d => do
             let Γ' ← ctxE
             let ρ' := (← read).ρ
             let argE := mkApp3 (mkConst ``Axle.Expr.var) Γ' (shapeE rv.dims) (← idxAt d)
             withLocalDeclD `h (← viewEq Γ' ρ' rv.dims argE y) fun hy => do
               let before ← recorded
-              let (inner, R, pf) ← withReader (fun c => { c with leaves := c.leaves.push ⟨y, d, hy⟩ })
+              let (inner, res, pf) ← withReader (fun c => { c with leaves := c.leaves.push ⟨y, d, hy⟩ })
                 (reifyBody outs fuel (body.instantiate1 y))
               let hv ← mkExpectedTypeHint rv.pf (← viewEq Γ' ρ' rv.dims argE v)
               substConds before #[y, hy] #[v, hv]
-              return (inner, R.replaceFVar y v, (← mkLambdaFVars #[y, hy] pf).beta #[v, hv])
+              return (inner, res.replaceFVar y v, (← mkLambdaFVars #[y, hy] pf).beta #[v, hv])
         let b := mkAppN (mkConst ``Body.share) #[Γ, outsE, shapeE rv.dims, rv.e, inner]
-        let pf := mkAppN (mkConst ``body_share) #[Γ, ρ, shapeE rv.dims, outsE, rv.e, inner, R, pfB]
-        return (b, R, pf)
+        let pf := mkAppN (mkConst ``body_share) #[Γ, ρ, shapeE rv.dims, outsE, rv.e, inner, res, pfB]
+        return (b, res, pf)
     let some comps := components? t outs.length
       | match ← unfold? t with
         | some t' => reifyBody outs fuel t'
         | none => unsupported m!"Axle compiles a function with several results when it is a tuple of them, after `let`s:{indentExpr t}"
     let rs ← comps.mapM fun c => reifyClosed fuel c
     let mut es := mkApp (mkConst ``Exprs.nil) Γ
-    let mut R := Lean.mkConst ``Unit.unit
+    let mut res := Lean.mkConst ``Unit.unit
     let mut pf := mkApp2 (mkConst ``body_ret_nil) Γ ρ
     let mut rest : List (List Nat) := []
     for ((r, c), ds) in ((rs.zip comps).zip outs).reverse do
       let X := c
       let es' := mkAppN (mkConst ``Exprs.cons) #[Γ, shapeE ds, toExpr rest, r.e, es]
       pf := mkAppN (mkConst ``body_ret_cons)
-        #[Γ, ρ, shapeE ds, toExpr rest, r.e, es, X, R, r.pf, pf]
-      R ← mkAppM ``Prod.mk #[mkApp2 (mkConst ``Value.ofView) (shapeE ds) X, R]
+        #[Γ, ρ, shapeE ds, toExpr rest, r.e, es, X, res, r.pf, pf]
+      res ← mkAppM ``Prod.mk #[mkApp2 (mkConst ``Value.ofView) (shapeE ds) X, res]
       es := es'
       rest := ds :: rest
-    return (mkApp3 (mkConst ``Body.ret) Γ outsE es, R, pf)
+    return (mkApp3 (mkConst ``Body.ret) Γ outsE es, res, pf)
 
 /-- The shapes of a function's arguments, as many as are tensors, and of its results. -/
 def arity (ty : Lean.Expr) (acc : List (List Nat)) (fuel : Nat := 64) :
@@ -238,13 +238,13 @@ def reifyFn (f : Lean.Expr) (tactic : Option Syntax := none) :
     let body := (mkAppN f params).headBeta
     let leaves ← (params.zip (List.range ins.length).toArray).mapM fun (term, k) => do
       return ({ term, depth := ins.length - 1 - k, proof := ← mkEqRefl term } : Leaf)
-    let start : Ctx := { kinds := kinds.reverse.toArray, ρ, leaves, tactic }
-    let (b, R, h) ← try (reifyBody outs 100000 body).run start |>.run' {}
+    let start : Context := { kinds := kinds.reverse.toArray, ρ, leaves, tactic }
+    let (b, res, h) ← try (reifyBody outs 100000 body).run start |>.run' {}
       catch ex => match ex with
         | .error .. => if isAxleError ex then throw ex else internal ex.toMessageData
         | _ => throw ex
     let P := mkApp3 (mkConst ``Program.mk) insE outsE b
-    let B ← mkLambdaFVars #[xs] (← mkLetFVars params R)
+    let B ← mkLambdaFVars #[xs] (← mkLetFVars params res)
     let h ← mkLambdaFVars #[xs] (← mkLetFVars params h)
     let pf := mkAppN (mkConst ``meaning_eq) #[insE, outsE, P, B, h]
     let g ← mkAppOptM ``ValueFn.curry #[mkApp (mkConst ``Values) outsE, insE,

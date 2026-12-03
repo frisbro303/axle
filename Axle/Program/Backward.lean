@@ -15,7 +15,7 @@ cotangent of the value, and sweeps the value once with it. So each value and eac
 computed once, and the backward pass grows in proportion to the program.
 
 The backward pass is defined for programs made of operations and shared values, and the
-theorem `back_gradient` (`Axle/Program/GradCorrect.lean`) proves that it computes the gradient
+theorem `back_gradient` (`Axle/Program/BackwardCorrect.lean`) proves that it computes the gradient
 wherever every operation is differentiable at its inputs (`DiffAt`). -/
 
 namespace Axle
@@ -164,9 +164,9 @@ def back {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ) (x : Idx Δ (.tensor sx))
     (e : Expr Γ t) (ct : Expr Δ t) : Expr Δ sx :=
   backK f e ct Cot.zero fun _ G => Cot.collect x f G
 
-/-- What an entrywise function needs at its inputs: to be differentiable there, once
-(`Smoothness.once`) or twice over (`Smoothness.twice`). Negation, the exponential and every function
-of two arguments but division need nothing. -/
+/-- What an entrywise function needs at its inputs: to be differentiable there
+(`Smoothness.differentiable`), or smooth (`Smoothness.smooth`). Negation, the exponential and every
+function of two arguments but division need nothing. -/
 structure Smoothness where
   /-- What an entrywise function of one argument needs at `y`. -/
   un : UnaryFn → ℝ → Prop

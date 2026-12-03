@@ -48,11 +48,12 @@ open scoped Matrix
   every input, so that each operation is differentiable (`DiffAt`). `@[jit]` states these goals in
   the user's terms and tries `positivity`. Others are proven by `differentiable_by tac` after the
   definition, or the declaration fails showing them.
-- `jvp f x v` is Mathlib's `fderiv ℝ f x v` for tensors of any shape, compiled by forward mode (`tan`,
-  `tan_spec`), with the same conditions as `∇`.
-- A `∇` or `jvp` may be inside another, for second derivatives such as `jvp (fun x => ∇ f x) x v`.
-  The inner one's operations must be differentiable twice over (`DiffAt2`), which asks `0 < x` for
-  `Real.sqrt x`, and `diffAt_back` and `diffAt_tan` prove its derivative is then differentiable.
+- `jvp f x v` is Mathlib's `fderiv ℝ f x v` for tensors of any shape, compiled by forward mode (`tangent`,
+  `tangent_spec`), with the same conditions as `∇`.
+- A `∇` or `jvp` may be inside another, to any depth, for derivatives of any order such as
+  `jvp (fun x => ∇ f x) x v`. The inner ones' operations must be smooth
+  (`SmoothAt`), which asks `0 < x` for `Real.sqrt x`, and `smoothAt_back` and `smoothAt_tangent` prove
+  their derivatives are then smooth too.
 - A function may return a tuple of tensors, `A × B × …`, compiled to one program with several results
   (`Body`, with the `let`s in front of the tuple shared by all of them).
 - `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out, or a tuple of tensors), `f.stablehlo`,
@@ -74,7 +75,7 @@ open scoped Matrix
 | `Axle/Trusted/Print` | programs as StableHLO text (trusted, core Lean only) |
 | `Axle/Trusted/Axioms.lean` | Axle's axioms: each operation, programs, XLA |
 | `Axle/Trusted/Runtime` | running on XLA through PJRT, and the C bridge (trusted) |
-| `Axle/Program` | programs (`Expr`, `Body`, `FOp`, `Program`), the compiler and `Expr.compile_spec`, every intermediate value shared (`Anf.lean`), simplifying (`Simp.lean`), the backward pass and `back_gradient`, the tangent and `tan_spec` (`Forward.lean`), second derivatives (`Second.lean`), `∇` and `jvp` compiled with `gradE_eval` and `jvpE_eval` (`Derivative.lean`), `Program.run` and `Program.xla_eq` |
+| `Axle/Program` | programs (`Expr`, `Body`, `FOp`, `Program`), the compiler and `Expr.compile_spec` (`Compile.lean`, `CompileCorrect.lean`), every intermediate value shared (`Anf.lean`), simplifying (`Simp.lean`), the backward pass and `back_gradient` (`Backward.lean`, `BackwardCorrect.lean`), the tangent and `tangent_spec` (`Forward.lean`), derivatives of derivatives (`Smooth.lean`), `∇` and `jvp` compiled with `gradExpr_eval` and `jvpExpr_eval` (`Derivative.lean`), `Program.run` and `Program.xla_eq` |
 | `Axle/Reify` | notation, the reifier (one rule per construct, in `Structural.lean` for whole tensors and `Indexed.lean` under index variables, with lemmas in `Rules.lean`, dispatched by `Reify.lean`), `∇` and its conditions (`Differentiable.lean`), `@[jit]` (`Command.lean`) |
 | `Tests` | golden texts (`Ops`), runs on XLA (`Run`, `Jit`), and the checks |
 | `docs` | the pages (`src/*.md`) of the mdBook site, its diagrams in Typst, `agents.md`, `build.sh`, and `generate.lean`, which writes the reference, the axioms and `AGENTS.md` |

@@ -53,18 +53,19 @@ than computes them again. The backward pass computes the cotangents of all varia
 value once, so each value and each cotangent is computed once and the gradient's program grows with
 the function's. The
 proof takes the derivative along a family of environments, one variable for each value in scope.
-`gradE_eval` puts these together for the program `∇` compiles to. That every operation is
+`gradExpr_eval` puts these together for the program `∇` compiles to. That every operation is
 differentiable at its inputs (`DiffAt`), which also says the function has no loop, is proven per
 function, from goals in your terms that `positivity` or your `differentiable_by` proves, that every
 `|·|`, `Real.sqrt` and divisor is never zero.
 
-`jvp f x v` compiles to the tangent of forward-mode differentiation (`tan`). `tan_spec` proves it
+`jvp f x v` compiles to the tangent of forward-mode differentiation (`tangent`). `tangent_spec` proves it
 computes Mathlib's derivative along `v`, under the same condition.
 
-A derivative inside another is differentiated in turn. `diffAt_back` and `diffAt_tan` prove that
+A derivative inside another is differentiated in turn. `diffAt_back` and `diffAt_tangent` prove that
 the backward pass and the tangent of a program are differentiable at their inputs where the
-program's operations are differentiable twice over (`DiffAt2`), so that `back_gradient` and
-`tan_spec` apply to them.
+program's operations are smooth (`SmoothAt`), so that `back_gradient` and
+`tangent_spec` apply to them. `smoothAt_back` and `smoothAt_tangent` prove that they are then smooth too,
+so that derivatives nest to any depth, under the same condition.
 
 ## Axle's axioms
 

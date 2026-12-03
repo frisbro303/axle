@@ -28,9 +28,9 @@ namespace Axle
 syntax:max (name := arrayType) term noWs "^[" term,+ "]" : term
 
 macro_rules (kind := arrayType)
-  | `($R^[$n]) => `(Fin $n → $R)
-  | `($R^[$m, $n]) => `(Matrix (Fin $m) (Fin $n) $R)
-  | `($R^[$a, $b, $ds,*]) => `(Fin $a → $R^[$b, $ds,*])
+  | `($Reified^[$n]) => `(Fin $n → $Reified)
+  | `($Reified^[$m, $n]) => `(Matrix (Fin $m) (Fin $n) $Reified)
+  | `($Reified^[$a, $b, $ds,*]) => `(Fin $a → $Reified^[$b, $ds,*])
 
 /-- `X[i, j]` is entry `i, j` of a matrix. -/
 syntax:max (name := matrixEntry) term noWs "[" term ", " term "]" : term
@@ -69,7 +69,7 @@ instance {m n : ℕ} : HMul (Matrix (Fin m) (Fin n) ℝ) (Fin n → ℝ) (Fin m 
   ⟨Matrix.mulVec⟩
 
 /-- `X * w` is Mathlib's matrix–vector product. -/
-theorem mul_vec_eq {m n : ℕ} (X : Matrix (Fin m) (Fin n) ℝ) (w : Fin n → ℝ) :
+theorem mulVec_eq {m n : ℕ} (X : Matrix (Fin m) (Fin n) ℝ) (w : Fin n → ℝ) :
     X * w = X.mulVec w := rfl
 
 /-- The gradient of a function of a tensor of shape `s`, read as Mathlib's types: at each position,

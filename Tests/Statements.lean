@@ -16,10 +16,13 @@ must be fixed, not the statement made easier.
 * `Expr.simp_eval`: a simplified program computes the same function.
 * `Expr.vmap_eval`: a batched program, at each position of the batch, is the program on that
   slice.
-* `back_gradient`, `gradE_eval`, `view_gradientOf`, `grad_view` and `nabla_vector`: the backward
+* `back_gradient`, `gradExpr_eval`, `view_gradientOf`, `grad_view` and `nabla_vector`: the backward
   pass computes Mathlib's gradient, of a function of a tensor of any shape, and on vectors that is
-  the derivative along each unit vector. `tan_spec`, `jvpE_eval` and `jvp_view`: the tangent
+  the derivative along each unit vector. `tangent_spec`, `jvpExpr_eval` and `jvp_view`: the tangent
   computes Mathlib's derivative along a direction.
+* `diffAt_back` and `diffAt_tangent`: the backward pass and the tangent of a smooth program are
+  differentiable, so they can be differentiated again, and `smoothAt_back` and
+  `smoothAt_tangent`: they are smooth too, so derivatives nest to any depth.
 * `meaning_eq`, and the theorem `@[jit]` declares for a function (here `loss.run_computes`): the
   program is the function, as stated for users.
 * Axle's axioms (`Axle/Trusted/Axioms.lean`), `Program.xla` and `Program.xla_eq`, and the theorem
@@ -111,19 +114,19 @@ info: @Axle.Reify.grad_view : ∀ {Γ : Axle.Ctx} (ρ : Axle.Env Γ) (s : Axle.S
   (b : Axle.Expr (Axle.Kind.tensor s :: Γ) []) (X : Axle.View s) (φ : Axle.View s → ℝ),
   (Axle.Expr.eval ρ a).view = X →
     (∀ (u : Axle.Value s), (Axle.Expr.eval (u, ρ) b).view = φ u.view) →
-      Axle.DiffAt (Axle.Expr.eval ρ a, ρ) b → (Axle.Expr.eval ρ (Axle.gradE s a b)).view = Axle.gradView φ X
+      Axle.DiffAt (Axle.Expr.eval ρ a, ρ) b → (Axle.Expr.eval ρ (Axle.gradExpr s a b)).view = Axle.gradView φ X
 -/
 #guard_msgs in #check @Axle.Reify.grad_view
 
 /--
-info: @Axle.tan_spec : ∀ {W : Type} [inst : NormedAddCommGroup W] [inst_1 : NormedSpace ℝ W] {Γ Δ : Axle.Ctx}
+info: @Axle.tangent_spec : ∀ {W : Type} [inst : NormedAddCommGroup W] [inst_1 : NormedSpace ℝ W] {Γ Δ : Axle.Ctx}
   (F : Axle.Family W Δ) (f : Axle.Rename Γ Δ) (dw : W)
   (T : {s : Axle.Shape} → Axle.Idx Γ (Axle.Kind.tensor s) → Axle.Expr Δ s),
   (∀ {s : Axle.Shape} (y : Axle.Idx Γ (Axle.Kind.tensor s)), Axle.Expr.eval (F.E F.w0) (T y) = (F.D (f y)) dw) →
     ∀ {t : Axle.Shape} (e : Axle.Expr Γ t),
-      Axle.DiffAt (Axle.Env.pull (fun {k} => f) (F.E F.w0)) e → Axle.TanSpec F (fun {k} => f) dw (fun {s} => T) e
+      Axle.DiffAt (Axle.Env.pull (fun {k} => f) (F.E F.w0)) e → Axle.TangentSpec F (fun {k} => f) dw (fun {s} => T) e
 -/
-#guard_msgs in #check @Axle.tan_spec
+#guard_msgs in #check @Axle.tangent_spec
 
 /--
 info: @Axle.Reify.jvp_view : ∀ {Γ : Axle.Ctx} (ρ : Axle.Env Γ) (s t : Axle.Shape) (a dv : Axle.Expr Γ s)
@@ -131,42 +134,59 @@ info: @Axle.Reify.jvp_view : ∀ {Γ : Axle.Ctx} (ρ : Axle.Env Γ) (s t : Axle.
   (Axle.Expr.eval ρ a).view = X →
     (Axle.Expr.eval ρ dv).view = V →
       (∀ (u : Axle.Value s), (Axle.Expr.eval (u, ρ) b).view = φ u.view) →
-        Axle.DiffAt (Axle.Expr.eval ρ a, ρ) b → (Axle.Expr.eval ρ (Axle.jvpE s t a dv b)).view = Axle.jvpView φ X V
+        Axle.DiffAt (Axle.Expr.eval ρ a, ρ) b → (Axle.Expr.eval ρ (Axle.jvpExpr s t a dv b)).view = Axle.jvpView φ X V
 -/
 #guard_msgs in #check @Axle.Reify.jvp_view
 
 /--
-info: @Axle.gradE_eval : ∀ {Γ : Axle.Ctx} (ρ : Axle.Env Γ) (s : Axle.Shape) (a : Axle.Expr Γ s)
+info: @Axle.gradExpr_eval : ∀ {Γ : Axle.Ctx} (ρ : Axle.Env Γ) (s : Axle.Shape) (a : Axle.Expr Γ s)
   (b : Axle.Expr (Axle.Kind.tensor s :: Γ) []),
   Axle.DiffAt (Axle.Expr.eval ρ a, ρ) b →
-    Axle.Expr.eval ρ (Axle.gradE s a b) = Axle.gradientOf (fun w => Axle.Expr.eval (w, ρ) b ()) (Axle.Expr.eval ρ a)
+    Axle.Expr.eval ρ (Axle.gradExpr s a b) = Axle.gradientOf (fun w => Axle.Expr.eval (w, ρ) b ()) (Axle.Expr.eval ρ a)
 -/
-#guard_msgs in #check @Axle.gradE_eval
+#guard_msgs in #check @Axle.gradExpr_eval
 
 /--
-info: @Axle.jvpE_eval : ∀ {Γ : Axle.Ctx} (ρ : Axle.Env Γ) (s t : Axle.Shape) (a dv : Axle.Expr Γ s)
+info: @Axle.jvpExpr_eval : ∀ {Γ : Axle.Ctx} (ρ : Axle.Env Γ) (s t : Axle.Shape) (a dv : Axle.Expr Γ s)
   (b : Axle.Expr (Axle.Kind.tensor s :: Γ) t),
   Axle.DiffAt (Axle.Expr.eval ρ a, ρ) b →
-    Axle.Expr.eval ρ (Axle.jvpE s t a dv b) =
+    Axle.Expr.eval ρ (Axle.jvpExpr s t a dv b) =
       (fderiv ℝ (fun w => Axle.Expr.eval (w, ρ) b) (Axle.Expr.eval ρ a)) (Axle.Expr.eval ρ dv)
 -/
-#guard_msgs in #check @Axle.jvpE_eval
+#guard_msgs in #check @Axle.jvpExpr_eval
 
 /--
 info: @Axle.diffAt_back : ∀ {Γ Δ : Axle.Ctx} {sx : Axle.Shape} (f : Axle.Rename Γ Δ) (x : Axle.Idx Δ (Axle.Kind.tensor sx))
   (ρ : Axle.Env Δ) {t : Axle.Shape} (e : Axle.Expr Γ t) (ct : Axle.Expr Δ t),
-  Axle.DiffAt2 (Axle.Env.pull (fun {k} => f) ρ) e → Axle.DiffAt ρ ct → Axle.DiffAt ρ (Axle.back (fun {k} => f) x e ct)
+  Axle.SmoothAt (Axle.Env.pull (fun {k} => f) ρ) e → Axle.DiffAt ρ ct → Axle.DiffAt ρ (Axle.back (fun {k} => f) x e ct)
 -/
 #guard_msgs in #check @Axle.diffAt_back
 
 /--
-info: @Axle.diffAt_tan : ∀ {Γ Δ : Axle.Ctx} (f : Axle.Rename Γ Δ)
+info: @Axle.diffAt_tangent : ∀ {Γ Δ : Axle.Ctx} (f : Axle.Rename Γ Δ)
   (T : {s : Axle.Shape} → Axle.Idx Γ (Axle.Kind.tensor s) → Axle.Expr Δ s) (ρ : Axle.Env Δ),
   (∀ {s : Axle.Shape} (y : Axle.Idx Γ (Axle.Kind.tensor s)), Axle.DiffAt ρ (T y)) →
     ∀ {t : Axle.Shape} (e : Axle.Expr Γ t),
-      Axle.DiffAt2 (Axle.Env.pull (fun {k} => f) ρ) e → Axle.DiffAt ρ (Axle.tan (fun {k} => f) (fun {s} => T) e)
+      Axle.SmoothAt (Axle.Env.pull (fun {k} => f) ρ) e → Axle.DiffAt ρ (Axle.tangent (fun {k} => f) (fun {s} => T) e)
 -/
-#guard_msgs in #check @Axle.diffAt_tan
+#guard_msgs in #check @Axle.diffAt_tangent
+
+/--
+info: @Axle.smoothAt_back : ∀ {Γ Δ : Axle.Ctx} {sx : Axle.Shape} (f : Axle.Rename Γ Δ) (x : Axle.Idx Δ (Axle.Kind.tensor sx))
+  (ρ : Axle.Env Δ) {t : Axle.Shape} (e : Axle.Expr Γ t) (ct : Axle.Expr Δ t),
+  Axle.SmoothAt (Axle.Env.pull (fun {k} => f) ρ) e →
+    Axle.SmoothAt ρ ct → Axle.SmoothAt ρ (Axle.back (fun {k} => f) x e ct)
+-/
+#guard_msgs in #check @Axle.smoothAt_back
+
+/--
+info: @Axle.smoothAt_tangent : ∀ {Γ Δ : Axle.Ctx} (f : Axle.Rename Γ Δ)
+  (T : {s : Axle.Shape} → Axle.Idx Γ (Axle.Kind.tensor s) → Axle.Expr Δ s) (ρ : Axle.Env Δ),
+  (∀ {s : Axle.Shape} (y : Axle.Idx Γ (Axle.Kind.tensor s)), Axle.SmoothAt ρ (T y)) →
+    ∀ {t : Axle.Shape} (e : Axle.Expr Γ t),
+      Axle.SmoothAt (Axle.Env.pull (fun {k} => f) ρ) e → Axle.SmoothAt ρ (Axle.tangent (fun {k} => f) (fun {s} => T) e)
+-/
+#guard_msgs in #check @Axle.smoothAt_tangent
 
 /--
 info: @Axle.nabla_vector : ∀ {n : ℕ} (f : (Fin n → ℝ) → ℝ) (x : Fin n → ℝ), ∇ f x = fun j => (fderiv ℝ f x) (Pi.single j 1)
@@ -372,7 +392,7 @@ info: @Axle.Program.xla_eq : ∀ {ins outs : List Axle.Shape} (ft : Axle.StableH
 
 /--
 info: @Axle.Program.xla_eq_kinds : ∀ {ins outs : List Axle.Shape} (ft : Axle.StableHLO.FloatType) (P : Axle.Program ins outs),
-  Axle.KindsOK P.body.kinds → Axle.Program.xla ft P = P.meaning
+  Axle.AxiomsHold P.body.kinds → Axle.Program.xla ft P = P.meaning
 -/
 #guard_msgs in #check @Axle.Program.xla_eq_kinds
 

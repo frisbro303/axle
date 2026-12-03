@@ -1,4 +1,4 @@
-import Axle.Program.Second
+import Axle.Program.Smooth
 
 /-! # Every intermediate value shared
 

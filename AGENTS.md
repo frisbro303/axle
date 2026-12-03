@@ -48,11 +48,12 @@ open scoped Matrix
   every input, so that each operation is differentiable (`DiffAt`). `@[jit]` states these goals in
   the user's terms and tries `positivity`. Others are proven by `differentiable_by tac` after the
   definition, or the declaration fails showing them.
-- `jvp f x v` is Mathlib's `fderiv ℝ f x v` for tensors of any shape, compiled by forward mode (`tan`,
-  `tan_spec`), with the same conditions as `∇`.
-- A `∇` or `jvp` may be inside another, for second derivatives such as `jvp (fun x => ∇ f x) x v`.
-  The inner one's operations must be differentiable twice over (`DiffAt2`), which asks `0 < x` for
-  `Real.sqrt x`, and `diffAt_back` and `diffAt_tan` prove its derivative is then differentiable.
+- `jvp f x v` is Mathlib's `fderiv ℝ f x v` for tensors of any shape, compiled by forward mode (`tangent`,
+  `tangent_spec`), with the same conditions as `∇`.
+- A `∇` or `jvp` may be inside another, to any depth, for derivatives of any order such as
+  `jvp (fun x => ∇ f x) x v`. The inner ones' operations must be smooth
+  (`SmoothAt`), which asks `0 < x` for `Real.sqrt x`, and `smoothAt_back` and `smoothAt_tangent` prove
+  their derivatives are then smooth too.
 - A function may return a tuple of tensors, `A × B × …`, compiled to one program with several results
   (`Body`, with the `let`s in front of the tuple shared by all of them).
 - `@[jit] def f` also declares `f.run` (on XLA, `Tensor`s in, `IO Tensor` out, or a tuple of tensors), `f.stablehlo`,
@@ -74,7 +75,7 @@ open scoped Matrix
 | `Axle/Trusted/Print` | programs as StableHLO text (trusted, core Lean only) |
 | `Axle/Trusted/Axioms.lean` | Axle's axioms: each operation, programs, XLA |
 | `Axle/Trusted/Runtime` | running on XLA through PJRT, and the C bridge (trusted) |
-| `Axle/Program` | programs (`Expr`, `Body`, `FOp`, `Program`), the compiler and `Expr.compile_spec`, every intermediate value shared (`Anf.lean`), simplifying (`Simp.lean`), the backward pass and `back_gradient`, the tangent and `tan_spec` (`Forward.lean`), second derivatives (`Second.lean`), `∇` and `jvp` compiled with `gradE_eval` and `jvpE_eval` (`Derivative.lean`), `Program.run` and `Program.xla_eq` |
+| `Axle/Program` | programs (`Expr`, `Body`, `FOp`, `Program`), the compiler and `Expr.compile_spec` (`Compile.lean`, `CompileCorrect.lean`), every intermediate value shared (`Anf.lean`), simplifying (`Simp.lean`), the backward pass and `back_gradient` (`Backward.lean`, `BackwardCorrect.lean`), the tangent and `tangent_spec` (`Forward.lean`), derivatives of derivatives (`Smooth.lean`), `∇` and `jvp` compiled with `gradExpr_eval` and `jvpExpr_eval` (`Derivative.lean`), `Program.run` and `Program.xla_eq` |
 | `Axle/Reify` | notation, the reifier (one rule per construct, in `Structural.lean` for whole tensors and `Indexed.lean` under index variables, with lemmas in `Rules.lean`, dispatched by `Reify.lean`), `∇` and its conditions (`Differentiable.lean`), `@[jit]` (`Command.lean`) |
 | `Tests` | golden texts (`Ops`), runs on XLA (`Run`, `Jit`), and the checks |
 | `docs` | the pages (`src/*.md`) of the mdBook site, its diagrams in Typst, `agents.md`, `build.sh`, and `generate.lean`, which writes the reference, the axioms and `AGENTS.md` |
@@ -291,7 +292,7 @@ body reads the batch through terms `T b`, with `b` last.
 
 `jvp f x v` is the derivative of `f` at `x` along `v`, Mathlib's `fderiv ℝ f x v` (`jvp_vector`), for
 `x`, `v` and `f x` tensors of any shape, so it gives the Jacobian of `f` applied to `v`. `@[jit]`
-compiles it by forward-mode differentiation, proven to compute it (`tan_spec`) under the same
+compiles it by forward-mode differentiation, proven to compute it (`tangent_spec`) under the same
 condition as `∇`, that every operation is differentiable at its inputs, with the same goals for
 `|·|`, `Real.sqrt` and division.
 
@@ -299,15 +300,20 @@ condition as `∇`, that every operation is differentiable at its inputs, with t
 @[jit] def dExp (x v : ℝ^[3]) : ℝ^[3] := jvp (fun x => ⊞ i => Real.exp (x i)) x v
 ```
 
-### Second derivatives
+### Derivatives of derivatives
 
 A gradient or a derivative along a direction can itself be differentiated, so a Hessian times a
 vector is `jvp (fun x => ∇ f x) x v`, or `∇ (fun x => ⟪∇ f x, v⟫) x`. The inner derivative's
-operations must then be differentiable twice over. That asks the same as for `∇`, except that
+operations must then be smooth. That asks the same as for `∇`, except that
 `Real.sqrt x` needs `0 < x`, since the derivative of `Real.sqrt` divides by `2 √x`. `positivity`
 proves it for `Real.sqrt (‖x‖₂² + 1)`, and `differentiable_by` otherwise. `diffAt_back` and
-`diffAt_tan` prove, for every program, that its backward pass and tangent are then differentiable.
-A third derivative is not compiled.
+`diffAt_tangent` prove, for every program, that its backward pass and tangent are then differentiable.
+
+Derivatives nest to any depth, under the same condition. Differentiating `|x|`, `Real.sqrt x` and
+`x / y` gives `sign x`, a division by `2 √x`, and divisions by `y` and `y · y`, which ask again
+`x ≠ 0`, `0 < x` and `y ≠ 0`. So the derivatives of a smooth function are
+smooth too (`smoothAt_back`, `smoothAt_tangent`), and a third or fourth derivative,
+such as `jvp (fun x => jvp (fun x => ∇ f x) x v) x v`, asks nothing more than a second.
 
 ```lean
 @[jit] def hvp (x v : ℝ^[3]) : ℝ^[3] :=
@@ -493,18 +499,19 @@ than computes them again. The backward pass computes the cotangents of all varia
 value once, so each value and each cotangent is computed once and the gradient's program grows with
 the function's. The
 proof takes the derivative along a family of environments, one variable for each value in scope.
-`gradE_eval` puts these together for the program `∇` compiles to. That every operation is
+`gradExpr_eval` puts these together for the program `∇` compiles to. That every operation is
 differentiable at its inputs (`DiffAt`), which also says the function has no loop, is proven per
 function, from goals in your terms that `positivity` or your `differentiable_by` proves, that every
 `|·|`, `Real.sqrt` and divisor is never zero.
 
-`jvp f x v` compiles to the tangent of forward-mode differentiation (`tan`). `tan_spec` proves it
+`jvp f x v` compiles to the tangent of forward-mode differentiation (`tangent`). `tangent_spec` proves it
 computes Mathlib's derivative along `v`, under the same condition.
 
-A derivative inside another is differentiated in turn. `diffAt_back` and `diffAt_tan` prove that
+A derivative inside another is differentiated in turn. `diffAt_back` and `diffAt_tangent` prove that
 the backward pass and the tangent of a program are differentiable at their inputs where the
-program's operations are differentiable twice over (`DiffAt2`), so that `back_gradient` and
-`tan_spec` apply to them.
+program's operations are smooth (`SmoothAt`), so that `back_gradient` and
+`tangent_spec` apply to them. `smoothAt_back` and `smoothAt_tangent` prove that they are then smooth too,
+so that derivatives nest to any depth, under the same condition.
 
 ### Axle's axioms
 
@@ -754,7 +761,7 @@ check is never edited to make it pass. A change to one is declared with `Checks:
 | No `unsafe`, `opaque` (so no `partial`), `@[extern]` or `@[implemented_by]` outside `Axle/Trusted/Runtime/`. | `Tests/Trust.lean`, `Tests/Hygiene.lean` | build |
 | Nothing skips checking. There is no `debug.skipKernelTC`, `maxHeartbeats`, disabled linter, `@[nolint]` or `#exit`. These leave no trace in the environment, so the source is read. | `Tests/Hygiene.lean` | build |
 | Lean's kernel accepts every module, replayed from scratch. | `leanchecker` | CI |
-| The statements of the guarantees are pinned. They are `Expr.compile_spec`, `Program.compile_meaning`, `Program.compile_isSome`, `Expr.simp_eval`, `Expr.vmap_eval`, `back_gradient`, `gradE_eval`, `view_gradientOf`, `nabla_vector`, `grad_view`, `tan_spec`, `jvpE_eval`, `jvp_view`, `diffAt_back`, `diffAt_tan`, `meaning_eq`, every axiom, `Program.xla_eq`, `Program.xla_eq_kinds`, `Program.runModule_modules`, the definitions of `Program.meaning`, `Program.run`, `Program.runModule`, `Program.module` and `Program.xla`, and the theorems `@[jit]` declares. A failing proof is fixed, never its statement weakened. | `Tests/Statements.lean` | build |
+| The statements of the guarantees are pinned. They are `Expr.compile_spec`, `Program.compile_meaning`, `Program.compile_isSome`, `Expr.simp_eval`, `Expr.vmap_eval`, `back_gradient`, `gradExpr_eval`, `view_gradientOf`, `nabla_vector`, `grad_view`, `tangent_spec`, `jvpExpr_eval`, `jvp_view`, `diffAt_back`, `diffAt_tangent`, `smoothAt_back`, `smoothAt_tangent`, `meaning_eq`, every axiom, `Program.xla_eq`, `Program.xla_eq_kinds`, `Program.runModule_modules`, the definitions of `Program.meaning`, `Program.run`, `Program.runModule`, `Program.module` and `Program.xla`, and the theorems `@[jit]` declares. A failing proof is fixed, never its statement weakened. | `Tests/Statements.lean` | build |
 | Each guarantee uses only the axioms it should. | `Tests/Meaning.lean` | build |
 | The trusted base is exactly `Axle/Trusted/`, and no trusted layer depends on the rest. | `Tests/Architecture.lean` | build |
 | Each trusted file says what is trusted about it. | `Tests/Trust.lean` | build |
@@ -898,10 +905,10 @@ Axle.normSq_eq {n : ℕ} (x : Fin n → ℝ) : normSq x = x ⬝ᵥ x
 
 `‖x‖₂²` is the dot product of `x` with itself.
 
-#### `Axle.mul_vec_eq`
+#### `Axle.mulVec_eq`
 
 ```lean
-Axle.mul_vec_eq {m n : ℕ} (X : Matrix (Fin m) (Fin n) ℝ) (w : Fin n → ℝ) :
+Axle.mulVec_eq {m n : ℕ} (X : Matrix (Fin m) (Fin n) ℝ) (w : Fin n → ℝ) :
   X * w = X.mulVec w
 ```
 
@@ -1340,39 +1347,39 @@ Axle.back_gradient {Γ : Ctx} {sx : Shape} {ρ : Env Γ} {v : Value sx}
 **The backward pass computes the gradient** of a scalar program made of operations and shared
 values that are differentiable at their inputs, with respect to its innermost variable.
 
-#### `Axle.tan`
+#### `Axle.tangent`
 
 ```lean
-Axle.tan {Γ Δ : Ctx} (f : Rename Γ Δ)
+Axle.tangent {Γ Δ : Ctx} (f : Rename Γ Δ)
   (T : {s : Shape} → Idx Γ (Kind.tensor s) → Expr Δ s) {t : Shape} :
   Expr Γ t → Expr Δ t
 ```
 
 **The tangent of `e`**, given the tangents `T` of its variables, with `f` renaming its
-variables into theirs. Loops, which are not differentiated, get `0`; `tan_spec` is about
+variables into theirs. Loops, which are not differentiated, get `0`; `tangent_spec` is about
 programs differentiable at their inputs (`DiffAt`), which have none.
 
-#### `Axle.tan_spec`
+#### `Axle.tangent_spec`
 
 ```lean
-Axle.tan_spec {W : Type} [NormedAddCommGroup W] [NormedSpace ℝ W] {Γ Δ : Ctx}
-  (F : Family W Δ) (f : Rename Γ Δ) (dw : W)
+Axle.tangent_spec {W : Type} [NormedAddCommGroup W] [NormedSpace ℝ W]
+  {Γ Δ : Ctx} (F : Family W Δ) (f : Rename Γ Δ) (dw : W)
   (T : {s : Shape} → Idx Γ (Kind.tensor s) → Expr Δ s) :
   (∀ {s : Shape} (y : Idx Γ (Kind.tensor s)),
       Expr.eval (F.E F.w0) (T y) = (F.D (f y)) dw) →
     ∀ {t : Shape} (e : Expr Γ t),
       DiffAt (Env.pull (fun {k} => f) (F.E F.w0)) e →
-        TanSpec F (fun {k} => f) dw (fun {s} => T) e
+        TangentSpec F (fun {k} => f) dw (fun {s} => T) e
 ```
 
 **The tangent computes the derivative along the direction**, along every family of
 environments, for every program made of operations and shared values that are differentiable at
 their inputs, given that the tangents of its variables are their derivatives.
 
-#### `Axle.gradE`
+#### `Axle.gradExpr`
 
 ```lean
-Axle.gradE {Γ : Ctx} (s : Shape) (a : Expr Γ s)
+Axle.gradExpr {Γ : Ctx} (s : Shape) (a : Expr Γ s)
   (b : Expr (Kind.tensor s :: Γ) []) : Expr Γ s
 ```
 
@@ -1380,22 +1387,22 @@ Axle.gradE {Γ : Ctx} (s : Shape) (a : Expr Γ s)
 `a` is the innermost variable, with every intermediate value shared (`Expr.anf`), simplified
 (`Expr.simp`).
 
-#### `Axle.gradE_eval`
+#### `Axle.gradExpr_eval`
 
 ```lean
-Axle.gradE_eval {Γ : Ctx} (ρ : Env Γ) (s : Shape) (a : Expr Γ s)
+Axle.gradExpr_eval {Γ : Ctx} (ρ : Env Γ) (s : Shape) (a : Expr Γ s)
   (b : Expr (Kind.tensor s :: Γ) []) (hd : DiffAt (Expr.eval ρ a, ρ) b) :
-  Expr.eval ρ (gradE s a b) =
+  Expr.eval ρ (gradExpr s a b) =
     gradientOf (fun w => Expr.eval (w, ρ) b ()) (Expr.eval ρ a)
 ```
 
 **`∇` compiled computes the gradient** of `b` in its innermost variable, at `a`, where `b`'s
 operations are differentiable at their inputs.
 
-#### `Axle.jvpE`
+#### `Axle.jvpExpr`
 
 ```lean
-Axle.jvpE {Γ : Ctx} (s t : Shape) (a dv : Expr Γ s)
+Axle.jvpExpr {Γ : Ctx} (s t : Shape) (a dv : Expr Γ s)
   (b : Expr (Kind.tensor s :: Γ) t) : Expr Γ t
 ```
 
@@ -1403,26 +1410,26 @@ Axle.jvpE {Γ : Ctx} (s t : Shape) (a dv : Expr Γ s)
 `a` is the innermost variable, with every intermediate value shared (`Expr.anf`), along `dv`,
 simplified (`Expr.simp`).
 
-#### `Axle.jvpE_eval`
+#### `Axle.jvpExpr_eval`
 
 ```lean
-Axle.jvpE_eval {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s)
+Axle.jvpExpr_eval {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s)
   (b : Expr (Kind.tensor s :: Γ) t) (hd : DiffAt (Expr.eval ρ a, ρ) b) :
-  Expr.eval ρ (jvpE s t a dv b) =
+  Expr.eval ρ (jvpExpr s t a dv b) =
     (fderiv ℝ (fun w => Expr.eval (w, ρ) b) (Expr.eval ρ a)) (Expr.eval ρ dv)
 ```
 
 **`jvp` compiled computes the derivative** of `b` in its innermost variable, at `a`, along
 `dv`, where `b`'s operations are differentiable at their inputs.
 
-#### `Axle.DiffAt2`
+#### `Axle.SmoothAt`
 
 ```lean
-Axle.DiffAt2 {Γ : Ctx} (ρ : Env Γ) {t : Shape} (e : Expr Γ t) : Prop
+Axle.SmoothAt {Γ : Ctx} (ρ : Env Γ) {t : Shape} (e : Expr Γ t) : Prop
 ```
 
-**Every operation of `e` is differentiable twice over** at its inputs, in `ρ`, as `DiffAt` asks,
-and `Real.sqrt x` at `x > 0`, so that `e`'s backward pass and tangent are differentiable too.
+**Every operation of `e` is smooth at its inputs**, in `ρ`: differentiable as `DiffAt` asks,
+and `Real.sqrt x` at `x > 0`, so that `e`'s derivatives of every order are differentiable too.
 
 #### `Axle.diffAt_back`
 
@@ -1430,26 +1437,55 @@ and `Real.sqrt x` at `x > 0`, so that `e`'s backward pass and tangent are differ
 Axle.diffAt_back {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ)
   (x : Idx Δ (Kind.tensor sx)) (ρ : Env Δ) {t : Shape} (e : Expr Γ t)
   (ct : Expr Δ t) :
-  DiffAt2 (Env.pull (fun {k} => f) ρ) e →
+  SmoothAt (Env.pull (fun {k} => f) ρ) e →
     DiffAt ρ ct → DiffAt ρ (back (fun {k} => f) x e ct)
 ```
 
-**The backward pass of a program differentiable twice over is differentiable** at its inputs,
+**The backward pass of a smooth program is differentiable** at its inputs,
 given a differentiable cotangent.
 
-#### `Axle.diffAt_tan`
+#### `Axle.diffAt_tangent`
 
 ```lean
-Axle.diffAt_tan {Γ Δ : Ctx} (f : Rename Γ Δ)
+Axle.diffAt_tangent {Γ Δ : Ctx} (f : Rename Γ Δ)
   (T : {s : Shape} → Idx Γ (Kind.tensor s) → Expr Δ s) (ρ : Env Δ)
   (hT : ∀ {s : Shape} (y : Idx Γ (Kind.tensor s)), DiffAt ρ (T y)) {t : Shape}
   (e : Expr Γ t) :
-  DiffAt2 (Env.pull (fun {k} => f) ρ) e →
-    DiffAt ρ (tan (fun {k} => f) (fun {s} => T) e)
+  SmoothAt (Env.pull (fun {k} => f) ρ) e →
+    DiffAt ρ (tangent (fun {k} => f) (fun {s} => T) e)
 ```
 
-**The tangent of a program differentiable twice over is differentiable** at its inputs, given
+**The tangent of a smooth program is differentiable** at its inputs, given
 differentiable tangents of its variables.
+
+#### `Axle.smoothAt_back`
+
+```lean
+Axle.smoothAt_back {Γ Δ : Ctx} {sx : Shape} (f : Rename Γ Δ)
+  (x : Idx Δ (Kind.tensor sx)) (ρ : Env Δ) {t : Shape} (e : Expr Γ t)
+  (ct : Expr Δ t) :
+  SmoothAt (Env.pull (fun {k} => f) ρ) e →
+    SmoothAt ρ ct → SmoothAt ρ (back (fun {k} => f) x e ct)
+```
+
+**The backward pass of a smooth program is smooth** at
+its inputs, given a smooth cotangent. So it can be differentiated again, and its
+derivatives too, to every order.
+
+#### `Axle.smoothAt_tangent`
+
+```lean
+Axle.smoothAt_tangent {Γ Δ : Ctx} (f : Rename Γ Δ)
+  (T : {s : Shape} → Idx Γ (Kind.tensor s) → Expr Δ s) (ρ : Env Δ)
+  (hT : ∀ {s : Shape} (y : Idx Γ (Kind.tensor s)), SmoothAt ρ (T y)) {t : Shape}
+  (e : Expr Γ t) :
+  SmoothAt (Env.pull (fun {k} => f) ρ) e →
+    SmoothAt ρ (tangent (fun {k} => f) (fun {s} => T) e)
+```
+
+**The tangent of a smooth program is smooth** at its
+inputs, given smooth tangents of its variables. So it can be differentiated
+again, and its derivatives too, to every order.
 
 #### `Axle.DiffAt`
 

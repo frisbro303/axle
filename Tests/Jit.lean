@@ -73,7 +73,7 @@ noncomputable def sq (v : ℝ^[3]) : ℝ := ⟪v, v⟫
 @[jit] def dsum (x : ℝ^[3]) : ℝ^[3] := ∇ (fun x => ∑ i, (Real.exp (x i) / 2 + x i ^ 2)) x
 
 /-! Second derivatives: a gradient or a derivative along a direction, itself differentiated. Its
-function's operations must be differentiable twice over, so `Real.sqrt x` needs `0 < x`, which
+function's operations must be smooth, so `Real.sqrt x` needs `0 < x`, which
 `positivity` proves here. Both ways to a Hessian times a vector agree. -/
 
 @[jit] def hvp (x v : ℝ^[3]) : ℝ^[3] :=
@@ -199,16 +199,25 @@ Prove it with `differentiable_by` after the definition.
 /-- info: [0.038905, 0.000000] -/
 #guard_msgs in #eval do IO.println (repr (← dquot.run (ft := .f64) (.ofList [1, 0])))
 
-/-! A third derivative is not compiled, and the error names the derivative inside. -/
+/-! Derivatives of any order. Where a function's operations are smooth, its
+derivatives' are too, so derivatives nest to any depth, under the same conditions as a second
+derivative. -/
 
-/--
-error: Axle differentiates a derivative only of a function without a derivative inside:
-  ∇ (fun x => ⟪∇ (fun x => ∑ i, Real.exp (x i)) x, x⟫) u✝.view
-
-`@[jit]` compiles the constructs listed at https://frisbro303.github.io/axle/functions.html
--/
-#guard_msgs in @[jit] def third (x : ℝ^[2]) : ℝ^[2] :=
+@[jit] def third (x : ℝ^[2]) : ℝ^[2] :=
   ∇ (fun x => ⟪∇ (fun x => ⟪∇ (fun x => ∑ i, Real.exp (x i)) x, x⟫) x, x⟫) x
+
+@[jit] def thirdNorm (x v : ℝ^[3]) : ℝ^[3] :=
+  jvp (fun x => jvp (fun x => ∇ (fun x => Real.sqrt (‖x‖₂² + 1)) x) x v) x v
+
+@[jit] def fourth (x v : ℝ^[3]) : ℝ^[3] :=
+  jvp (fun x => jvp (fun x => jvp (fun x => ∇ (fun x => ∑ i, Real.exp (x i)) x) x v) x v) x v
+
+/-- info: [1.000000, 13.591409] -/
+#guard_msgs in #eval do IO.println (repr (← third.run (ft := .f64) (.ofList [0, 1])))
+/-- info: [-0.408248, -0.306186, -0.204124] -/
+#guard_msgs in #eval do IO.println (repr (← thirdNorm.run (ft := .f64) (.ofList [0, 1, 2]) (.ofList [1, 1, 1])))
+/-- info: [1.000000, 2.718282, 59.112449] -/
+#guard_msgs in #eval do IO.println (repr (← fourth.run (ft := .f64) (.ofList [0, 1, 2]) (.ofList [1, 1, 2])))
 
 /-! Loops are not differentiated through, by design, but a loop can take gradients. -/
 
@@ -244,7 +253,7 @@ proof is built: here a proof that a constant is `1`, restated as one that it is 
 
 open Lean Meta Elab Term Axle.Reify in
 /--
-error: `@[jit]` failed to build the proof that the program is your function: the lemma `@cst_one` proves a statement about another term than
+error: `@[jit]` failed to build the proof that the program is your function: the lemma `@number_one` proves a statement about another term than
   2
 
 This is a bug in Axle, not in your definition. Please report it at https://github.com/frisbro303/axle/issues
@@ -252,8 +261,8 @@ This is a bug in Axle, not in your definition. Please report it at https://githu
 #guard_msgs in
 #eval show TermElabM Unit from do
   let ρ ← elabTerm (← `((() : Axle.Env []))) none
-  let e ← elabTerm (← `(Axle.Reify.cst (Γ := []) 1)) none
-  let pf ← elabTerm (← `(@Axle.Reify.cst_one [] ())) none
+  let e ← elabTerm (← `(Axle.Reify.number (Γ := []) 1)) none
+  let pf ← elabTerm (← `(@Axle.Reify.number_one [] ())) none
   let X ← elabTerm (← `((2 : ℝ))) none
   discard <| ((restate [] e pf X).run { kinds := #[], ρ, leaves := #[] }).run' {}
 

@@ -5,7 +5,7 @@ import Mathlib.Analysis.Calculus.FDeriv.Add
 import Mathlib.Analysis.Calculus.FDeriv.Prod
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Axle.Program.Grad
+import Axle.Program.Backward
 
 /-! # The backward pass computes the gradient
 
@@ -362,7 +362,7 @@ theorem StableHLO.BinaryFn.differentiableAt_iff (f : BinaryFn) {a b : ℝ} :
       (hasFDerivAt_fst) (hasFDerivAt_snd) h).differentiableAt
 
 /-- Differentiable once: what `DiffAt` asks, Mathlib's `DifferentiableAt`. -/
-def Smoothness.once : Smoothness where
+def Smoothness.differentiable : Smoothness where
   un f y := DifferentiableAt ℝ f.eval y
   bin f a b := DifferentiableAt ℝ (fun p : ℝ × ℝ => f.eval p.1 p.2) (a, b)
   un_total f _ hf := f.differentiableAt_iff.2 fun h => by
@@ -372,11 +372,11 @@ def Smoothness.once : Smoothness where
 /-- **Every operation of `e` is differentiable at its inputs**, in the environment `ρ`, as Mathlib
 defines it (`DifferentiableAt`). Only entrywise functions can fail to be, `|x|`, `Real.sqrt x` and
 `sign x` where `x = 0`, and `x / y` where `y = 0`. The others are differentiable everywhere. -/
-abbrev DiffAt {Γ : Ctx} (ρ : Env Γ) {t : Shape} (e : Expr Γ t) : Prop := DiffWith .once ρ e
+abbrev DiffAt {Γ : Ctx} (ρ : Env Γ) {t : Shape} (e : Expr Γ t) : Prop := DiffWith .differentiable ρ e
 
 /-- One operation applied to `args` is differentiable at them, and so are the arguments. -/
 abbrev DiffAtOp {Γ : Ctx} (ρ : Env Γ) {ins : List Shape} {t : Shape} (o : FOp ins t)
-    (args : Exprs Γ ins) : Prop := DiffWithOp .once ρ o args
+    (args : Exprs Γ ins) : Prop := DiffWithOp .differentiable ρ o args
 
 /-! ## Each operation -/
 

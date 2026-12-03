@@ -1,17 +1,18 @@
-import Axle.Program.GradCorrect
+import Axle.Program.BackwardCorrect
 import Axle.Program.Forward
-import Axle.Program.Second
+import Axle.Program.Smooth
 import Axle.Program.Anf
 import Axle.Program.Simp
 
 /-! # Derivatives, compiled
 
-`∇ f a` compiles to `gradE`: the backward pass of `f`'s program, after every intermediate value is
-shared (`Expr.anf`), simplified (`Expr.simp`). `jvp f a v` compiles to `jvpE`, the tangent, in the
-same way. `gradE_eval` and `jvpE_eval` say what they compute, Mathlib's derivatives, where the
-function's operations are differentiable at their inputs (`DiffAt`), and `diffAt_gradE` and
-`diffAt_jvpE` that they are differentiable themselves where those are differentiable twice over
-(`DiffAt2`), so that they can be differentiated again. The `diffWith_*` lemmas build `DiffWith`
+`∇ f a` compiles to `gradExpr`: the backward pass of `f`'s program, after every intermediate value is
+shared (`Expr.anf`), simplified (`Expr.simp`). `jvp f a v` compiles to `jvpExpr`, the tangent, in the
+same way. `gradExpr_eval` and `jvpExpr_eval` say what they compute, Mathlib's derivatives, where the
+function's operations are differentiable at their inputs (`DiffAt`), and `diffAt_gradExpr` and
+`diffAt_jvpExpr` that they are differentiable themselves where those are smooth
+(`SmoothAt`), so that they can be differentiated again. `smoothAt_gradExpr` and `smoothAt_jvpExpr` say they
+are then smooth too, so that a derivative of any order can be. The `diffWith_*` lemmas build `DiffWith`
 operation by operation, as the reifier proves it for each function. -/
 
 namespace Axle
@@ -69,14 +70,14 @@ end DiffWith
 /-- `∇ f a` compiled: `a` shared, and the backward pass of `f`'s expression `b`, in which the shared
 `a` is the innermost variable, with every intermediate value shared (`Expr.anf`), simplified
 (`Expr.simp`). -/
-def gradE {Γ : Ctx} (s : Shape) (a : Expr Γ s) (b : Expr (.tensor s :: Γ) []) : Expr Γ s :=
+def gradExpr {Γ : Ctx} (s : Shape) (a : Expr Γ s) (b : Expr (.tensor s :: Γ) []) : Expr Γ s :=
   Expr.share a (back (fun y => y) .here b.anf (Expr.cst [] 1)).simp
 
 /-- **`∇` compiled computes the gradient** of `b` in its innermost variable, at `a`, where `b`'s
 operations are differentiable at their inputs. -/
-theorem gradE_eval {Γ : Ctx} (ρ : Env Γ) (s : Shape) (a : Expr Γ s) (b : Expr (.tensor s :: Γ) [])
+theorem gradExpr_eval {Γ : Ctx} (ρ : Env Γ) (s : Shape) (a : Expr Γ s) (b : Expr (.tensor s :: Γ) [])
     (hd : DiffAt (a.eval ρ, ρ) b) :
-    (gradE s a b).eval ρ = gradientOf (fun w => b.eval (w, ρ) ()) (a.eval ρ) := by
+    (gradExpr s a b).eval ρ = gradientOf (fun w => b.eval (w, ρ) ()) (a.eval ρ) := by
   show Expr.eval (a.eval ρ, ρ) (back (fun y => y) .here b.anf (Expr.cst [] 1)).simp = _
   rw [Expr.simp_eval, back_gradient b.anf (DiffWith.anf b hd)]
   simp only [Expr.anf_eval]
@@ -92,14 +93,14 @@ def jvpTangents {Γ : Ctx} {s : Shape} (dv : Expr Γ s) :
 /-- `jvp f a dv` compiled: `a` shared, and the tangent of `f`'s expression `b`, in which the shared
 `a` is the innermost variable, with every intermediate value shared (`Expr.anf`), along `dv`,
 simplified (`Expr.simp`). -/
-def jvpE {Γ : Ctx} (s t : Shape) (a dv : Expr Γ s) (b : Expr (.tensor s :: Γ) t) : Expr Γ t :=
-  Expr.share a (tan (fun y => y) (jvpTangents dv) b.anf).simp
+def jvpExpr {Γ : Ctx} (s t : Shape) (a dv : Expr Γ s) (b : Expr (.tensor s :: Γ) t) : Expr Γ t :=
+  Expr.share a (tangent (fun y => y) (jvpTangents dv) b.anf).simp
 
 /-- **`jvp` compiled computes the derivative** of `b` in its innermost variable, at `a`, along
 `dv`, where `b`'s operations are differentiable at their inputs. -/
-theorem jvpE_eval {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s)
+theorem jvpExpr_eval {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s)
     (b : Expr (.tensor s :: Γ) t) (hd : DiffAt (a.eval ρ, ρ) b) :
-    (jvpE s t a dv b).eval ρ = fderiv ℝ (fun w => b.eval (w, ρ)) (a.eval ρ) (dv.eval ρ) := by
+    (jvpExpr s t a dv b).eval ρ = fderiv ℝ (fun w => b.eval (w, ρ)) (a.eval ρ) (dv.eval ρ) := by
   let F := Family.single ρ (a.eval ρ)
   have hT : ∀ {r : Shape} (y : Idx (.tensor s :: Γ) (.tensor r)),
       (jvpTangents dv y).eval (F.E F.w0) = F.D ((fun y => y) y) (dv.eval ρ) := by
@@ -110,7 +111,7 @@ theorem jvpE_eval {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s)
       show (Expr.cst _ 0).eval (F.E F.w0) = 0
       funext i
       simp
-  obtain ⟨D, hD, ht⟩ := tan_spec F (fun y => y) (dv.eval ρ) (jvpTangents dv) hT b.anf
+  obtain ⟨D, hD, ht⟩ := tangent_spec F (fun y => y) (dv.eval ρ) (jvpTangents dv) hT b.anf
     (by rw [show F.E F.w0 = (a.eval ρ, ρ) from rfl, Env.pull_id]; exact DiffWith.anf b hd)
   have hD' : HasFDerivAt (fun w : Value s => b.anf.eval (w, ρ)) (ContinuousLinearMap.pi D)
       (a.eval ρ) :=
@@ -120,27 +121,54 @@ theorem jvpE_eval {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s)
       exact this
   have hf : (fun w : Value s => b.anf.eval (w, ρ)) = fun w => b.eval (w, ρ) :=
     funext fun w => Expr.anf_eval _ b
-  show Expr.eval (a.eval ρ, ρ) (tan (fun y => y) (jvpTangents dv) b.anf).simp = _
+  show Expr.eval (a.eval ρ, ρ) (tangent (fun y => y) (jvpTangents dv) b.anf).simp = _
   rw [Expr.simp_eval, ← hf, hD'.fderiv]
   funext i
   exact ht i
 
-/-- **A gradient is differentiable** at its inputs, where its function's operations are
-differentiable twice over. -/
-theorem diffAt_gradE {Γ : Ctx} (ρ : Env Γ) (s : Shape) (a : Expr Γ s) (b : Expr (.tensor s :: Γ) [])
-    (ha : DiffAt ρ a) (hb : DiffAt2 (a.eval ρ, ρ) b) : DiffAt ρ (gradE s a b) :=
-  ⟨ha, diffAt_simp _ _ (diffAt_back (fun y => y) .here _ b.anf _
+/-- **A gradient has what `c` asks** at its inputs, for every `c` asking no more than
+smoothness, where its function's operations are smooth. -/
+theorem diffWith_gradExpr {c : Smoothness} (hc : Smoothness.smooth.Le c) {Γ : Ctx} (ρ : Env Γ)
+    (s : Shape) (a : Expr Γ s) (b : Expr (.tensor s :: Γ) []) (ha : DiffWith c ρ a)
+    (hb : SmoothAt (a.eval ρ, ρ) b) : DiffWith c ρ (gradExpr s a b) :=
+  ⟨ha, DiffWith.simp _ _ (diffWith_back hc (fun y => y) .here _ b.anf _
     (by rw [Env.pull_id]; exact DiffWith.anf b hb) trivial)⟩
 
-/-- **A derivative along a direction is differentiable** at its inputs, where its function's
-operations are differentiable twice over. -/
-theorem diffAt_jvpE {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s) (b : Expr (.tensor s :: Γ) t)
-    (ha : DiffAt ρ a) (hdv : DiffAt ρ dv) (hb : DiffAt2 (a.eval ρ, ρ) b) :
-    DiffAt ρ (jvpE s t a dv b) := by
-  refine ⟨ha, diffAt_simp _ _ (diffAt_tan (fun y => y) (jvpTangents dv) _ (fun y => ?_) b.anf
+/-- **A gradient is differentiable** at its inputs, where its function's operations are
+smooth. -/
+theorem diffAt_gradExpr {Γ : Ctx} (ρ : Env Γ) (s : Shape) (a : Expr Γ s) (b : Expr (.tensor s :: Γ) [])
+    (ha : DiffAt ρ a) (hb : SmoothAt (a.eval ρ, ρ) b) : DiffAt ρ (gradExpr s a b) :=
+  diffWith_gradExpr Smoothness.smooth_le_differentiable ρ s a b ha hb
+
+/-- **A gradient is smooth** at its inputs, where its function's operations
+are, so it can be differentiated again. -/
+theorem smoothAt_gradExpr {Γ : Ctx} (ρ : Env Γ) (s : Shape) (a : Expr Γ s) (b : Expr (.tensor s :: Γ) [])
+    (ha : SmoothAt ρ a) (hb : SmoothAt (a.eval ρ, ρ) b) : SmoothAt ρ (gradExpr s a b) :=
+  diffWith_gradExpr (Smoothness.Le.refl _) ρ s a b ha hb
+
+/-- **A derivative along a direction has what `c` asks** at its inputs, for every `c` asking no
+more than smoothness, where its function's operations are smooth. -/
+theorem diffWith_jvpExpr {c : Smoothness} (hc : Smoothness.smooth.Le c) {Γ : Ctx} (ρ : Env Γ)
+    (s t : Shape) (a dv : Expr Γ s) (b : Expr (.tensor s :: Γ) t) (ha : DiffWith c ρ a)
+    (hdv : DiffWith c ρ dv) (hb : SmoothAt (a.eval ρ, ρ) b) : DiffWith c ρ (jvpExpr s t a dv b) := by
+  refine ⟨ha, DiffWith.simp _ _ (diffWith_tangent hc (fun y => y) (jvpTangents dv) _ (fun y => ?_) b.anf
     (by rw [Env.pull_id]; exact DiffWith.anf b hb))⟩
   cases y with
-  | here => exact DiffAt.weaken (k := .tensor s) _ hdv
+  | here => exact DiffWith.weaken (k := .tensor s) _ hdv
   | there _ => trivial
+
+/-- **A derivative along a direction is differentiable** at its inputs, where its function's
+operations are smooth. -/
+theorem diffAt_jvpExpr {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s) (b : Expr (.tensor s :: Γ) t)
+    (ha : DiffAt ρ a) (hdv : DiffAt ρ dv) (hb : SmoothAt (a.eval ρ, ρ) b) :
+    DiffAt ρ (jvpExpr s t a dv b) :=
+  diffWith_jvpExpr Smoothness.smooth_le_differentiable ρ s t a dv b ha hdv hb
+
+/-- **A derivative along a direction is smooth** at its inputs, where its
+function's operations are, so it can be differentiated again. -/
+theorem smoothAt_jvpExpr {Γ : Ctx} (ρ : Env Γ) (s t : Shape) (a dv : Expr Γ s)
+    (b : Expr (.tensor s :: Γ) t) (ha : SmoothAt ρ a) (hdv : SmoothAt ρ dv)
+    (hb : SmoothAt (a.eval ρ, ρ) b) : SmoothAt ρ (jvpExpr s t a dv b) :=
+  diffWith_jvpExpr (Smoothness.Le.refl _) ρ s t a dv b ha hdv hb
 
 end Axle
