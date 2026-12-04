@@ -51,6 +51,8 @@ open scoped Matrix
   cotangent `1`, built from one rule per operation (`rev_add`, `rev_mul`, …, in
   `Axle/Compile/Gradient.lean`), each a theorem from Mathlib's derivatives. The proof joins
   `f.hlo_eq`.
+- A `∇` may be inside another, to any depth, such as `∇ (fun x => ⟪∇ f x, v⟫) x`. The inner one is
+  replaced first, and the outer one differentiates the result like any function.
 - Inside `∇ f x`, every `|x|` and `Real.sqrt x` needs `x ≠ 0`, and every `x / y` needs `y ≠ 0`,
   which `positivity` must prove, or the declaration fails showing the goal.
 - `@[axle] def f` also declares `f.hlo` (`f` as primitives), `f.hlo_eq` (`f.hlo = f`, standard

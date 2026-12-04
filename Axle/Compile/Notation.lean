@@ -88,4 +88,20 @@ private meta def evalNormSq : PositivityExt where eval {u α} _ pα? e :=
     pure (.nonnegative q(Axle.normSq_nonneg $x))
   | _, _, _ => throwError "not ‖x‖₂²"
 
+/-- `⟪x, x⟫` is nonnegative. -/
+private theorem dotSelf_nonneg {n : ℕ} (x : Fin n → ℝ) : 0 ≤ x ⬝ᵥ x := normSq_nonneg x
+
+open Lean Meta Mathlib.Meta.Positivity Qq in
+/-- `positivity` knows that `⟪x, x⟫` is nonnegative, as gradients of `‖x‖₂²` write it. -/
+@[positivity dotProduct _ _]
+private meta def evalDotSelf : PositivityExt where eval {u α} _ pα? e :=
+  match pα? with | none => pure .none | some _ => do
+  match u, α with
+  | 0, ~q(ℝ) =>
+    let_expr dotProduct _ _ _ _ _ x y := e | throwError "not a dot product"
+    unless ← isDefEq x y do throwError "not ⟪x, x⟫"
+    let pf : Q(0 ≤ $e) ← mkAppM ``dotSelf_nonneg #[x]
+    pure (.nonnegative pf)
+  | _, _ => throwError "not ⟪x, x⟫"
+
 end Axle

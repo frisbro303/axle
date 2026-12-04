@@ -127,6 +127,40 @@ namespace Axle.Tests
 #guard_msgs in #eval do
   IO.println (repr (← gradMul.run (.fill 0) (.ofList [1, 2, 3, 4])))
 
+/-! ## Derivatives of derivatives -/
+
+/-- A Hessian times a vector: of `∑ i, exp (x i)` it is `exp (x i) * v i`. -/
+@[axle] def hvpExp (x v : ℝ^[3]) : ℝ^[3] := ∇ (fun x => ⟪∇ (fun x => ∑ i, Real.exp (x i)) x, v⟫) x
+
+/-- info: [1.000000, 2.000000, -3.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← hvpExp.run (.fill 0) (.ofList [1, 2, -3])))
+
+/-- The Hessian of least squares is `2 XᵀX`, here `[[4, 2], [2, 4]]`. -/
+@[axle] def hvpLsq (X : ℝ^[3, 2]) (y : ℝ^[3]) (w v : ℝ^[2]) : ℝ^[2] :=
+  ∇ (fun w => ⟪∇ (fun w => ‖X * w - y‖₂²) w, v⟫) w
+
+/-- info: [4.000000, 2.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← hvpLsq.run (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 2, 3]) (.ofList [5, 7])
+    (.ofList [1, 0])))
+
+/-- The Hessian of `√(‖x‖₂² + 1)` is `I / s - x xᵀ / s³`, with `s = 3` at `x = (2, 2)`, so along
+`(1, 0)` it is `(5/27, -4/27)`. -/
+@[axle] def hvpNorm (x v : ℝ^[2]) : ℝ^[2] :=
+  ∇ (fun x => ⟪∇ (fun x => Real.sqrt (‖x‖₂² + 1)) x, v⟫) x
+
+/-- info: [0.185185, -0.148148] -/
+#guard_msgs in #eval do
+  IO.println (repr (← hvpNorm.run (.ofList [2, 2]) (.ofList [1, 0])))
+
+/-- A third derivative: of `exp (x²)` it is `(12 x + 8 x³) exp (x²)`, at `1/2` `7 e^(1/4)`. -/
+@[axle] def third (x : ℝ) : ℝ := ∇ (fun x => ∇ (fun x => ∇ (fun x => Real.exp (x ^ 2)) x) x) x
+
+/-- info: [8.988178] -/
+#guard_msgs in #eval do
+  IO.println (repr (← third.run (.fill 0.5)))
+
 /-! ## Every primitive is run -/
 
 open Lean Meta
