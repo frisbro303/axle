@@ -7,8 +7,8 @@ that moves a million entries in and out, so the cost of calling XLA through PJRT
 
 open Axle
 
-@[jit] def tiny (x : ℝ^[2]) : ℝ^[2] := x + x
-@[jit] def big (x : ℝ^[1000000]) : ℝ^[1000000] := x + x
+@[axle] def tiny (x : ℝ^[2]) : ℝ^[2] := x + x
+@[axle] def big (x : ℝ^[1000000]) : ℝ^[1000000] := x + x
 
 def timeMany {s : Shape} (n : ℕ) (run : IO (Tensor s)) : IO Float := do
   let _ ← run
