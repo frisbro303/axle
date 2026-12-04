@@ -50,7 +50,7 @@ def sections : List (String × String × List Entry) :=
       [⟨``Axle.HasRev, none⟩, ⟨``Axle.HasRev.nabla, none⟩, ⟨``Axle.rev_id, none⟩,
        ⟨``Axle.rev_const, none⟩, ⟨``Axle.rev_add, none⟩, ⟨``Axle.rev_sub, none⟩,
        ⟨``Axle.rev_neg, none⟩, ⟨``Axle.rev_smul, none⟩, ⟨``Axle.rev_exp, none⟩,
-       ⟨``Axle.rev_sqrt, none⟩, ⟨``Axle.rev_abs, none⟩, ⟨``Axle.rev_sq, none⟩,
+       ⟨``Axle.rev_sqrt, none⟩, ⟨``Axle.rev_abs, none⟩, ⟨``Axle.rev_sq, none⟩, ⟨``Axle.rev_pow, none⟩,
        ⟨``Axle.rev_div, none⟩, ⟨``Axle.hasFDerivAt_entry, none⟩, ⟨``Axle.rev_apply, none⟩,
        ⟨``Axle.rev_pi, none⟩, ⟨``Axle.rev_sum, none⟩, ⟨``Axle.rev_dot, none⟩,
        ⟨``Axle.rev_mulVec, none⟩, ⟨``Axle.rev_mul, none⟩, ⟨``Axle.rev_transpose, none⟩]),

@@ -58,5 +58,5 @@ def Axle.Tests.beyondStandard : CoreM (Nat × List Name) := do
       bad := bad.push n
   return (count, bad.toList)
 
-/-- info: (19, []) -/
+/-- info: (24, []) -/
 #guard_msgs in #eval Axle.Tests.beyondStandard

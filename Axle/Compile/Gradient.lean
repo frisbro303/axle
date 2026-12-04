@@ -234,6 +234,16 @@ theorem rev_sq {f : W → ℝ} {x : W} {A : ℝ → W → W} (hf : HasRev f x A)
   refine ⟨(2 • f x ^ (2 - 1)) • L, hL.pow 2, fun v ct acc => ?_⟩
   simp only [hA, dot_real, smul_apply, smul_eq_mul, nsmul_eq_mul]; ring
 
+/-- The backward step of `f w ^ n`, for `n = m + 1`, is `f`'s with `ct · c · f x ^ m`, where `c` is
+`n` as a real number. -/
+theorem rev_pow {f : W → ℝ} {x : W} {A : ℝ → W → W} (n m : ℕ) (c : ℝ) (hn : n = m + 1)
+    (hc : (n : ℝ) = c) (hf : HasRev f x A) :
+    HasRev (fun w => f w ^ n) x (fun ct acc => A (ct * (c * f x ^ m)) acc) := by
+  obtain ⟨L, hL, hA⟩ := hf
+  refine ⟨(n • f x ^ (n - 1)) • L, hL.pow n, fun v ct acc => ?_⟩
+  subst hn hc
+  simp only [hA, dot_real, smul_apply, smul_eq_mul, nsmul_eq_mul, Nat.add_sub_cancel]; ring
+
 /-- The backward step of `f w / g w`, where `g x ≠ 0`: `f`'s with `ct / g x`, `g`'s with
 `-(ct · f x / g x ^ 2)`. -/
 theorem rev_div {f g : W → ℝ} {x : W} {A B : ℝ → W → W} (hf : HasRev f x A) (hg : HasRev g x B)

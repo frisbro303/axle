@@ -67,7 +67,35 @@ namespace Axle.Tests
 #guard_msgs in #eval do
   IO.println (repr (← tenth.run (ft := .f64) (.fill 3)))
 
+/-- A power, as `square` then `multiply`: `∑ i, x i ^ 3`. -/
+@[axle] def cube (x : ℝ^[3]) : ℝ := ∑ i, x i ^ 3
+
+/-- info: [20.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← cube.run (.ofList [1, -2, 3])))
+
+/-- Powers entry by entry. -/
+@[axle] def powers (x : ℝ^[3]) : ℝ^[3] := ⊞ i => (x i + 1) ^ 3
+
+/-- info: [1.000000, 8.000000, 0.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← powers.run (.ofList [0, 1, -1])))
+
 /-! ## Gradients -/
+
+/-- The power rule: `∇` of `∑ i, x i ^ 3` is `3 x i ^ 2`. -/
+@[axle] def gradCube (x : ℝ^[3]) : ℝ^[3] := ∇ (fun x => ∑ i, x i ^ 3) x
+
+/-- info: [3.000000, 12.000000, 27.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← gradCube.run (.ofList [1, -2, 3])))
+
+/-- The derivative of `x ^ 5 - 2 x ^ 4` is `5 x ^ 4 - 8 x ^ 3`, at `2` `16`. -/
+@[axle] def gradFifth (x : ℝ) : ℝ := ∇ (fun x => x ^ 5 - 2 * x ^ 4) x
+
+/-- info: [16.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← gradFifth.run (.fill 2)))
 
 /-- One step of gradient descent on least squares: `∇` of `‖X * w - y‖₂²` is `2 Xᵀ (X w - y)`. -/
 @[axle] def descend (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ^[2] :=
@@ -160,6 +188,13 @@ namespace Axle.Tests
 /-- info: [8.988178] -/
 #guard_msgs in #eval do
   IO.println (repr (← third.run (.fill 0.5)))
+
+/-- The second derivative of `x ^ 4` is `12 x ^ 2`, at `3` `108`. -/
+@[axle] def secondQuartic (x : ℝ) : ℝ := ∇ (fun x => ∇ (fun x => x ^ 4) x) x
+
+/-- info: [108.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← secondQuartic.run (.fill 3)))
 
 /-! ## Every primitive is run -/
 
