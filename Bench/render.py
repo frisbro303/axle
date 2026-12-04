@@ -25,10 +25,7 @@ PROGRAMS = [
     ("mulVec2048", "2048 × 2048 matrix times a vector"),
     ("defect", "`defect` of a 1024 × 256 matrix"),
     ("chain", "entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed"),
-    ("euler", "1000 steps of explicit Euler, 64 × 64"),
     ("lsqGrad", "gradient of a least-squares loss, 1024 × 256"),
-    ("mlpGrad", "gradient of a two-layer network, 256 × 64"),
-    ("deepGrad", "gradient of eight layers with shared weights, 64 × 64"),
 ]
 
 
@@ -113,7 +110,7 @@ def main():
 
     text = f'''# Performance
 
-Axle, NumPy and JAX on the same eight programs and inputs, in `f32` on the CPU, measured on one
+Axle, NumPy and JAX on the same {len(PROGRAMS)} programs and inputs, in `f32` on the CPU, measured on one
 machine with `Bench/run.sh`, on {machine}, at commit `{commit}` ({date}), with NumPy {versions["numpy"]}
 and JAX {versions["jax"]}. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
 

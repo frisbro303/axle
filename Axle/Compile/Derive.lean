@@ -9,7 +9,8 @@ The term is the backward step of `f`, built operation by operation from the rule
 operation to be differentiable (`Real.sqrt x`, `|x|` and `x / y` need `x ≠ 0` and `y ≠ 0`),
 `positivity` proves it. Sums of tensors in the result are written entry by entry
 (`Finset.sum_fn`), and dot products as sums of products (`dot_real`, `dot_pi`, `dot_matrix`), as
-the reader reads them. -/
+the reader reads them, and additions of `0` and multiplications by `1` are removed, so that they
+are not computed. -/
 
 namespace Axle.Compile
 
@@ -123,7 +124,10 @@ def gradients (t : Expr) : MetaM (Expr × Option Expr) := do
     zeta := false, zetaDelta := false, beta := true, eta := true, proj := false, iota := false,
     decide := false, arith := false, autoUnfold := false }
   let ctx ← Simp.mkContext (config := config)
-    (simpTheorems := #[← [``Finset.sum_fn, ``dot_real, ``dot_pi, ``dot_matrix].foldlM
+    (simpTheorems := #[← [``Finset.sum_fn, ``dot_real, ``dot_pi, ``dot_matrix, ``zero_add,
+        ``add_zero, ``sub_zero, ``zero_sub, ``neg_zero, ``neg_neg, ``one_mul, ``mul_one,
+        ``zero_mul, ``mul_zero, ``one_smul, ``zero_smul, ``smul_zero, ``neg_mul, ``mul_neg,
+        ``Finset.sum_const_zero].foldlM
       (fun (st : SimpTheorems) n => st.addConst n) {}])
     (congrTheorems := ← getSimpCongrTheorems)
   let post : Simp.Simproc := fun e => do

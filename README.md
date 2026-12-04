@@ -37,22 +37,17 @@ and proven to compute Mathlib's gradient. Running needs no proofs.
 
 <!-- performance: written by Bench/render.py -->
 Median milliseconds per call over 10 rounds, in `f32` on the CPU, measured with
-`Bench/run.sh` on Apple M5, at commit `f712226a49e3` (2026-12-02), with NumPy 2.5.5 and JAX 0.12.1.
+`Bench/run.sh` on Apple M5, at commit `7bcff3dbb0f7` (2026-12-04), with NumPy 2.5.5 and JAX 0.12.1.
 [The documentation](https://frisbro303.github.io/axle/performance.html) also has the first call.
 
 | Program | NumPy | JAX | Axle |
 |---|---|---|---|
-| 512 × 512 matrix product | 0.170 | 0.204 | 0.196 |
-| 2048 × 2048 matrix times a vector | 0.123 | 0.105 | 0.091 |
-| `defect` of a 1024 × 256 matrix | 0.113 | 0.181 | 0.170 |
-| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.685 | 0.222 | 0.215 |
-| 1000 steps of explicit Euler, 64 × 64 | 1.220 | 0.134 | 0.136 |
-| gradient of a least-squares loss, 1024 × 256 | 0.025 | 0.044 | 0.032 |
-| gradient of a two-layer network, 256 × 64 | 0.041 | 0.057 | 0.045 |
-| gradient of eight layers with shared weights, 64 × 64 | 0.047 | 0.020 | 0.013 |
+| 512 × 512 matrix product | 0.181 | 0.204 | 0.198 |
+| 2048 × 2048 matrix times a vector | 0.108 | 0.104 | 0.092 |
+| `defect` of a 1024 × 256 matrix | 0.113 | 0.181 | 0.169 |
+| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.659 | 0.218 | 0.220 |
+| gradient of a least-squares loss, 1024 × 256 | 0.028 | 0.047 | 0.043 |
 <!-- end of performance -->
-
-These numbers are from the compiler Axle had before `@[axle]`.
 
 ## What is trusted
 

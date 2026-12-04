@@ -6,8 +6,7 @@ import Axle
 object per function: the time of the first call (which includes compiling), the median time of
 later calls, and a checksum of the result. `Bench/bench.py` runs the same functions, on the same
 inputs, with NumPy and JAX, and `Bench/render.py` turns both into the documentation's page on
-performance. `euler`, a loop, and `mlpGrad` and `deepGrad`, gradients through entries of whole
-matrices, are not compiled by `@[axle]` yet, so only Python runs them. Inputs are deterministic: entry `k` of an input with seed `c` is
+performance. Inputs are deterministic: entry `k` of an input with seed `c` is
 `((7k + c) mod 11 - 5) / d`. -/
 
 open Axle

@@ -45,11 +45,6 @@ def np_chain(x):
     return np.sum(np.exp(x) * np.sqrt(np.abs(x)) + x)
 
 
-def np_euler(m, x0):
-    x = x0
-    for _ in range(1000):
-        x = x + np.float32(0.01) * (m @ x)
-    return x
 
 
 def jx_defect(x):
@@ -61,34 +56,14 @@ def jx_chain(x):
     return jnp.sum(jnp.exp(x) * jnp.sqrt(jnp.abs(x)) + x)
 
 
-def jx_euler(m, x0):
-    return jax.lax.fori_loop(0, 1000, lambda _, x: x + jnp.float32(0.01) * (m @ x), x0)
 
 
 def np_lsqgrad(x, w, y):
     return 2 * x.T @ (x @ w - y)
 
 
-def np_mlpgrad(x, w, v, y):
-    z = x @ w
-    h = np.sqrt(z * z + 1)
-    r = h @ v - x @ y
-    return x.T @ ((2 * r) @ v.T * z / h)
 
 
-def np_deepgrad(w, x):
-    hs, zs = [x], []
-    for _ in range(8):
-        z = w @ hs[-1]
-        zs.append(z)
-        hs.append(np.sqrt(z * z + 1))
-    g = np.ones_like(x)
-    dw = np.zeros_like(w)
-    for k in reversed(range(8)):
-        dz = g * zs[k] / hs[k + 1]
-        dw += np.outer(dz, hs[k])
-        g = w.T @ dz
-    return dw
 
 
 def jx_lsq(w, x, y):
@@ -96,18 +71,8 @@ def jx_lsq(w, x, y):
     return jnp.sum(r * r)
 
 
-def jx_mlp(w, x, v, y):
-    z = x @ w
-    r = jnp.sqrt(z * z + 1) @ v - x @ y
-    return jnp.sum(r * r)
 
 
-def jx_deep(w, x):
-    h = x
-    for _ in range(8):
-        z = w @ h
-        h = jnp.sqrt(z * z + 1)
-    return jnp.sum(h)
 
 
 PROGRAMS = {
@@ -117,13 +82,8 @@ PROGRAMS = {
                    [((2048, 2048), 3, 8), ((2048,), 4, 8)]),
     "defect": (np_defect, jx_defect, [((1024, 256), 5, 16)]),
     "chain": (np_chain, jx_chain, [((1000000,), 6, 8)]),
-    "euler": (np_euler, jx_euler, [((64, 64), 7, 512), ((64,), 8, 8)]),
     "lsqGrad": (np_lsqgrad, lambda x, w, y: jax.grad(jx_lsq)(w, x, y),
                 [((1024, 256), 9, 64), ((256,), 10, 8), ((1024,), 11, 8)]),
-    "mlpGrad": (np_mlpgrad, lambda x, w, v, y: jax.grad(jx_mlp)(w, x, v, y),
-                [((256, 64), 12, 8), ((64, 64), 13, 64), ((64, 64), 14, 64), ((64, 64), 15, 64)]),
-    "deepGrad": (np_deepgrad, lambda w, x: jax.grad(jx_deep)(w, x),
-                 [((64, 64), 16, 256), ((64,), 17, 8)]),
 }
 
 
