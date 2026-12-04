@@ -388,66 +388,51 @@ info: func.func @main(%arg0: tensor<3xf32>) -> (tensor<3xf32>) {
 
 /--
 info: func.func @main(%arg0: tensor<3xf32>) -> (tensor<3xf32>) {
-  %0 = stablehlo.constant dense<0x00000000> : tensor<3xf32>
-  %1 = stablehlo.broadcast_in_dim %0, dims = [1] : (tensor<3xf32>) -> tensor<3x3xf32>
-  %2 = stablehlo.transpose %1, dims = [1, 0] : (tensor<3x3xf32>) -> tensor<3x3xf32>
-  %3 = stablehlo.constant dense<[[0x3f800000, 0x00000000, 0x00000000], [0x00000000, 0x3f800000, 0x00000000], [0x00000000, 0x00000000, 0x3f800000]]> : tensor<3x3xf32>
-  %4 = stablehlo.constant dense<0x3f800000> : tensor<f32>
-  %5 = stablehlo.broadcast_in_dim %4, dims = [] : (tensor<f32>) -> tensor<3xf32>
-  %6 = stablehlo.broadcast_in_dim %5, dims = [1] : (tensor<3xf32>) -> tensor<3x3xf32>
-  %7 = stablehlo.constant dense<0x40400000> : tensor<f32>
-  %8 = stablehlo.broadcast_in_dim %7, dims = [] : (tensor<f32>) -> tensor<3xf32>
-  %9 = stablehlo.broadcast_in_dim %8, dims = [1] : (tensor<3xf32>) -> tensor<3x3xf32>
-  %10 = stablehlo.broadcast_in_dim %arg0, dims = [1] : (tensor<3xf32>) -> tensor<3x3xf32>
-  %11 = stablehlo.multiply %10, %10 : tensor<3x3xf32>
-  %12 = stablehlo.multiply %9, %11 : tensor<3x3xf32>
-  %13 = stablehlo.multiply %6, %12 : tensor<3x3xf32>
-  %14 = stablehlo.multiply %3, %13 : tensor<3x3xf32>
-  %15 = stablehlo.add %2, %14 : tensor<3x3xf32>
-  %16 = stablehlo.constant dense<0x3f800000> : tensor<3xf32>
-  %17 = stablehlo.dot_general %15, %16, contracting_dims = [1] x [0] : (tensor<3x3xf32>, tensor<3xf32>) -> tensor<3xf32>
-  %18 = stablehlo.add %0, %17 : tensor<3xf32>
-  return %18 : tensor<3xf32>
+  %0 = stablehlo.constant dense<[[0x3f800000, 0x00000000, 0x00000000], [0x00000000, 0x3f800000, 0x00000000], [0x00000000, 0x00000000, 0x3f800000]]> : tensor<3x3xf32>
+  %1 = stablehlo.constant dense<0x40400000> : tensor<f32>
+  %2 = stablehlo.broadcast_in_dim %1, dims = [] : (tensor<f32>) -> tensor<3xf32>
+  %3 = stablehlo.broadcast_in_dim %2, dims = [1] : (tensor<3xf32>) -> tensor<3x3xf32>
+  %4 = stablehlo.broadcast_in_dim %arg0, dims = [1] : (tensor<3xf32>) -> tensor<3x3xf32>
+  %5 = stablehlo.multiply %4, %4 : tensor<3x3xf32>
+  %6 = stablehlo.multiply %3, %5 : tensor<3x3xf32>
+  %7 = stablehlo.multiply %0, %6 : tensor<3x3xf32>
+  %8 = stablehlo.constant dense<0x3f800000> : tensor<3xf32>
+  %9 = stablehlo.dot_general %7, %8, contracting_dims = [1] x [0] : (tensor<3x3xf32>, tensor<3xf32>) -> tensor<3xf32>
+  return %9 : tensor<3xf32>
 }
 -/
 #guard_msgs in #eval printed ``Axle.Tests.gradCube
 
 /--
 info: func.func @main(%arg0: tensor<f32>) -> (tensor<f32>) {
-  %0 = stablehlo.constant dense<0x00000000> : tensor<f32>
-  %1 = stablehlo.constant dense<0x3f800000> : tensor<f32>
-  %2 = stablehlo.constant dense<0x40a00000> : tensor<f32>
-  %3 = stablehlo.multiply %arg0, %arg0 : tensor<f32>
-  %4 = stablehlo.multiply %3, %arg0 : tensor<f32>
-  %5 = stablehlo.multiply %4, %arg0 : tensor<f32>
-  %6 = stablehlo.multiply %2, %5 : tensor<f32>
-  %7 = stablehlo.multiply %1, %6 : tensor<f32>
-  %8 = stablehlo.add %0, %7 : tensor<f32>
-  %9 = stablehlo.constant dense<0x40000000> : tensor<f32>
-  %10 = stablehlo.negate %1 : tensor<f32>
-  %11 = stablehlo.multiply %9, %10 : tensor<f32>
-  %12 = stablehlo.constant dense<0x40800000> : tensor<f32>
-  %13 = stablehlo.multiply %12, %4 : tensor<f32>
-  %14 = stablehlo.multiply %11, %13 : tensor<f32>
-  %15 = stablehlo.add %8, %14 : tensor<f32>
-  return %15 : tensor<f32>
+  %0 = stablehlo.constant dense<0x40a00000> : tensor<f32>
+  %1 = stablehlo.multiply %arg0, %arg0 : tensor<f32>
+  %2 = stablehlo.multiply %1, %arg0 : tensor<f32>
+  %3 = stablehlo.multiply %2, %arg0 : tensor<f32>
+  %4 = stablehlo.multiply %0, %3 : tensor<f32>
+  %5 = stablehlo.constant dense<0x40000000> : tensor<f32>
+  %6 = stablehlo.constant dense<0x3f800000> : tensor<f32>
+  %7 = stablehlo.negate %6 : tensor<f32>
+  %8 = stablehlo.multiply %5, %7 : tensor<f32>
+  %9 = stablehlo.constant dense<0x40800000> : tensor<f32>
+  %10 = stablehlo.multiply %9, %2 : tensor<f32>
+  %11 = stablehlo.multiply %8, %10 : tensor<f32>
+  %12 = stablehlo.add %4, %11 : tensor<f32>
+  return %12 : tensor<f32>
 }
 -/
 #guard_msgs in #eval printed ``Axle.Tests.gradFifth
 
 /--
 info: func.func @main(%arg0: tensor<f32>) -> (tensor<f32>) {
-  %0 = stablehlo.constant dense<0x00000000> : tensor<f32>
-  %1 = stablehlo.constant dense<0x40800000> : tensor<f32>
-  %2 = stablehlo.constant dense<0x3f800000> : tensor<f32>
-  %3 = stablehlo.multiply %2, %2 : tensor<f32>
-  %4 = stablehlo.multiply %1, %3 : tensor<f32>
-  %5 = stablehlo.constant dense<0x40400000> : tensor<f32>
-  %6 = stablehlo.multiply %arg0, %arg0 : tensor<f32>
-  %7 = stablehlo.multiply %5, %6 : tensor<f32>
-  %8 = stablehlo.multiply %4, %7 : tensor<f32>
-  %9 = stablehlo.add %0, %8 : tensor<f32>
-  return %9 : tensor<f32>
+  %0 = stablehlo.constant dense<0x40800000> : tensor<f32>
+  %1 = stablehlo.constant dense<0x3f800000> : tensor<f32>
+  %2 = stablehlo.multiply %0, %1 : tensor<f32>
+  %3 = stablehlo.constant dense<0x40400000> : tensor<f32>
+  %4 = stablehlo.multiply %arg0, %arg0 : tensor<f32>
+  %5 = stablehlo.multiply %3, %4 : tensor<f32>
+  %6 = stablehlo.multiply %2, %5 : tensor<f32>
+  return %6 : tensor<f32>
 }
 -/
 #guard_msgs in #eval printed ``Axle.Tests.secondQuartic
