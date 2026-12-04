@@ -2,7 +2,8 @@
 
 Axle, NumPy and JAX on the same eight programs and inputs, in `f32` on the CPU, measured on one
 machine with `Bench/run.sh`, on Apple M5, at commit `f712226a49e3` (2026-12-02), with NumPy 2.5.5
-and JAX 0.12.1. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
+and JAX 0.12.1. The programs are in `Bench/Main.lean` and `Bench/bench.py`. These numbers are from the compiler Axle had before
+`@[axle]`, and are measured again once the benchmarks are ported.
 
 Each call starts and ends with arrays in host memory, so JAX's and Axle's times include moving data
 to XLA and back. NumPy runs each operation in turn, without a compiler, and its gradients are

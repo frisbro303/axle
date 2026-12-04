@@ -13,10 +13,9 @@ source text, so they see exactly what Lean elaborated:
 * **Escape hatches.** No such declaration is an `axiom`, an `opaque` constant (which `partial`
   definitions are), `unsafe`, `@[extern]` or `@[implemented_by]`. These are the ways to give Lean a
   value or an implementation it does not check, and only the runtime, `Axle/Trusted/Runtime/`, may
-  use them, with one exception: `StableHLO.exec`, the opaque name of what XLA computes, about which
-  Axle assumes nothing but the hypothesis `XlaComputes` its theorems take. The model of StableHLO, its meaning and the printer are trusted to match StableHLO, but
-  they are ordinary Lean definitions and are checked like the rest. The one exception is the
-  `ctorIdx` function Lean itself generates for every inductive type.
+  use them. The primitives and the lowering are trusted to match StableHLO, but they are ordinary
+  Lean definitions and are checked like the rest. The one exception is the `ctorIdx` function Lean
+  itself generates for every inductive type.
 
 That Lean's kernel accepted every declaration, and nothing was added to the environment without
 it, is checked by replaying them through the kernel: `lake env leanchecker Axle`. -/
@@ -40,8 +39,6 @@ def standardAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 def moduleOf? (env : Environment) (n : Name) : Option Name :=
   (env.getModuleIdxFor? n).map fun i => env.header.moduleNames[i.toNat]!
 
-/-- The one opaque constant outside the runtime: what XLA computes (`Axle/Trusted/Xla.lean`). -/
-def opaqueAllowed : List Name := [`Axle.StableHLO.exec]
 
 /-- Declarations of `Axle`'s modules outside `Axle.Trusted.Runtime`. -/
 def checkedDecls (env : Environment) : Array Name :=
@@ -65,7 +62,7 @@ def escapes (env : Environment) (n : Name) : List String :=
   if isGeneratedCtorIdx env n then [] else
   let kind := match env.find? n with
     | some (.axiomInfo _) => ["is an axiom"]
-    | some (.opaqueInfo _) => if opaqueAllowed.contains n then [] else ["is opaque"]
+    | some (.opaqueInfo _) => ["is opaque"]
     | _ => []
   let unsafeFlag := if (env.find? n).any (·.isUnsafe) then ["is unsafe"] else []
   let extern := if isExtern env n then ["is @[extern]"] else []
@@ -139,9 +136,10 @@ end Axle.Tests
 
 /-! ## What Axle assumes
 
-Axle declares no axioms. What it assumes of XLA is a hypothesis, `XlaComputes`, about one opaque
-constant, `StableHLO.exec`, and the check above finds any other axiom or opaque constant. The
-hypothesis itself is pinned in `Tests/Statements.lean`. -/
+Axle declares no axioms and no opaque constants, which the check above finds. What it assumes, that
+each primitive lowers to a StableHLO operation that computes it, is about the metaprogram
+`Axle/Trusted/Lower.lean`, outside Lean's logic, and is tested by running every primitive on XLA
+(`Tests/Run.lean`). -/
 
 /-! ## The trusted base states what it assumes
 

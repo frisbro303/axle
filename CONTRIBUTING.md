@@ -11,8 +11,8 @@ and how to change each on purpose.
   Lean's checks, and commit messages. CI checks them again, compiles the documentation's examples,
   and checks the reference is complete.
 - `main` is protected. A pull request merges once every check passes and a code owner approves.
-- Documentation is docstrings and the Typst pages in `docs/`, built with
-  [tdg](https://github.com/frisbro303/tdg). Diagrams are Typst too, in `docs/diagrams`.
+- Documentation is docstrings and the pages in `docs/src/`, built with mdBook by `docs/build.sh`.
+  Diagrams are Typst, in `docs/diagrams`.
 
 ## Declaring changes
 
@@ -31,37 +31,37 @@ output needs a declared reason.
 ## The trusted base
 
 `Axle/Trusted/` is reviewed against the
-[StableHLO specification](https://openxla.org/stablehlo/spec), not proven. It holds the typed model
-of StableHLO, its primitives, the printer, the hypothesis `XlaComputes` and the runtime. Keep it small. Most new
-functionality compiles to existing operations and touches neither the trusted base nor the compiler.
+[StableHLO specification](https://openxla.org/stablehlo/spec), not proven. It holds the primitives,
+StableHLO's operations as Mathlib definitions, the printer, and the runtime. Keep it small. Most new
+functionality is written with existing primitives and touches neither the trusted base nor the
+printer.
 
-## Adding a construct to `@[jit]`
+## Adding a construct to `@[axle]`
 
-`@[jit]` compiles a term by one rule per construct (`Axle/Reify/Structural.lean` for whole tensors,
-`Axle/Reify/Indexed.lean` under index variables), each with a lemma (`Axle/Reify/Rules.lean`). For a construct existing operations compute, such as `Real.cosh x`, follow these steps.
+`@[axle]` reads a function as a term of primitives that is equal to it by definition, one case of
+`readT` per construct (`Axle/Compile/Read.lean`). For a construct existing primitives compute, such
+as `Real.cosh x`, follow these steps.
 
-1. Prove the lemma that the expression the rule builds, viewed as Mathlib's types, is the construct.
-2. Add the rule, a function given the reifier's recursive calls (`Rec`), and call it from
-   `Axle/Reify/Reify.lean`. It must be decided by the shape of the term, without search.
-3. Add a function using it to `Tests/Jit.lean`, run on XLA, and a row to `docs/src/functions.md`.
+1. Add its case to `readT`, building the primitives that compute it. It must be decided by the shape
+   of the term, without search.
+2. For `∇`, add a rule `rev_…` to `Axle/Compile/Gradient.lean`, proven from Mathlib's derivatives,
+   and its case to `rev` (`Axle/Compile/Derive.lean`).
+3. Add a function using it to `Tests/Run.lean`, run on XLA with its result checked, and a row to
+   `docs/src/functions.md`.
 
-The kernel checks what the reifier assembles, so a wrong rule fails rather than miscompiles.
+The kernel checks that the term read is the function, so a wrong case fails rather than
+miscompiles.
 
-## Adding an operation
+## Adding a primitive
 
-When StableHLO has something existing operations cannot express, or express fast, follow these steps.
+When StableHLO has something existing primitives cannot express, or express fast, follow these
+steps. Each is a `Trusted:` change.
 
-1. Add the constructor to `FOp` (`Axle/Program/Expr.lean`), with its meaning in `FOp.meaning`.
-2. Give its StableHLO in `FOp.emit` and prove its case of `FOp.emit_spec`, usually `op1_spec`.
-3. If the model lacks the StableHLO operation, add it to `StableHLO.Op` with its primitive in
-   `Op.meaning`, reviewed against its section of the specification, and its text. This is a
-   `Trusted:` change.
-4. Give its backward pass in `back` and prove its case, or leave it out of `Supported`.
-5. Add a golden test to `Tests/Ops.lean`, run the operation on XLA in `Tests/Run.lean`, with its
-   result checked, and add its clause to `opF` and generated cases to `Tests/Differential.lean`.
-   The build fails until every primitive is printed, run and compared.
-
-Each `match` is total, so the build fails until every part is given.
+1. Define it in `Axle/Trusted/Primitives.lean`, on `View s`, as the specification describes the
+   operation over the real numbers, with a docstring naming the operation.
+2. Give its StableHLO in `lower` (`Axle/Trusted/Lower.lean`).
+3. Run it on XLA in `Tests/Run.lean`, with its result checked, and add the golden text of its
+   function to `Tests/Ops.lean`. The build fails until every primitive is run.
 
 ## LLMs and coding agents
 

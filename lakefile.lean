@@ -168,7 +168,8 @@ input_dir benchSources where
   path := "Bench"
   text := true
 
-/-- Golden tests of the printed StableHLO, runs on XLA, and the trust checks (`lake build Tests`). -/
+/-- Runs on XLA, golden tests of the printed StableHLO, the pinned statements, and the checks
+(`lake build Tests`). -/
 lean_lib Tests where
   globs := #[.submodules `Tests]
   needs := #[axleSources, testSources, benchSources]

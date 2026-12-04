@@ -1,226 +1,166 @@
-import Tests.Check
-import Tests.Ops
+import Axle
 
-/-! # Running programs on XLA
+/-! # Running on XLA
 
-Runs the programs of `Tests.Ops` through PJRT, in `f32` and `f64`, and checks their results: the
-runtime, independently of `@[jit]`, whose functions `Tests.Jit` runs. It uses the CPU plugin the
-build fetches (or the one `AXLE_PJRT_PLUGIN` names), so it needs no setup. Every input is a small
-integer or a short binary fraction, so most results are exact; the `f64` runs check results that
-`f32` would round. -/
+Functions marked `@[axle]`, run on XLA through PJRT, with their results checked against what the
+function computes, worked out by hand. Together they use every primitive
+(`Axle/Trusted/Primitives.lean`), which the build checks (`unused`), so this tests the assumption
+that each lowers to a StableHLO operation that computes it. Every input and result is a small
+integer or a short binary fraction, or is rounded to six digits, so the results are exact. -/
 
-open Axle Axle.Tests
-
-/-- info: [13.000000, 27.000000] -/
-#guard_msgs in #eval do
-  IO.println (repr (← affine.run (.ofList [1, 2, 3, 4]) (.ofList [1, 1]) (.ofList [10, 20])))
-
-/-- info: [3.100000, 7.200000] -/
-#guard_msgs in #eval do
-  IO.println (repr (← affine.run (ft := .f64) (.ofList [1, 2, 3, 4]) (.ofList [1, 1])
-    (.ofList [0.1, 0.2])))
-
-/-- info: [9.000000, 12.000000] -/
-#guard_msgs in #eval do
-  IO.println (repr (← rowSum.run (.ofList [1, 2, 3, 4, 5, 6])))
-
-/-- info: [15.000000] -/
-#guard_msgs in #eval do
-  IO.println (repr (← runningSum.run (.ofList [1, 2, 3, 4, 5]) (.ofList [0])))
-
-/-- info: [112.000000] -/
-#guard_msgs in #eval do
-  IO.println (repr (← shared.run (.ofList [1, 2, 3])))
-
-/-! Operations that compile to several StableHLO operations, or to constants. -/
-
-/-- info: [[1.000000, 0.000000], [0.000000, 1.000000]] -/
-#guard_msgs in #eval do IO.println (repr (← opEye.run (ft := .f32)))
-
-/-- info: [0.500000, 0.500000] -/
-#guard_msgs in #eval do IO.println (repr (← opConst.run (ft := .f32)))
-
-/-- info: [2.000000, 6.000000] -/
-#guard_msgs in #eval do IO.println (repr (← opScale.run (.ofList [2]) (.ofList [1, 3])))
-
-/-- info: [21.000000] -/
-#guard_msgs in #eval do IO.println (repr (← opSum.run (.ofList [1, 2, 3, 4, 5, 6])))
-
-/-- info: [[1.000000, 4.000000], [2.000000, 5.000000], [3.000000, 6.000000]] -/
-#guard_msgs in #eval do IO.println (repr (← opTranspose.run (.ofList [1, 2, 3, 4, 5, 6])))
-
-/-- info: [1.000000, 2.000000, 3.000000, 4.000000, 5.000000, 6.000000] -/
-#guard_msgs in #eval do IO.println (repr (← opReshape.run (.ofList [1, 2, 3, 4, 5, 6])))
-
-/-- info: [0.500000, 4.000000] -/
-#guard_msgs in #eval do IO.println (repr (← opDiv.run (.ofList [1, 8]) (.ofList [2, 2])))
-
-/-! Each entrywise function, alone. -/
-
-/-- info: [-1.000000, 2.000000] -/
-#guard_msgs in #eval do IO.println (repr (← opNeg.run (.ofList [1, -2])))
-
-/-- info: [1.000000, 2.000000] -/
-#guard_msgs in #eval do IO.println (repr (← opAbs.run (.ofList [-1, 2])))
-
-/-- info: [2.000000, 3.000000] -/
-#guard_msgs in #eval do IO.println (repr (← opSqrt.run (.ofList [4, 9])))
-
-/-- info: [1.000000, 2.718282] -/
-#guard_msgs in #eval do IO.println (repr (← opExp.run (.ofList [0, 1])))
-
-/-- info: [-1.000000, 1.000000] -/
-#guard_msgs in #eval do IO.println (repr (← opSign.run (.ofList [-3, 2])))
-
-/-- info: [-2.000000, 3.000000] -/
-#guard_msgs in #eval do IO.println (repr (← opSub.run (.ofList [1, 5]) (.ofList [3, 2])))
-
-/-- info: [3.000000, -8.000000] -/
-#guard_msgs in #eval do IO.println (repr (← opMul.run (.ofList [1, 4]) (.ofList [3, -2])))
-
-/-! The same program in `f32` and `f64`: `1/3` is the nearest float of each type. -/
-
-def third : Program [] [[2]] := .one (.cst [2] (1 / 3))
-
-#eval do
-  let r : Tensor [2] .f32 ← third.run
-  expect "1/3 in f32" (r.toList == [((1 : Float) / 3).toFloat32.toFloat, ((1 : Float) / 3).toFloat32.toFloat])
-
-#eval do
-  let r : Tensor [2] .f64 ← third.run
-  expect "1/3 in f64" (r.toList == [(1 : Float) / 3, (1 : Float) / 3])
-
-/-! `rowSum` on random inputs agrees with the same sum computed in Lean, in both float types. -/
-
-#eval do
-  let X : Tensor [3, 2] := random [3, 2] 1
-  let r ← rowSum.run X
-  let expected := (List.finRange 2).map fun j =>
-    X.get (0, j, ()) + X.get (1, j, ()) + X.get (2, j, ())
-  expect "rowSum f32" (maxAbsDiff r.toList (expected.map Float32.toFloat) < 1e-5)
-
-#eval do
-  let X : Tensor [3, 2] .f64 := random [3, 2] 1
-  let r ← rowSum.run X
-  let expected := (List.finRange 2).map fun j =>
-    X.get (0, j, ()) + X.get (1, j, ()) + X.get (2, j, ())
-  expect "rowSum f64" (maxAbsDiff r.toList expected < 1e-12)
-
-/-! Results stay with XLA: they are read in place, and passed to the next program without
-copying, alone or together with tensors from the host. -/
-
-def twice : Program [[3], [3]] [[3]] := .one (.bin .add v0 v1)
-
-#eval do
-  let x : Tensor [3] := .ofList [1, 2, 3]
-  let f := twice.run
-  let y ← f x x
-  let z ← f y y
-  let w ← f z x
-  expect "results as inputs" (y.toList == [2, 4, 6] && z.toList == [4, 8, 12] &&
-    w.toList == [5, 10, 15])
-  expect "a result read twice" (w.toList == w.toList)
-
-#eval do
-  let x : Tensor [3] .f64 := .ofList [0.1, 0.2, 0.3]
-  let f := twice.run
-  let y ← f x x
-  let z ← f y x
-  expect "f64 results as inputs" (z.toList == [0.1 + 0.1 + 0.1, 0.2 + 0.2 + 0.2, 0.3 + 0.3 + 0.3])
-
-def doubleBig : Program [[1000000]] [[1000000]] := .one (.bin .add v0 v0)
-
-#eval do
-  let x : Tensor [1000000] := .ofFn fun i => ((Index.equivFin _ i).val % 7 : ℕ).toFloat32
-  let f := doubleBig.run
-  let y ← f x
-  let z ← f y
-  let ok := (List.range 1000).all fun k =>
-    let i := (k * 997) % 1000000
-    z.get ((Index.equivFin [1000000]).symm ⟨i, by simp [Shape.size]; omega⟩) ==
-      4 * (i % 7 : ℕ).toFloat32
-  expect "a million entries, twice" ok
-
-/-! Batched operations agree with the same computation in Lean, entry by entry. -/
-
-#eval do
-  let a : Tensor [5, 2, 3] .f64 := random [5, 2, 3] 3
-  let b : Tensor [5, 3, 4] .f64 := random [5, 3, 4] 4
-  let r ← opBatchMatmul.run a b
-  let expected := (List.finRange 5).flatMap fun p => (List.finRange 2).flatMap fun i =>
-    (List.finRange 4).map fun j => (List.finRange 3).foldl (fun acc k =>
-      acc + a.get (p, i, k, ()) * b.get (p, k, j, ())) 0
-  expect "batched matrix product" (maxAbsDiff r.toList expected < 1e-12)
-
-#eval do
-  let a : Tensor [3, 2] .f64 := random [3, 2] 6
-  let b : Tensor [3, 4] .f64 := random [3, 4] 7
-  let r ← opMatmulTN.run a b
-  let expected := (List.finRange 2).flatMap fun i => (List.finRange 4).map fun j =>
-    (List.finRange 3).foldl (fun acc k => acc + a.get (k, i, ()) * b.get (k, j, ())) 0
-  expect "a transposed matrix times a matrix" (maxAbsDiff r.toList expected < 1e-12)
-
-#eval do
-  let a : Tensor [2, 3] .f64 := random [2, 3] 8
-  let b : Tensor [4, 3] .f64 := random [4, 3] 9
-  let r ← opMatmulNT.run a b
-  let expected := (List.finRange 2).flatMap fun i => (List.finRange 4).map fun j =>
-    (List.finRange 3).foldl (fun acc k => acc + a.get (i, k, ()) * b.get (j, k, ())) 0
-  expect "a matrix times a transposed matrix" (maxAbsDiff r.toList expected < 1e-12)
-
-#eval do
-  let a : Tensor [5, 3, 2] .f64 := random [5, 3, 2] 10
-  let b : Tensor [5, 4, 3] .f64 := random [5, 4, 3] 11
-  let r ← opBatchMatmulTT.run a b
-  let expected := (List.finRange 5).flatMap fun p => (List.finRange 2).flatMap fun i =>
-    (List.finRange 4).map fun j => (List.finRange 3).foldl (fun acc k =>
-      acc + a.get (p, k, i, ()) * b.get (p, j, k, ())) 0
-  expect "batched transposed matrix products" (maxAbsDiff r.toList expected < 1e-12)
-
-#eval do
-  let a : Tensor [5, 2, 3] .f64 := random [5, 2, 3] 5
-  let r ← opBatchTranspose.run a
-  let expected := (List.finRange 5).flatMap fun p => (List.finRange 3).flatMap fun i =>
-    (List.finRange 2).map fun j => a.get (p, j, i, ())
-  expect "batched transpose" (r.toList == expected)
-
-/-! ## Every primitive is run
-
-What Axle assumes, `XlaComputes`, is that XLA computes each primitive, in order, and loops step by
-step. Each primitive is evidenced by a run whose result is checked above, and loops by one with a
-loop. The build fails if a primitive, or loops, has no checked run. -/
+open Axle
+open scoped Matrix
 
 namespace Axle.Tests
 
-open StableHLO
+/-- A matrix times a vector, minus a vector, squared: `mulVec`, `subtract`, `dot`. -/
+@[axle] def loss (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ := ‖X * w - y‖₂²
 
-/-- Whether a StableHLO program has a loop. -/
-def hasLoop {Γ : Scope} {r : List TensorType} : Prog Γ r → Bool
-  | .ret _ => false
-  | .op _ _ body => hasLoop body
-  | .loop .. => true
+/-- info: [5.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← loss.run (.ofList [1, 0, 0, 1, 1, 1]) (.ofList [1, 2]) (.ofList [1, 1, 1])))
 
-/-- What a program run above exercises: its operations, compiled, and `"while"` if it loops. -/
-def runKinds {ins outs : List Shape} (P : Program ins outs) : List String :=
-  match P.compile .f32 with
-  | some p => progKinds p ++ (if hasLoop p then ["while"] else []) ++ ["run"]
-  | none => []
+/-- How far columns are from orthonormal: `transpose`, `matmul`, `eye`, `square`, `reduce`. -/
+@[axle] def defect (X : ℝ^[4, 3]) : ℝ := ∑ i, ∑ j, (Xᵀ * X - 1)[i, j] ^ 2
 
-/-- Every program whose results are checked above. -/
-def checkedRuns : List String :=
-  [runKinds affine, runKinds opNeg, runKinds opAbs, runKinds opSqrt, runKinds opExp,
-    runKinds opSign, runKinds opSub, runKinds opMul, runKinds opDiv, runKinds opScale,
-    runKinds opBatchMatmul, runKinds opMatmulTN, runKinds opMatmulNT, runKinds opBatchMatmulTT,
-    runKinds opTranspose, runKinds opBatchTranspose, runKinds opSum,
-    runKinds opReshape, runKinds rowSum, runKinds runningSum, runKinds shared, runKinds opEye,
-    runKinds opConst, runKinds third, runKinds twice].flatten
+/-- info: [123.000000] -/
+#guard_msgs in #eval do
+  let X : Tensor [4, 3] := .fill 1
+  IO.println (repr (← defect.run X))
 
-open Lean in
-/-- The primitives, and loops, that no checked run applies. -/
-def unrun : CoreM (List String) := do
-  return ((← primitives) ++ ["while"]).filter (!checkedRuns.contains ·)
+/-- An outer product plus a constant: `broadcast`, `transpose`, `multiply`, `add`, `constant`. -/
+@[axle] def outer (x : ℝ^[2]) (y : ℝ^[3]) : ℝ^[3, 2] := ⊞ i j => y i * x j + 0.5
+
+/-- info: [1.500000, 2.500000, 2.500000, 4.500000, 3.500000, 6.500000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← outer.run (.ofList [1, 2]) (.ofList [1, 2, 3])))
+
+/-- A batched product of matrices: `matmul` batched over `b`. -/
+@[axle] def batched (A : ℝ^[2, 2, 2]) (B : ℝ^[2, 2, 2]) : ℝ^[2, 2, 2] := ⊞ b => A b * B b
+
+/-- info: [1.000000, 2.000000, 3.000000, 4.000000, 2.000000, 0.000000, 2.000000, 0.000000] -/
+#guard_msgs in #eval do
+  let A : Tensor [2, 2, 2] := .ofList [1, 0, 0, 1, 1, 1, 1, 1]
+  let B : Tensor [2, 2, 2] := .ofList [1, 2, 3, 4, 1, -1, 1, 1]
+  IO.println (repr (← batched.run A B))
+
+/-- Normalized exponentials, scaled: `exponential`, `reduce`, `divide`, `multiply`, a `let`. -/
+@[axle] def soft (x : ℝ^[3]) (c : ℝ) : ℝ^[3] :=
+  let e := ⊞ i => Real.exp (x i)
+  (1 / ∑ i, e i) • e + c • x
+
+/-- info: [0.333333, 0.333333, 0.333333] -/
+#guard_msgs in #eval do
+  IO.println (repr (← soft.run (.ofList [0, 0, 0]) (.fill 2)))
+
+/-- Entrywise functions: `negate`, `abs`, `sqrt`, `subtract`. -/
+@[axle] def entrywise (x : ℝ^[3]) : ℝ^[3] := ⊞ i => Real.sqrt |x i| - -x i
+
+/-- info: [2.000000, -2.000000, 0.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← entrywise.run (.ofList [1, -4, 0])))
+
+/-- In `f64`, a result `f32` would round. -/
+@[axle] def tenth (x : ℝ) : ℝ := x * 0.1
+
+/-- info: [0.300000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← tenth.run (ft := .f64) (.fill 3)))
+
+/-! ## Gradients -/
+
+/-- One step of gradient descent on least squares: `∇` of `‖X * w - y‖₂²` is `2 Xᵀ (X w - y)`. -/
+@[axle] def descend (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ^[2] :=
+  w - (0.25 : ℝ) • ∇ (fun w => ‖X * w - y‖₂²) w
+
+/-- info: [1.000000, 2.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← descend.run (.ofList [1, 0, 0, 1, 0, 0]) (.ofList [2, 3]) (.ofList [0, 1, 0])))
+
+/-- `∇` of a sum of exponentials is the exponentials. -/
+@[axle] def gradExp (x : ℝ^[3]) : ℝ^[3] := ∇ (fun x => ∑ i, Real.exp (x i)) x
+
+/-- info: [1.000000, 1.000000, 1.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← gradExp.run (.ofList [0, 0, 0])))
+
+/-- `∇` with respect to a matrix: of `‖W * x‖₂²` is `2 (W x) xᵀ`. -/
+@[axle] def gradW (W : ℝ^[2, 2]) (x : ℝ^[2]) : ℝ^[2, 2] := ∇ (fun W => ‖W * x‖₂²) W
+
+/-- info: [2.000000, 4.000000, 0.000000, 0.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← gradW.run (.ofList [1, 0, 0, 0]) (.ofList [1, 2])))
+
+/-- `positivity` proves the square root is differentiable: `∇` of `√(‖x‖₂² + 1)` is
+`x / √(‖x‖₂² + 1)`. -/
+@[axle] def gradNorm (x : ℝ^[2]) : ℝ^[2] := ∇ (fun x => Real.sqrt (‖x‖₂² + 1)) x
+
+/-- info: [0.666667, 0.666667] -/
+#guard_msgs in #eval do
+  IO.println (repr (← gradNorm.run (.ofList [2, 2])))
+
+/-- `positivity` proves the divisor is not zero: `∇` of `eᵃ / (1 + eᵃ)` is `eᵃ / (1 + eᵃ)²`. -/
+@[axle] def gradDiv (a : ℝ) : ℝ := ∇ (fun a => Real.exp a / (1 + Real.exp a)) a
+
+/-- info: [0.250000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← gradDiv.run (.fill 0)))
+
+/-- `positivity` proves `|·|` is differentiable: `∇` of `∑ i, |x i ^ 2 + 1|` is `2 x`. -/
+@[axle] def gradAbs (x : ℝ^[2]) : ℝ^[2] := ∇ (fun x => ∑ i, |x i ^ 2 + 1|) x
+
+/-- info: [2.000000, -4.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← gradAbs.run (.ofList [1, -2])))
+
+/-- A product of numbers inside `∇`: of `⟪w, w⟫ * 2` is `4 w`. -/
+@[axle] def gradScale (w : ℝ^[3]) : ℝ^[3] := ∇ (fun w => ⟪w, w⟫ * 2) w
+
+/-- info: [4.000000, -8.000000, 0.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← gradScale.run (.ofList [1, -2, 0])))
+
+/-- A product of matrices: `∇` of `∑ i j, (A * B)[i, j]` in `A` is `1 Bᵀ`. -/
+@[axle] def gradMul (A B : ℝ^[2, 2]) : ℝ^[2, 2] := ∇ (fun A => ∑ i, ∑ j, (A * B)[i, j]) A
+
+/-- info: [3.000000, 7.000000, 3.000000, 7.000000] -/
+#guard_msgs in #eval do
+  IO.println (repr (← gradMul.run (.fill 0) (.ofList [1, 2, 3, 4])))
+
+/-! ## Every primitive is run -/
+
+open Lean Meta
+
+/-- The primitives: the definitions of `Axle/Trusted/Primitives.lean` whose docstring names a
+StableHLO operation. -/
+def primitives : MetaM (List Name) := do
+  let env ← getEnv
+  let mut out := #[]
+  for (n, _) in env.constants.map₁.toList do
+    let some i := env.getModuleIdxFor? n | continue
+    unless env.header.moduleNames[i.toNat]! == `Axle.Trusted.Primitives do continue
+    if let some d ← findDocString? env n then
+      if d.startsWith "`stablehlo." then out := out.push n
+  return (out.qsort (·.toString < ·.toString)).toList
+
+/-- The primitives that no function of this file reads as (`f.hlo`). -/
+def unused : MetaM (List Name) := do
+  let env ← getEnv
+  let mut used : NameSet := {}
+  for (n, ci) in env.constants.map₂.toList do
+    if n matches .str _ "hlo" then
+      if let some v := ci.value? then
+        used := v.getUsedConstants.foldl (·.insert ·) used
+  return (← primitives).filter (!used.contains ·)
+
+/--
+info: [`Axle.HLO.abs, `Axle.HLO.add, `Axle.HLO.broadcast, `Axle.HLO.constant, `Axle.HLO.divide, `Axle.HLO.dot,
+  `Axle.HLO.exponential, `Axle.HLO.eye, `Axle.HLO.matmul, `Axle.HLO.mulVec, `Axle.HLO.multiply, `Axle.HLO.negate,
+  `Axle.HLO.reduce, `Axle.HLO.sqrt, `Axle.HLO.square, `Axle.HLO.subtract, `Axle.HLO.transpose]
+-/
+#guard_msgs in #eval primitives
 
 /-- info: [] -/
-#guard_msgs in #eval unrun
+#guard_msgs in #eval unused
 
 end Axle.Tests

@@ -5,7 +5,8 @@ import Tests.Reference
 
 `lake env lean docs/generate.lean` writes, in Markdown, `docs/src/reference.md`, the reference of
 everything users work with, each declaration's signature and docstring in sections,
-`docs/src/assumption.md`, what Axle assumes as the page on trust states it, and `AGENTS.md`, the guide for
+`docs/src/assumption.md`, the definitions of StableHLO's primitives, which the page on trust shows
+as what Axle assumes, and `AGENTS.md`, the guide for
 coding agents with the whole documentation. What the reference lists is in `Tests/Reference.lean`,
 which the build checks is complete, so `lake build Tests.Reference` comes first. `docs/build.sh`
 runs it before building the site with mdBook, and the Checks workflow runs it to check that
@@ -15,15 +16,15 @@ open Lean Meta
 
 namespace Axle.Docs
 
-/-- One entry, in Markdown: its signature, with `Axle` and `Axle.StableHLO` open so that it fits,
-and `axiom` or `opaque` in front of what is assumed rather than defined, then its docstring. -/
+/-- One entry, in Markdown: its signature, with `Axle` and `Axle.HLO` open so that it fits, and
+`axiom` or `opaque` in front of what is assumed rather than defined, then its docstring. -/
 def entry (e : Entry) : MetaM String := do
   let doc := ((← findDocString? (← getEnv) e.name).getD "").trimAscii.toString
   match e.form with
   | some f => return s!"### `{f}`\n\n{doc}\n"
   | none =>
     let sig ← withTheReader Core.Context (fun ctx => { ctx with
-        openDecls := [.simple `Axle [], .simple `Axle.StableHLO []] }) do
+        openDecls := [.simple `Axle [], .simple `Axle.HLO []] }) do
       return (← PrettyPrinter.ppSignature e.name).fmt.pretty 80
     let keyword := match (← getEnv).find? e.name with
       | some (.axiomInfo _) => "axiom "
@@ -33,26 +34,29 @@ def entry (e : Entry) : MetaM String := do
 
 /-- The reference, a page of the documentation. -/
 def render : MetaM String := do
-  let mut out := "# Reference\n\nEverything you use, generated from Axle's docstrings. What `@[jit] def f` declares is in\n[writing functions](functions.md).\n"
+  let mut out := "# Reference\n\nEverything you use, generated from Axle's docstrings. What `@[axle] def f` declares is in\n[writing functions](functions.md).\n"
   for (title, intro, entries) in sections do
     out := out ++ s!"\n## {title}\n\n{intro}\n"
     for e in entries do
       out := out ++ "\n" ++ (← entry e)
   return out
 
-/-- What Axle assumes, as part of the page on trust: the hypothesis `XlaComputes`, as defined, and
-the constant it is about. -/
+/-- What Axle assumes, as part of the page on trust: each primitive as written in
+`Axle/Trusted/Primitives.lean`, its docstring naming the StableHLO operation it lowers to, then the
+definitions it is built from. -/
 def renderAssumption : MetaM String := do
+  let lines := (← IO.FS.readFile "Axle/Trusted/Primitives.lean").splitOn "\n"
+  let helpers := [``Axle.View, ``Axle.HLO.map, ``Axle.HLO.zip, ``Axle.HLO.lift1, ``Axle.HLO.lift2,
+    ``Axle.HLO.sumN, ``Axle.HLO.fill]
   let mut out := ""
-  for (n, keyword) in [(``Axle.StableHLO.exec, "opaque "), (``Axle.StableHLO.XlaComputes, "")] do
+  for n in primitives ++ helpers do
+    if n == ``Axle.View then out := out ++ "\nThey are built from these definitions.\n"
+    let some r ← findDeclarationRanges? n | throwError "{n} has no source"
+    let src := (lines.drop (r.range.pos.line - 1)).take (r.range.endPos.line - r.range.pos.line + 1)
+    let src := src.dropWhile fun l => !(l.startsWith "def" || l.startsWith "noncomputable" ||
+      l.startsWith "@[" || l.startsWith "abbrev")
     let doc := ((← findDocString? (← getEnv) n).getD "").trimAscii.toString
-    let text ← withTheReader Core.Context (fun ctx => { ctx with
-        openDecls := [.simple `Axle [], .simple `Axle.StableHLO []] }) do
-      if keyword == "" then
-        let some (.defnInfo d) := (← getEnv).find? n | throwError "{n} is not a definition"
-        return s!"def {n} : {← ppExpr d.type} :=\n  {← ppExpr d.value}"
-      else return keyword ++ (← PrettyPrinter.ppSignature n).fmt.pretty 80
-    out := out ++ s!"\n{doc}\n\n```lean\n{text}\n```\n"
+    out := out ++ s!"\n{doc}\n\n```lean\n{"\n".intercalate src}\n```\n"
   return out
 
 /-- Where the site is published. -/
