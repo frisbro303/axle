@@ -75,6 +75,17 @@ not zero, and tries `positivity`. It proves this for `Real.sqrt (‖x‖₂² + 
 @[axle] def gradNorm (x : ℝ^[2]) : ℝ^[2] := ∇ (fun x => Real.sqrt (‖x‖₂² + 1)) x
 ```
 
+A gradient can itself be differentiated, so a Hessian times a vector is
+`∇ (fun x => ⟪∇ f x, v⟫) x`, and derivatives nest to any depth. The inner `∇` is replaced first, by
+an ordinary term, and the rules prove that term differentiable as they build it, so the outer `∇`
+differentiates it like any other function. Its divisions and square roots need the same proofs that
+they are not zero, which `positivity` gives for `Real.sqrt (‖x‖₂² + 1)`.
+
+```lean
+@[axle] def hvp (x v : ℝ^[3]) : ℝ^[3] :=
+  ∇ (fun x => ⟪∇ (fun x => ∑ i, Real.exp (x i)) x, v⟫) x
+```
+
 This is how the gradient is guaranteed. Where an operation can meet a point at which it has no
 derivative, there is no gradient to guarantee, and other frameworks return some value there without
 saying so. Axle asks for the function to be differentiable as written instead. For an L1 loss
@@ -91,8 +102,8 @@ Axle, not in your definition. Please report it.
 ## Limitations
 
 - Sizes must be numbers.
-- Powers other than `x ^ 2`, loops, derivatives along a direction, derivatives of derivatives, and
-  functions with several results are not compiled yet.
+- Powers other than `x ^ 2`, loops, derivatives along a direction, and functions with several
+  results are not compiled yet.
 - Inside `∇`, `positivity` must prove that every `|x|`, `Real.sqrt x` and divisor is not zero.
 - A gradient that reads entries, such as `∑ i, Real.exp (x i)`, is computed with a table of ones and
   zeros, `n × n` for a vector of size `n`. Gradients of whole-tensor operations, such as products,

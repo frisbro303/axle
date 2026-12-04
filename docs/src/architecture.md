@@ -54,3 +54,7 @@ each is proven from Mathlib's derivatives. Applying them to the body of `f` give
 and the proof that it is one, and `HasRev.nabla` says the gradient is the backward step from the
 cotangent `1`. Sums of tensors in the result are then written entry by entry, as the reader reads
 them. The equation `∇ f x = …` this proves is part of `f.hlo_eq`.
+
+Each `∇` is replaced innermost first, so a gradient of a gradient differentiates an ordinary term.
+A rule proves its term differentiable as part of proving its backward step, so nothing more is
+needed for derivatives of any order.
