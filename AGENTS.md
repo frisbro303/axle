@@ -333,9 +333,10 @@ Axle, not in your definition. Please report it.
 - `x ^ n` is `n - 1` multiplications, for `n` a number. Real exponents, `x ^ (r : ℝ)`, are not
   compiled.
 - Inside `∇`, `positivity` must prove that every `|x|`, `Real.sqrt x` and divisor is not zero.
-- A gradient that reads entries, such as `∑ i, Real.exp (x i)`, is computed with a table of ones and
-  zeros, `n × n` for a vector of size `n`. Gradients of whole-tensor operations, such as products,
-  `‖x‖₂²` and `⟪x, y⟫`, are not.
+- A gradient that reads entries, such as `∑ i, Real.exp (x i)`, sends each entry's cotangent back
+  as a one-hot tensor, and the gradient pass sums them before they reach the variable, so that
+  none is computed. Where it cannot, the sum is computed with a table of ones and zeros, `n × n`
+  for a vector of size `n`.
 - `f X w y` with real arguments cannot be evaluated in Lean. `f.run` is how it runs.
 - Results are exact in the theorems and rounded on XLA. [Trust](https://frisbro303.github.io/axle/trust.html) lists where they
   differ.
@@ -375,7 +376,8 @@ dimension. Operations on whole tensors take leading batch dimensions, as StableH
 
 There is no other representation of a program. A program is a Lean term built from these
 definitions, and `Axle/Trusted/Lower.lean` prints it as StableHLO, one operation for each
-application of a primitive, computing equal terms once.
+application of a primitive, computing equal terms once. A product of a transposed matrix is one
+`dot_general` that contracts the matrix along its other dimension, so the matrix is not copied.
 
 ### Reading
 
@@ -387,7 +389,8 @@ function, so reading is not trusted. Your own definitions are unfolded where the
 
 `⊞ i => …` and `∑ i, …` are read by batching. Their body is read once, for every `i` at once, as a
 tensor with a leading dimension for `i`. In it, `x i` is `x` itself, `A[j, i]` is `Aᵀ`, a term that
-does not read `i` is broadcast, and a product of matrices that read `i` is one batched product.
+does not read `i` is computed once and broadcast, and a product of matrices that read `i` is one
+batched product.
 
 ### Gradients
 
@@ -397,8 +400,15 @@ transpose of `h`'s derivative at `x`, applied to the cotangent `ct`. There is on
 (`Axle/Compile/Gradient.lean`), such as `rev_add`, whose backward step runs `g`'s after `f`'s, and
 each is proven from Mathlib's derivatives. Applying them to the body of `f` gives its backward step
 and the proof that it is one, and `HasRev.nabla` says the gradient is the backward step from the
-cotangent `1`. Sums of tensors in the result are then written entry by entry, as the reader reads
-them. The equation `∇ f x = …` this proves is part of `f.hlo_eq`.
+cotangent `1`. The equation `∇ f x = …` this proves is part of `f.hlo_eq`.
+
+The backward step of an entry `x i` sends back the cotangent at `i` and `0` elsewhere
+(`rev_apply`), and the backward step of `⊞ i => …` or `∑ i, …` sums these over `i`. A backward
+step is linear in its cotangent, so the sum can be taken first. The gradient pass moves it inward,
+by Mathlib's lemmas such as `Matrix.mulVec_sum` and `Finset.sum_mul`, until it reaches the one-hot
+cotangents, where `∑ i, 1 j i • c i = c j` (`sum_one_smul`). The gradient of a layer `⊞ i => φ (z i)`
+is then `ct i · φ' (z i)` at each `i`, as in backpropagation. Sums of tensors are written entry by
+entry, as the reader reads them, and additions of `0` and multiplications by `1` are removed.
 
 Each `∇` is replaced innermost first, so a gradient of a gradient differentiates an ordinary term.
 A rule proves its term differentiable as part of proving its backward step, so nothing more is
@@ -704,8 +714,8 @@ Agents read the same rules in
 
 ## Performance
 
-Axle, NumPy and JAX on the same 5 programs and inputs, in `f32` on the CPU, measured on one
-machine with `Bench/run.sh`, on Apple M5, at commit `7bcff3dbb0f7` (2026-12-04), with NumPy 2.5.5
+Axle, NumPy and JAX on the same 7 programs and inputs, in `f32` on the CPU, measured on one
+machine with `Bench/run.sh`, on Apple M5, at commit `62203cfee3ef` (2026-12-04), with NumPy 2.5.5
 and JAX 0.12.1. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
 
 Each call starts and ends with arrays in host memory, so JAX's and Axle's times include moving data
@@ -720,11 +730,13 @@ column says whether the results agree to one part in 10⁴.
 
 | Program | NumPy (ms) | JAX (ms) | Axle (ms) | Same result |
 |---|---|---|---|---|
-| 512 × 512 matrix product | 0.181 | 0.204 | 0.198 | yes |
-| 2048 × 2048 matrix times a vector | 0.108 | 0.104 | 0.092 | yes |
-| `defect` of a 1024 × 256 matrix | 0.113 | 0.181 | 0.169 | yes |
-| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.659 | 0.218 | 0.220 | yes |
-| gradient of a least-squares loss, 1024 × 256 | 0.028 | 0.047 | 0.043 | yes |
+| 512 × 512 matrix product | 0.174 | 0.203 | 0.196 | yes |
+| 2048 × 2048 matrix times a vector | 0.101 | 0.103 | 0.088 | yes |
+| `defect` of a 1024 × 256 matrix | 0.109 | 0.180 | 0.167 | yes |
+| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.598 | 0.213 | 0.210 | yes |
+| gradient of a least-squares loss, 1024 × 256 | 0.024 | 0.046 | 0.035 | yes |
+| gradient of a two-layer network, 256 × 64 | 0.037 | 0.057 | 0.047 | yes |
+| gradient of eight layers with shared weights, 64 × 64 | 0.044 | 0.019 | 0.014 | yes |
 
 ### The first call
 
@@ -732,11 +744,13 @@ The first call compiles the program, in JAX and Axle alike. The median over roun
 
 | Program | JAX (ms) | Axle (ms) |
 |---|---|---|
-| 512 × 512 matrix product | 16.442 | 12.902 |
-| 2048 × 2048 matrix times a vector | 9.872 | 8.934 |
-| `defect` of a 1024 × 256 matrix | 11.982 | 18.528 |
-| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 5.056 | 3.730 |
-| gradient of a least-squares loss, 1024 × 256 | 17.040 | 18.296 |
+| 512 × 512 matrix product | 15.692 | 12.202 |
+| 2048 × 2048 matrix times a vector | 8.786 | 8.426 |
+| `defect` of a 1024 × 256 matrix | 11.740 | 17.821 |
+| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 4.879 | 3.332 |
+| gradient of a least-squares loss, 1024 × 256 | 15.853 | 13.790 |
+| gradient of a two-layer network, 256 × 64 | 18.655 | 14.111 |
+| gradient of eight layers with shared weights, 64 × 64 | 39.625 | 30.717 |
 
 ## Reference
 
@@ -1158,7 +1172,8 @@ Axle.rev_mul {W : Type} [NormedAddCommGroup W] [NormedSpace ℝ W] [Dot W]
   {A : (Fin m → Fin k → ℝ) → W → W} {B : (Fin k → Fin n → ℝ) → W → W}
   (hM : HasRev M x A) (hN : HasRev N x B) :
   HasRev (fun w i l => (M w * N w) i l) x fun ct acc =>
-    B (Matrix.transpose (M x) * ct) (A (ct * Matrix.transpose (N x)) acc)
+    B (fun j l => (Matrix.transpose (M x) * ct) j l)
+      (A (fun i j => (ct * Matrix.transpose (N x)) i j) acc)
 ```
 
 The backward step of `M w * N w`: `M`'s with `ct * (N x)ᵀ`, `N`'s with `(M x)ᵀ * ct`.
@@ -1169,10 +1184,67 @@ The backward step of `M w * N w`: `M`'s with `ct * (N x)ᵀ`, `N`'s with `(M x)�
 Axle.rev_transpose {W : Type} [NormedAddCommGroup W] [NormedSpace ℝ W] [Dot W]
   {m n : ℕ} {M : W → Fin m → Fin n → ℝ} {x : W}
   {A : (Fin m → Fin n → ℝ) → W → W} (hM : HasRev M x A) :
-  HasRev (fun w j i => M w i j) x fun ct acc => A (Matrix.transpose ct) acc
+  HasRev (fun w j i => M w i j) x fun ct acc => A (fun i j => ct j i) acc
 ```
 
 The backward step of `(M w)ᵀ` is `M`'s with the cotangent transposed.
+
+#### `Axle.sum_one_smul`
+
+```lean
+Axle.sum_one_smul {n : ℕ} {F : Type} [AddCommGroup F] [Module ℝ F]
+  (c : Fin n → F) (j : Fin n) : ∑ i, 1 j i • c i = c j
+```
+
+The one-hot cotangents of `rev_apply`, summed, are the cotangent itself.
+
+#### `Axle.sum_mulVec_apply`
+
+```lean
+Axle.sum_mulVec_apply {m n k : ℕ} (M : Matrix (Fin m) (Fin n) ℝ)
+  (v : Fin k → Fin n → ℝ) (a : Fin m) :
+  ∑ i, M.mulVec (v i) a = M.mulVec (fun j => ∑ i, v i j) a
+```
+
+A sum of products at an entry is the product of the sum, so that the sum reaches the one-hot
+cotangents (`sum_one_smul`).
+
+#### `Axle.sum_mul_apply`
+
+```lean
+Axle.sum_mul_apply {m n p k : ℕ} (M : Fin m → Fin n → ℝ)
+  (N : Fin k → Fin n → Fin p → ℝ) (a : Fin m) (b : Fin p) :
+  ∑ i, (M * N i) a b = (M * fun j l => ∑ i, N i j l) a b
+```
+
+A sum of products at an entry is the product of the sum.
+
+#### `Axle.sum_apply_mul`
+
+```lean
+Axle.sum_apply_mul {m n p k : ℕ} (N : Fin k → Fin m → Fin n → ℝ)
+  (M : Fin n → Fin p → ℝ) (a : Fin m) (b : Fin p) :
+  ∑ i, (N i * M) a b = ((fun j l => ∑ i, N i j l) * M) a b
+```
+
+A sum of products at an entry is the product of the sum.
+
+#### `Axle.add_apply₂`
+
+```lean
+Axle.add_apply₂ {m n : ℕ} (f g : Fin m → Fin n → ℝ) (a : Fin m) (b : Fin n) :
+  (f + g) a b = f a b + g a b
+```
+
+A sum of matrices at an entry, which `Pi.add_apply` does not match, applied to two indices.
+
+#### `Axle.zero_apply₂`
+
+```lean
+Axle.zero_apply₂ {m n : ℕ} (a : Fin m) (b : Fin n) : 0 a b = 0
+```
+
+The zero matrix at an entry.
 
 ### Tensors
 

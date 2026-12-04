@@ -1,7 +1,7 @@
 # Performance
 
-Axle, NumPy and JAX on the same 5 programs and inputs, in `f32` on the CPU, measured on one
-machine with `Bench/run.sh`, on Apple M5, at commit `7bcff3dbb0f7` (2026-12-04), with NumPy 2.5.5
+Axle, NumPy and JAX on the same 7 programs and inputs, in `f32` on the CPU, measured on one
+machine with `Bench/run.sh`, on Apple M5, at commit `62203cfee3ef` (2026-12-04), with NumPy 2.5.5
 and JAX 0.12.1. The programs are in `Bench/Main.lean` and `Bench/bench.py`.
 
 Each call starts and ends with arrays in host memory, so JAX's and Axle's times include moving data
@@ -16,11 +16,13 @@ column says whether the results agree to one part in 10⁴.
 
 | Program | NumPy (ms) | JAX (ms) | Axle (ms) | Same result |
 |---|---|---|---|---|
-| 512 × 512 matrix product | 0.181 | 0.204 | 0.198 | yes |
-| 2048 × 2048 matrix times a vector | 0.108 | 0.104 | 0.092 | yes |
-| `defect` of a 1024 × 256 matrix | 0.113 | 0.181 | 0.169 | yes |
-| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.659 | 0.218 | 0.220 | yes |
-| gradient of a least-squares loss, 1024 × 256 | 0.028 | 0.047 | 0.043 | yes |
+| 512 × 512 matrix product | 0.174 | 0.203 | 0.196 | yes |
+| 2048 × 2048 matrix times a vector | 0.101 | 0.103 | 0.088 | yes |
+| `defect` of a 1024 × 256 matrix | 0.109 | 0.180 | 0.167 | yes |
+| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.598 | 0.213 | 0.210 | yes |
+| gradient of a least-squares loss, 1024 × 256 | 0.024 | 0.046 | 0.035 | yes |
+| gradient of a two-layer network, 256 × 64 | 0.037 | 0.057 | 0.047 | yes |
+| gradient of eight layers with shared weights, 64 × 64 | 0.044 | 0.019 | 0.014 | yes |
 
 ## The first call
 
@@ -28,8 +30,10 @@ The first call compiles the program, in JAX and Axle alike. The median over roun
 
 | Program | JAX (ms) | Axle (ms) |
 |---|---|---|
-| 512 × 512 matrix product | 16.442 | 12.902 |
-| 2048 × 2048 matrix times a vector | 9.872 | 8.934 |
-| `defect` of a 1024 × 256 matrix | 11.982 | 18.528 |
-| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 5.056 | 3.730 |
-| gradient of a least-squares loss, 1024 × 256 | 17.040 | 18.296 |
+| 512 × 512 matrix product | 15.692 | 12.202 |
+| 2048 × 2048 matrix times a vector | 8.786 | 8.426 |
+| `defect` of a 1024 × 256 matrix | 11.740 | 17.821 |
+| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 4.879 | 3.332 |
+| gradient of a least-squares loss, 1024 × 256 | 15.853 | 13.790 |
+| gradient of a two-layer network, 256 × 64 | 18.655 | 14.111 |
+| gradient of eight layers with shared weights, 64 × 64 | 39.625 | 30.717 |

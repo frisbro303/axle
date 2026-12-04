@@ -37,16 +37,18 @@ and proven to compute Mathlib's gradient. Running needs no proofs.
 
 <!-- performance: written by Bench/render.py -->
 Median milliseconds per call over 10 rounds, in `f32` on the CPU, measured with
-`Bench/run.sh` on Apple M5, at commit `7bcff3dbb0f7` (2026-12-04), with NumPy 2.5.5 and JAX 0.12.1.
+`Bench/run.sh` on Apple M5, at commit `62203cfee3ef` (2026-12-04), with NumPy 2.5.5 and JAX 0.12.1.
 [The documentation](https://frisbro303.github.io/axle/performance.html) also has the first call.
 
 | Program | NumPy | JAX | Axle |
 |---|---|---|---|
-| 512 × 512 matrix product | 0.181 | 0.204 | 0.198 |
-| 2048 × 2048 matrix times a vector | 0.108 | 0.104 | 0.092 |
-| `defect` of a 1024 × 256 matrix | 0.113 | 0.181 | 0.169 |
-| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.659 | 0.218 | 0.220 |
-| gradient of a least-squares loss, 1024 × 256 | 0.028 | 0.047 | 0.043 |
+| 512 × 512 matrix product | 0.174 | 0.203 | 0.196 |
+| 2048 × 2048 matrix times a vector | 0.101 | 0.103 | 0.088 |
+| `defect` of a 1024 × 256 matrix | 0.109 | 0.180 | 0.167 |
+| entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed | 1.598 | 0.213 | 0.210 |
+| gradient of a least-squares loss, 1024 × 256 | 0.024 | 0.046 | 0.035 |
+| gradient of a two-layer network, 256 × 64 | 0.037 | 0.057 | 0.047 |
+| gradient of eight layers with shared weights, 64 × 64 | 0.044 | 0.019 | 0.014 |
 <!-- end of performance -->
 
 ## What is trusted

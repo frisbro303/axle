@@ -26,6 +26,8 @@ PROGRAMS = [
     ("defect", "`defect` of a 1024 × 256 matrix"),
     ("chain", "entrywise `exp`, `sqrt`, `abs` over 10⁶ entries, summed"),
     ("lsqGrad", "gradient of a least-squares loss, 1024 × 256"),
+    ("mlpGrad", "gradient of a two-layer network, 256 × 64"),
+    ("deepGrad", "gradient of eight layers with shared weights, 64 × 64"),
 ]
 
 

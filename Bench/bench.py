@@ -46,6 +46,27 @@ def np_chain(x):
 
 
 
+def np_mlpgrad(x, w, v, y):
+    z = x @ w
+    h = np.sqrt(z * z + 1)
+    r = h @ v - x @ y
+    return x.T @ ((2 * r) @ v.T * z / h)
+
+
+def np_deepgrad(w, x):
+    hs, zs = [x], []
+    for _ in range(8):
+        z = w @ hs[-1]
+        zs.append(z)
+        hs.append(np.sqrt(z * z + 1))
+    g = np.ones_like(x)
+    dw = np.zeros_like(w)
+    for k in reversed(range(8)):
+        dz = g * zs[k] / hs[k + 1]
+        dw += np.outer(dz, hs[k])
+        g = w.T @ dz
+    return dw
+
 
 def jx_defect(x):
     g = x.T @ x - jnp.eye(256, dtype=jnp.float32)
@@ -74,6 +95,19 @@ def jx_lsq(w, x, y):
 
 
 
+def jx_mlp(w, x, v, y):
+    z = x @ w
+    r = jnp.sqrt(z * z + 1) @ v - x @ y
+    return jnp.sum(r * r)
+
+
+def jx_deep(w, x):
+    h = x
+    for _ in range(8):
+        z = w @ h
+        h = jnp.sqrt(z * z + 1)
+    return jnp.sum(h)
+
 
 PROGRAMS = {
     "matmul512": (np_matmul512, lambda a, b: a @ b,
@@ -84,6 +118,10 @@ PROGRAMS = {
     "chain": (np_chain, jx_chain, [((1000000,), 6, 8)]),
     "lsqGrad": (np_lsqgrad, lambda x, w, y: jax.grad(jx_lsq)(w, x, y),
                 [((1024, 256), 9, 64), ((256,), 10, 8), ((1024,), 11, 8)]),
+    "mlpGrad": (np_mlpgrad, lambda x, w, v, y: jax.grad(jx_mlp)(w, x, v, y),
+                [((256, 64), 12, 8), ((64, 64), 13, 64), ((64, 64), 14, 64), ((64, 64), 15, 64)]),
+    "deepGrad": (np_deepgrad, lambda w, x: jax.grad(jx_deep)(w, x),
+                 [((64, 64), 16, 256), ((64,), 17, 8)]),
 }
 
 

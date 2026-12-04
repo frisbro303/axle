@@ -106,9 +106,10 @@ Axle, not in your definition. Please report it.
 - `x ^ n` is `n - 1` multiplications, for `n` a number. Real exponents, `x ^ (r : ℝ)`, are not
   compiled.
 - Inside `∇`, `positivity` must prove that every `|x|`, `Real.sqrt x` and divisor is not zero.
-- A gradient that reads entries, such as `∑ i, Real.exp (x i)`, is computed with a table of ones and
-  zeros, `n × n` for a vector of size `n`. Gradients of whole-tensor operations, such as products,
-  `‖x‖₂²` and `⟪x, y⟫`, are not.
+- A gradient that reads entries, such as `∑ i, Real.exp (x i)`, sends each entry's cotangent back
+  as a one-hot tensor, and the gradient pass sums them before they reach the variable, so that
+  none is computed. Where it cannot, the sum is computed with a table of ones and zeros, `n × n`
+  for a vector of size `n`.
 - `f X w y` with real arguments cannot be evaluated in Lean. `f.run` is how it runs.
 - Results are exact in the theorems and rounded on XLA. [Trust](trust.md) lists where they
   differ.

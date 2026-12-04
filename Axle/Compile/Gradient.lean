@@ -280,6 +280,24 @@ theorem rev_apply {n : ℕ} {f : W → Fin n → E} {x : W} {A : (Fin n → E) �
     simp [hj, dot_zero_right]) (by simp)]
   simp
 
+/-- The one-hot cotangents of `rev_apply`, summed, are the cotangent itself. -/
+theorem sum_one_smul {n : ℕ} {F : Type} [AddCommGroup F] [Module ℝ F] (c : Fin n → F) (j : Fin n) :
+    ∑ i, (1 : Matrix (Fin n) (Fin n) ℝ) j i • c i = c j := by
+  simp [Matrix.one_apply, ite_smul]
+
+/-- A sum of matrices at an entry, which `Pi.add_apply` does not match, applied to two indices. -/
+theorem add_apply₂ {m n : ℕ} (f g : Fin m → Fin n → ℝ) (a : Fin m) (b : Fin n) :
+    (f + g) a b = f a b + g a b := rfl
+
+/-- The zero matrix at an entry. -/
+theorem zero_apply₂ {m n : ℕ} (a : Fin m) (b : Fin n) : (0 : Fin m → Fin n → ℝ) a b = 0 := rfl
+
+/-- A sum of products at an entry is the product of the sum, so that the sum reaches the one-hot
+cotangents (`sum_one_smul`). -/
+theorem sum_mulVec_apply {m n k : ℕ} (M : Matrix (Fin m) (Fin n) ℝ) (v : Fin k → Fin n → ℝ)
+    (a : Fin m) : ∑ i, (M *ᵥ v i) a = (M *ᵥ fun j => ∑ i, v i j) a := by
+  rw [← Finset.sum_apply, ← Matrix.mulVec_sum, Finset.sum_fn]
+
 /-- The backward step of the tensor with entries `f i w` adds the backward steps of its entries,
 each with its entry of the cotangent. -/
 theorem rev_pi {n : ℕ} {f : Fin n → W → E} {x : W} {A : Fin n → E → W → W}
@@ -318,6 +336,20 @@ theorem rev_dot {n : ℕ} {f g : W → Fin n → ℝ} {x : W} {A B : (Fin n → 
 
 /-- The product of matrices, of tensors of rank two. -/
 local notation:70 a " ⬝ₘ " b => @HMul.hMul (Matrix _ _ ℝ) (Matrix _ _ ℝ) (Matrix _ _ ℝ) _ a b
+
+/-- A sum of products at an entry is the product of the sum. -/
+theorem sum_mul_apply {m n p k : ℕ} (M : Fin m → Fin n → ℝ) (N : Fin k → Fin n → Fin p → ℝ)
+    (a : Fin m) (b : Fin p) : ∑ i, (M ⬝ₘ N i) a b = (M ⬝ₘ fun j l => ∑ i, N i j l) a b := by
+  change ∑ i, ∑ j, M a j * N i j b = ∑ j, M a j * ∑ i, N i j b
+  simp only [Finset.mul_sum]
+  exact Finset.sum_comm
+
+/-- A sum of products at an entry is the product of the sum. -/
+theorem sum_apply_mul {m n p k : ℕ} (N : Fin k → Fin m → Fin n → ℝ) (M : Fin n → Fin p → ℝ)
+    (a : Fin m) (b : Fin p) : ∑ i, (N i ⬝ₘ M) a b = ((fun j l => ∑ i, N i j l) ⬝ₘ M) a b := by
+  change ∑ i, ∑ j, N i a j * M j b = ∑ j, (∑ i, N i a j) * M j b
+  simp only [Finset.sum_mul]
+  exact Finset.sum_comm
 
 /-- The sums of the backward step of a matrix times a vector. -/
 private theorem mulVec_sums {m n : ℕ} (Lv M : Fin m → Fin n → ℝ) (Kv u : Fin n → ℝ)
@@ -377,7 +409,8 @@ theorem rev_mul {m k n : ℕ} {M : W → Fin m → Fin k → ℝ} {N : W → Fin
     {x : W} {A : (Fin m → Fin k → ℝ) → W → W} {B : (Fin k → Fin n → ℝ) → W → W}
     (hM : HasRev M x A) (hN : HasRev N x B) :
     HasRev (fun w i l => (M w ⬝ₘ N w) i l) x
-      (fun ct acc => B (Matrix.transpose (M x) ⬝ₘ ct) (A (ct ⬝ₘ Matrix.transpose (N x)) acc)) := by
+      (fun ct acc => B (fun j l => (Matrix.transpose (M x) ⬝ₘ ct) j l)
+        (A (fun i j => (ct ⬝ₘ Matrix.transpose (N x)) i j) acc)) := by
   obtain ⟨L, hL, hA⟩ := hM
   obtain ⟨K, hK, hB⟩ := hN
   have hd := hasFDerivAt_pi.2 fun i => hasFDerivAt_pi.2 fun l =>
@@ -385,9 +418,9 @@ theorem rev_mul {m k n : ℕ} {M : W → Fin m → Fin k → ℝ} {N : W → Fin
       (hasFDerivAt_entry (hasFDerivAt_entry hL i) j).fun_mul
         (hasFDerivAt_entry (hasFDerivAt_entry hK j) l)
   refine ⟨_, hd, fun v ct acc => ?_⟩
-  have e1 : (Matrix.transpose (M x) ⬝ₘ ct) = fun j l => ∑ i, M x i j * ct i l := by
+  have e1 : (fun j l => (Matrix.transpose (M x) ⬝ₘ ct) j l) = fun j l => ∑ i, M x i j * ct i l :=
     rfl
-  have e2 : (ct ⬝ₘ Matrix.transpose (N x)) = fun i j => ∑ l, ct i l * N x j l := by
+  have e2 : (fun i j => (ct ⬝ₘ Matrix.transpose (N x)) i j) = fun i j => ∑ l, ct i l * N x j l :=
     rfl
   beta_reduce
   erw [e1, e2, hB, hA]
@@ -398,7 +431,7 @@ theorem rev_mul {m k n : ℕ} {M : W → Fin m → Fin k → ℝ} {N : W → Fin
 /-- The backward step of `(M w)ᵀ` is `M`'s with the cotangent transposed. -/
 theorem rev_transpose {m n : ℕ} {M : W → Fin m → Fin n → ℝ} {x : W}
     {A : (Fin m → Fin n → ℝ) → W → W} (hM : HasRev M x A) :
-    HasRev (fun w j i => M w i j) x (fun ct acc => A (Matrix.transpose ct) acc) := by
+    HasRev (fun w j i => M w i j) x (fun ct acc => A (fun i j => ct j i) acc) := by
   obtain ⟨L, hL, hA⟩ := hM
   have hd := hasFDerivAt_pi.2 fun j => hasFDerivAt_pi.2 fun i =>
     hasFDerivAt_entry (hasFDerivAt_entry hL i) j
@@ -407,6 +440,6 @@ theorem rev_transpose {m n : ℕ} {M : W → Fin m → Fin n → ℝ} {x : W}
   erw [hA]
   simp only [dot_pi, dot_real, ContinuousLinearMap.pi_apply, ContinuousLinearMap.comp_apply,
     ContinuousLinearMap.proj_apply]
-  rw [show dot (L v) (Matrix.transpose ct) = ∑ i, ∑ j, L v i j * ct j i from rfl, Finset.sum_comm]
+  rw [Finset.sum_comm]
 
 end Axle
