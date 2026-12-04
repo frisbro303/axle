@@ -42,7 +42,7 @@ open scoped Matrix
 - The types are `ℝ`, `ℝ^[n]` (`Fin n → ℝ`), `ℝ^[m, n]` (`Matrix (Fin m) (Fin n) ℝ`), `ℝ^[a, b, c]`
   (`Fin a → Matrix …`). Sizes are numbers.
 - The constructs are arithmetic, `A * B`, `A * x`, `Aᵀ`, `1`, `c • x`, `⟪x, y⟫`, `‖x‖₂²`, `Real.exp`,
-  `Real.sqrt`, `|x|`, `x ^ 2`, numerals, `⊞ i j => e`, entries `x i`, `A[i, j]`, `T[i, j, k]` at
+  `Real.sqrt`, `|x|`, `x ^ n` for a number `n ≥ 2`, numerals, `⊞ i j => e`, entries `x i`, `A[i, j]`, `T[i, j, k]` at
   the indices of an enclosing `⊞` or `∑`, in any order, batched products and transposes such as
   `⊞ b => A b * B b`, `∑ i, e`, `let`, `∇ f x`, and the user's own definitions. Unsupported terms
   fail at the declaration, naming the term. `docs/src/functions.md` has the table.

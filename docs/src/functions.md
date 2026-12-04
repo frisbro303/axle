@@ -30,7 +30,7 @@ its StableHLO on the first call.
 | `A * B`, `A * x`, `A *ᵥ x`, `Aᵀ`, `1` | matrix product, matrix times vector, transpose, identity |
 | `c • x` | a number times a tensor |
 | `⟪x, y⟫`, `x ⬝ᵥ y`, `‖x‖₂²` | dot product, squared length |
-| `Real.exp x`, `Real.sqrt x`, `\|x\|`, `x ^ 2` | entrywise functions |
+| `Real.exp x`, `Real.sqrt x`, `\|x\|`, `x ^ n` | entrywise functions, for `n` a number at least `2` |
 | `2`, `0.5`, `0` | numerals, exact rationals |
 | `⊞ i j => e`, `fun i j => e` | the tensor with entries `e` |
 | `⊞ b => A b * B b`, `⊞ b => (A b)ᵀ`, `⊞ b => ⟪x b, y b⟫` | one batched operation for all `b` |
@@ -102,8 +102,9 @@ Axle, not in your definition. Please report it.
 ## Limitations
 
 - Sizes must be numbers.
-- Powers other than `x ^ 2`, loops, derivatives along a direction, and functions with several
-  results are not compiled yet.
+- Loops, derivatives along a direction, and functions with several results are not compiled yet.
+- `x ^ n` is `n - 1` multiplications, for `n` a number. Real exponents, `x ^ (r : ℝ)`, are not
+  compiled.
 - Inside `∇`, `positivity` must prove that every `|x|`, `Real.sqrt x` and divisor is not zero.
 - A gradient that reads entries, such as `∑ i, Real.exp (x i)`, is computed with a table of ones and
   zeros, `n × n` for a vector of size `n`. Gradients of whole-tensor operations, such as products,

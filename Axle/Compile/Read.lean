@@ -176,10 +176,14 @@ def readT : Nat → Expr → RM R
   if t.isAppOfArity ``_root_.abs 4 then return ← un `abs (t.getArg! 3)
   if t.isAppOfArity ``Real.exp 1 then return ← un `exponential (t.getArg! 0)
   if t.isAppOfArity ``Real.sqrt 1 then return ← un `sqrt (t.getArg! 0)
-  if t.isAppOfArity ``HPow.hPow 6 then
-    if (← (evalNat (t.getArg! 5)).run) == some 2 &&
-        (← whnfR (← inferType (t.getArg! 5))).isConstOf ``Nat then
-      return ← un `square (t.getArg! 4)
+  if t.isAppOfArity ``HPow.hPow 6 && (← whnfR (← inferType (t.getArg! 5))).isConstOf ``Nat then
+    if let some n ← (evalNat (t.getArg! 5)).run then
+      if n ≥ 2 then
+        let r ← go (t.getArg! 4)
+        let sh := sE (fullShape r)
+        let mut p := prim `square #[sh, r.term]
+        for _ in [2:n] do p := prim `multiply #[sh, p, r.term]
+        return ← mkR p s r.batched
   if t.isAppOfArity ``HSMul.hSMul 6 then
     if (← whnfR (← inferType (t.getArg! 4))).isConstOf ``Real then
       let (q', c, x, bt) ← both (← go (t.getArg! 4)) (← go (t.getArg! 5))

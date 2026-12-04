@@ -72,8 +72,18 @@ def rev (w x : Expr) : Nat → Expr → MetaM (Expr × Expr)
   if t.isAppOfArity ``HDiv.hDiv 6 && (← whnfR (← inferType t)).isConstOf ``Real then
     let (a, b) := (t.getArg! 4, t.getArg! 5)
     return ← rule ``rev_div #[(← go a).2, (← go b).2, ← nonzero (at_x b)]
-  if t.isAppOfArity ``HPow.hPow 6 && (← (evalNat (t.getArg! 5)).run) == some 2 then
-    return ← one ``rev_sq (t.getArg! 4)
+  if t.isAppOfArity ``HPow.hPow 6 then
+    match ← (evalNat (t.getArg! 5)).run with
+    | some 2 => return ← one ``rev_sq (t.getArg! 4)
+    | some (m + 1) =>
+      if m ≥ 2 then
+        let nat (k : Nat) := mkNatLit k
+        let c ← mkAppOptM ``OfNat.ofNat #[mkConst ``Real, mkRawNatLit (m + 1), none]
+        let hn ← mkExpectedTypeHint (← mkEqRefl (nat (m + 1)))
+          (← mkEq (nat (m + 1)) (← mkAdd (nat m) (nat 1)))
+        let hc ← mkAppOptM ``Nat.cast_ofNat #[mkConst ``Real, mkRawNatLit (m + 1), none, none]
+        return ← rule ``rev_pow #[nat (m + 1), nat m, c, hn, hc, (← go (t.getArg! 4)).2]
+    | _ => pure ()
   if t.isAppOfArity ``Real.exp 1 then return ← one ``rev_exp (t.getArg! 0)
   if t.isAppOfArity ``Real.sqrt 1 then
     return ← rule ``rev_sqrt #[(← go (t.getArg! 0)).2, ← nonzero (at_x (t.getArg! 0))]

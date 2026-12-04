@@ -42,7 +42,7 @@ open scoped Matrix
 - The types are `ℝ`, `ℝ^[n]` (`Fin n → ℝ`), `ℝ^[m, n]` (`Matrix (Fin m) (Fin n) ℝ`), `ℝ^[a, b, c]`
   (`Fin a → Matrix …`). Sizes are numbers.
 - The constructs are arithmetic, `A * B`, `A * x`, `Aᵀ`, `1`, `c • x`, `⟪x, y⟫`, `‖x‖₂²`, `Real.exp`,
-  `Real.sqrt`, `|x|`, `x ^ 2`, numerals, `⊞ i j => e`, entries `x i`, `A[i, j]`, `T[i, j, k]` at
+  `Real.sqrt`, `|x|`, `x ^ n` for a number `n ≥ 2`, numerals, `⊞ i j => e`, entries `x i`, `A[i, j]`, `T[i, j, k]` at
   the indices of an enclosing `⊞` or `∑`, in any order, batched products and transposes such as
   `⊞ b => A b * B b`, `∑ i, e`, `let`, `∇ f x`, and the user's own definitions. Unsupported terms
   fail at the declaration, naming the term. `docs/src/functions.md` has the table.
@@ -257,7 +257,7 @@ its StableHLO on the first call.
 | `A * B`, `A * x`, `A *ᵥ x`, `Aᵀ`, `1` | matrix product, matrix times vector, transpose, identity |
 | `c • x` | a number times a tensor |
 | `⟪x, y⟫`, `x ⬝ᵥ y`, `‖x‖₂²` | dot product, squared length |
-| `Real.exp x`, `Real.sqrt x`, `\|x\|`, `x ^ 2` | entrywise functions |
+| `Real.exp x`, `Real.sqrt x`, `\|x\|`, `x ^ n` | entrywise functions, for `n` a number at least `2` |
 | `2`, `0.5`, `0` | numerals, exact rationals |
 | `⊞ i j => e`, `fun i j => e` | the tensor with entries `e` |
 | `⊞ b => A b * B b`, `⊞ b => (A b)ᵀ`, `⊞ b => ⟪x b, y b⟫` | one batched operation for all `b` |
@@ -329,8 +329,9 @@ Axle, not in your definition. Please report it.
 ### Limitations
 
 - Sizes must be numbers.
-- Powers other than `x ^ 2`, loops, derivatives along a direction, and functions with several
-  results are not compiled yet.
+- Loops, derivatives along a direction, and functions with several results are not compiled yet.
+- `x ^ n` is `n - 1` multiplications, for `n` a number. Real exponents, `x ^ (r : ℝ)`, are not
+  compiled.
 - Inside `∇`, `positivity` must prove that every `|x|`, `Real.sqrt x` and divisor is not zero.
 - A gradient that reads entries, such as `∑ i, Real.exp (x i)`, is computed with a table of ones and
   zeros, `n × n` for a vector of size `n`. Gradients of whole-tensor operations, such as products,
@@ -1053,6 +1054,18 @@ Axle.rev_sq {W : Type} [NormedAddCommGroup W] [NormedSpace ℝ W] [Dot W]
 ```
 
 The backward step of `f w ^ 2` is `f`'s with `ct · 2 f x`.
+
+#### `Axle.rev_pow`
+
+```lean
+Axle.rev_pow {W : Type} [NormedAddCommGroup W] [NormedSpace ℝ W] [Dot W]
+  {f : W → ℝ} {x : W} {A : ℝ → W → W} (n m : ℕ) (c : ℝ) (hn : n = m + 1)
+  (hc : ↑n = c) (hf : HasRev f x A) :
+  HasRev (fun w => f w ^ n) x fun ct acc => A (ct * (c * f x ^ m)) acc
+```
+
+The backward step of `f w ^ n`, for `n = m + 1`, is `f`'s with `ct · c · f x ^ m`, where `c` is
+`n` as a real number.
 
 #### `Axle.rev_div`
 
