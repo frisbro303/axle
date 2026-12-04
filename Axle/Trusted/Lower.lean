@@ -112,8 +112,16 @@ def dotGeneral (ft : FloatType) (x y : String) (b : Nat) (cx cy : List Nat) (sx 
   s!"stablehlo.dot_general {x}, {y}, {batching}contracting_dims = {dimsMlir cx} x {dimsMlir cy} : " ++
     s!"({tyMlir ft sx}, {tyMlir ft sy}) -> {tyMlir ft sr}"
 
+/-- The matrix `A` when `e` is `transpose q m n [] A`, over the same batch dimensions `q`, so that a
+product can contract `A` along its other dimension instead of transposing it. -/
+def transposed? (q : Shape) (e : Expr) : MetaM (Option Expr) := do
+  unless e.isAppOfArity ``transpose 5 do return none
+  let a := e.getAppArgs
+  if (← shapeOf a[0]!) == q && (← shapeOf a[3]!) == [] then return some a[4]! else return none
+
 /-- **The StableHLO of each primitive** (trusted). The name of the value of `e`, after the lines
-computing it. -/
+computing it. A product of a transposed matrix contracts the matrix along its other dimension,
+as `dot_general` allows, rather than transposing it first (`transposed?`). -/
 def lower (ft : FloatType) : Nat → Expr → M String
   | 0, _ => throwError "lowering: the program is too deep"
   | fuel + 1, e => do
@@ -167,10 +175,19 @@ def lower (ft : FloatType) : Nat → Expr → M String
       bind e (dotGeneral ft (← go a[2]!) (← go a[3]!) q.length [q.length] [q.length] (q ++ [k]) (q ++ [k]) q)
     | ``mulVec, 5 => do
       let (q, m, k) := (← shapeOf a[0]!, ← natOf a[1]!, ← natOf a[2]!)
-      bind e (dotGeneral ft (← go a[3]!) (← go a[4]!) q.length [q.length + 1] [q.length] (q ++ [m, k]) (q ++ [k]) (q ++ [m]))
+      let (x, cx, sx) ← match ← transposed? q a[3]! with
+        | some A => pure (← go A, q.length, q ++ [k, m])
+        | none => pure (← go a[3]!, q.length + 1, q ++ [m, k])
+      bind e (dotGeneral ft x (← go a[4]!) q.length [cx] [q.length] sx (q ++ [k]) (q ++ [m]))
     | ``matmul, 6 => do
       let (q, m, k, n) := (← shapeOf a[0]!, ← natOf a[1]!, ← natOf a[2]!, ← natOf a[3]!)
-      bind e (dotGeneral ft (← go a[4]!) (← go a[5]!) q.length [q.length + 1] [q.length] (q ++ [m, k]) (q ++ [k, n]) (q ++ [m, n]))
+      let (x, cx, sx) ← match ← transposed? q a[4]! with
+        | some A => pure (← go A, q.length, q ++ [k, m])
+        | none => pure (← go a[4]!, q.length + 1, q ++ [m, k])
+      let (y, cy, sy) ← match ← transposed? q a[5]! with
+        | some B => pure (← go B, q.length + 1, q ++ [n, k])
+        | none => pure (← go a[5]!, q.length, q ++ [k, n])
+      bind e (dotGeneral ft x y q.length [cx] [cy] sx sy (q ++ [m, n]))
     | _, _ => throwError "lowering: not a primitive{indentExpr e}"
 
 /-- **The StableHLO module** of the program `p`, a function of inputs of shapes `ins` to a tensor of
