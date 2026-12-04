@@ -11,7 +11,8 @@ trusted.
 tensor with a leading dimension for `i`. In it, `x i` is `x` itself, `A[j, i]` is `Aᵀ`, a term that
 does not read `i` is broadcast, a product of matrices that read `i` is one batched product, and
 `∑ i` reduces the dimension of `i`. A term read under indices is batched over all of them when it
-reads any of them (`R.batched`), and otherwise is read once and broadcast when combined. -/
+reads any of them (`R.batched`), and otherwise is read once, outside them, and broadcast when
+combined. -/
 
 namespace Axle.Compile
 
@@ -122,6 +123,10 @@ def readT : Nat → Expr → RM R
   let t := (← instantiateMVars t).consumeMData.headBeta
   if let .fvar id := t then
     if let some r := (← read).vars[id]? then return r
+  let ctx ← read
+  if !ctx.idx.isEmpty && !t.hasAnyFVar fun v =>
+      ctx.idx.any (·.1 == .fvar v) || (ctx.vars[v]?.map (·.batched)).getD false then
+    return ← withReader ({ · with idx := #[] }) (go t)
   if let .letE n ty v b _ := t then
     let rv ← go v
     let q ← batchDims
@@ -221,7 +226,8 @@ def readT : Nat → Expr → RM R
 
 /-- **Read the function `f`**: the shapes of its inputs and of its result, the term of primitives
 that is `f`, and the proof that it is. Each `∇` is first replaced by a term that computes it
-(`gradients`); the rest is equal by definition. -/
+(`gradients`); the rest is equal by definition, which Lean's kernel checks when `f.hlo_eq` is
+declared, with no limit on the depth of the term. -/
 def readFn (f : Expr) : MetaM (List Shape × Shape × Expr × Expr) := do
   let (ins, out) ← arity (← inferType f)
   let some val ← unfoldDefinition? f | unsupported m!"Axle compiles definitions, not{indentExpr f}"
@@ -233,9 +239,6 @@ def readFn (f : Expr) : MetaM (List Shape × Shape × Expr × Expr) := do
     let (body', eq?) ← gradients body
     let r ← (readT 100000 body').run { vars }
     let p ← mkLambdaFVars xs r.term
-    let val' ← mkLambdaFVars xs body'
-    unless ← isDefEq p val' do
-      internal m!"the term read{indentExpr p}\nis not the function{indentExpr val'}"
     let ty ← mkEq p f
     let pf ← match eq? with
       | none => mkEqRefl f

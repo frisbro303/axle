@@ -30,7 +30,8 @@ dimension. Operations on whole tensors take leading batch dimensions, as StableH
 
 There is no other representation of a program. A program is a Lean term built from these
 definitions, and `Axle/Trusted/Lower.lean` prints it as StableHLO, one operation for each
-application of a primitive, computing equal terms once.
+application of a primitive, computing equal terms once. A product of a transposed matrix is one
+`dot_general` that contracts the matrix along its other dimension, so the matrix is not copied.
 
 ## Reading
 
@@ -42,7 +43,8 @@ function, so reading is not trusted. Your own definitions are unfolded where the
 
 `⊞ i => …` and `∑ i, …` are read by batching. Their body is read once, for every `i` at once, as a
 tensor with a leading dimension for `i`. In it, `x i` is `x` itself, `A[j, i]` is `Aᵀ`, a term that
-does not read `i` is broadcast, and a product of matrices that read `i` is one batched product.
+does not read `i` is computed once and broadcast, and a product of matrices that read `i` is one
+batched product.
 
 ## Gradients
 
@@ -52,8 +54,15 @@ transpose of `h`'s derivative at `x`, applied to the cotangent `ct`. There is on
 (`Axle/Compile/Gradient.lean`), such as `rev_add`, whose backward step runs `g`'s after `f`'s, and
 each is proven from Mathlib's derivatives. Applying them to the body of `f` gives its backward step
 and the proof that it is one, and `HasRev.nabla` says the gradient is the backward step from the
-cotangent `1`. Sums of tensors in the result are then written entry by entry, as the reader reads
-them. The equation `∇ f x = …` this proves is part of `f.hlo_eq`.
+cotangent `1`. The equation `∇ f x = …` this proves is part of `f.hlo_eq`.
+
+The backward step of an entry `x i` sends back the cotangent at `i` and `0` elsewhere
+(`rev_apply`), and the backward step of `⊞ i => …` or `∑ i, …` sums these over `i`. A backward
+step is linear in its cotangent, so the sum can be taken first. The gradient pass moves it inward,
+by Mathlib's lemmas such as `Matrix.mulVec_sum` and `Finset.sum_mul`, until it reaches the one-hot
+cotangents, where `∑ i, 1 j i • c i = c j` (`sum_one_smul`). The gradient of a layer `⊞ i => φ (z i)`
+is then `ct i · φ' (z i)` at each `i`, as in backpropagation. Sums of tensors are written entry by
+entry, as the reader reads them, and additions of `0` and multiplications by `1` are removed.
 
 Each `∇` is replaced innermost first, so a gradient of a gradient differentiates an ordinary term.
 A rule proves its term differentiable as part of proving its backward step, so nothing more is

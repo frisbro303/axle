@@ -126,6 +126,27 @@ def gradient (e : Expr) : MetaM (Expr × Expr) := withTransparency .default do
     #[mkConst ``Real, mkRawNatLit 1, none]) (← mkAppOptM ``OfNat.ofNat #[ty, mkRawNatLit 0, none])))
   return (rhs, ← mkExpectedTypeHint eq (← mkEq e rhs))
 
+/-- **A sum of products at an entry as the product of a sum**, `∑ i, (M * N i) a b` by
+`sum_mul_apply`, `∑ i, (N i * M) a b` by `sum_apply_mul` and `∑ i, (M *ᵥ v i) a` by
+`sum_mulVec_apply`, so that sums reach the one-hot cotangents (`sum_one_smul`). Applied by
+`mkAppM`, since the user's matrices are `Matrix` and the gradient's variable a function. -/
+def sumOfProducts (e : Expr) : MetaM (Option Simp.Result) := do
+  unless e.isAppOfArity ``Finset.sum 5 && (e.getArg! 3).isAppOf ``Finset.univ do return none
+  let .lam n dom body bi := e.getArg! 4 | return none
+  let f (b : Expr) := Expr.lam n dom b bi
+  let a := body.getAppArgs
+  let closed (k : Nat) := !a[k]!.hasLooseBVars
+  let pf? ← if body.isAppOfArity ``Matrix.mulVec 8 && closed 5 && closed 7 then
+      some <$> mkAppM ``sum_mulVec_apply #[a[5]!, f a[6]!, a[7]!]
+    else if body.isAppOfArity ``HMul.hMul 8 && closed 6 && closed 7 then
+      if closed 4 then some <$> mkAppM ``sum_mul_apply #[a[4]!, f a[5]!, a[6]!, a[7]!]
+      else if closed 5 then some <$> mkAppM ``sum_apply_mul #[f a[4]!, a[5]!, a[6]!, a[7]!]
+      else pure none
+    else pure none
+  let some pf := pf? | return none
+  let some (_, _, rhs) := (← inferType pf).eq? | return none
+  return some { expr := rhs, proof? := pf }
+
 /-- **Every `∇` in `t` replaced** by a term that computes it, and the proof that the result is
 `t`, if anything was replaced. -/
 def gradients (t : Expr) : MetaM (Expr × Option Expr) := do
@@ -137,13 +158,19 @@ def gradients (t : Expr) : MetaM (Expr × Option Expr) := do
     (simpTheorems := #[← [``Finset.sum_fn, ``dot_real, ``dot_pi, ``dot_matrix, ``zero_add,
         ``add_zero, ``sub_zero, ``zero_sub, ``neg_zero, ``neg_neg, ``one_mul, ``mul_one,
         ``zero_mul, ``mul_zero, ``one_smul, ``zero_smul, ``smul_zero, ``neg_mul, ``mul_neg,
-        ``Finset.sum_const_zero].foldlM
-      (fun (st : SimpTheorems) n => st.addConst n) {}])
+        ``Finset.sum_const_zero, ``sum_one_smul, ``Finset.sum_add_distrib,
+        ``Finset.sum_neg_distrib, ``Finset.sum_sub_distrib, ``smul_mul_assoc, ``mul_smul_comm,
+        ``smul_div_assoc, ``Pi.add_apply, ``Pi.zero_apply, ``Pi.smul_apply, ``add_apply₂, ``zero_apply₂].foldlM (fun (st : SimpTheorems) n => st.addConst n) {},
+      ← [``Finset.sum_mul, ``Finset.mul_sum, ``Finset.smul_sum, ``Finset.sum_smul, ``Finset.sum_div,
+        ``Matrix.mulVec_sum, ``Matrix.sum_mulVec].foldlM
+        (fun (st : SimpTheorems) n => st.addConst n (inv := true)) {}])
     (congrTheorems := ← getSimpCongrTheorems)
   let post : Simp.Simproc := fun e => do
     if e.isAppOfArity ``Axle.nabla 6 then
       let (rhs, pf) ← gradient e
       return .visit { expr := rhs, proof? := some pf }
+    if let some r ← sumOfProducts e then
+      return .visit r
     Simp.postDefault #[] e
   let (r, _) ← Simp.main t ctx (methods := { post, pre := Simp.preDefault #[] })
   return (r.expr, r.proof?)
