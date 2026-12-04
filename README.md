@@ -9,16 +9,16 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **Fast Verified Numerics.** Axle compiles ordinary Mathlib functions for OpenXLA, the compiler
-behind JAX, and proves that what runs computes them.
+behind JAX, and Lean's kernel checks that what runs is the function you wrote.
 
 **[Documentation](https://frisbro303.github.io/axle/)** -
 **[Invariants and AI-assisted work](https://frisbro303.github.io/axle/invariants.html)**
 
 ```lean
-@[jit] def loss (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ :=
+@[axle] def loss (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ :=
   ‖X * w - y‖₂²
 
-@[jit] def descend (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ^[2] :=
+@[axle] def descend (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : ℝ^[2] :=
   w - (0.1 : ℝ) • ∇ (fun w => loss X w y) w
 
 #eval descend.run X w y
@@ -28,11 +28,10 @@ theorem loss_nonneg (X : ℝ^[3, 2]) (w : ℝ^[2]) (y : ℝ^[3]) : 0 ≤ loss X 
   exact Finset.sum_nonneg fun _ _ => mul_self_nonneg _
 ```
 
-`loss` is a Mathlib function, so theorems about it are Mathlib theorems. `@[jit]` compiles it to
-`loss.run` and proves `loss.run_spec`, that what `loss.run` returns is `loss`, given that XLA computes
-StableHLO's primitives. `∇` is
-reverse-mode differentiation, proven to compute Mathlib's gradient, `jvp` forward mode, proven to
-compute Mathlib's derivative, and either can be differentiated again. Running needs no proofs.
+`loss` is a Mathlib function, so theorems about it are Mathlib theorems. `@[axle]` writes it with
+StableHLO's operations, each a Mathlib definition, and proves `loss.hlo_eq`, that the result is
+`loss`. That term runs on XLA as `loss.run`. `∇` is reverse-mode differentiation, written in Mathlib
+and proven to compute Mathlib's gradient. Running needs no proofs.
 
 ## Performance
 
@@ -53,13 +52,15 @@ Median milliseconds per call over 10 rounds, in `f32` on the CPU, measured with
 | gradient of eight layers with shared weights, 64 × 64 | 0.047 | 0.020 | 0.013 |
 <!-- end of performance -->
 
+These numbers are from the compiler Axle had before `@[axle]`.
+
 ## What is trusted
 
-Axle declares no axioms. What it assumes of XLA, that XLA computes each StableHLO primitive as the
-specification says, in order, is a hypothesis, `XlaComputes` in `Axle/Trusted/Xla.lean`, which
-`f.run_spec` states. Everything else, the front end and the compiler included, is checked by Lean's
-kernel from Lean's standard axioms alone. Rounding is not analysed. See
-[Trust](https://frisbro303.github.io/axle/trust.html).
+Axle declares no axioms. What it assumes is that each primitive, a Mathlib definition in
+`Axle/Trusted/Primitives.lean`, runs on XLA as the StableHLO operation it names, which the tests
+check by running every primitive. Everything else, reading functions and computing gradients
+included, is checked by Lean's kernel from Lean's standard axioms alone. Rounding is not analysed.
+See [Trust](https://frisbro303.github.io/axle/trust.html).
 
 ## Building
 

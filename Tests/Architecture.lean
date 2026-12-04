@@ -31,26 +31,20 @@ structure Layer where
 subdirectory can be given its own rules by adding it here.
 
 `Axle.Trusted` is everything that must match the world outside Lean, reviewed against the StableHLO
-specification. Its foundation, `Axle.Trusted.StableHLO`, the typed model of StableHLO, imports
-nothing, not even Mathlib, and neither does the printer, `Axle.Trusted.Print`, so that both can be
-reviewed on their own. `Axle.Trusted.Semantics` gives the model its meaning, and
-`Axle.Trusted.Runtime` runs it on XLA. No trusted layer may depend on `Axle.Program`, the programs,
-the compiler and its proof, so that what is trusted stays small. `Axle.Reify`, which turns Mathlib
-functions into programs, builds on `Axle.Program`. -/
+specification. Its foundation, `Axle.Trusted.Primitives`, StableHLO's primitives as Mathlib
+definitions, imports nothing of Axle. `Axle.Trusted.Lower` prints terms of them as StableHLO, and
+`Axle.Trusted.Runtime` runs that on XLA. `Axle.Tensor` makes and reads tensors on top of the
+runtime. No trusted layer may depend on `Axle.Compile`, which reads functions as terms of the
+primitives and is checked by Lean's kernel, so that what is trusted stays small. -/
 def layers : List Layer :=
-  [ ⟨`Axle.Trusted.StableHLO, [], false⟩,
-    ⟨`Axle.Tensor, [`Axle.Trusted.StableHLO], true⟩,
-    ⟨`Axle.Trusted.Semantics, [`Axle.Trusted.StableHLO, `Axle.Tensor], true⟩,
-    ⟨`Axle.Trusted.Print, [`Axle.Trusted.StableHLO], false⟩,
-    ⟨`Axle.Trusted.Runtime, [`Axle.Trusted.StableHLO, `Axle.Tensor, `Axle.Trusted.Print], true⟩,
-    ⟨`Axle.Trusted.Xla, [`Axle.Trusted.StableHLO, `Axle.Tensor, `Axle.Trusted.Semantics,
-      `Axle.Trusted.Print], true⟩,
-    ⟨`Axle.Program, [`Axle.Trusted.StableHLO, `Axle.Tensor, `Axle.Trusted.Semantics,
-      `Axle.Trusted.Print, `Axle.Trusted.Runtime, `Axle.Trusted.Xla], true⟩,
-    ⟨`Axle.Reify, [`Axle.Trusted.StableHLO, `Axle.Tensor, `Axle.Trusted.Semantics,
-      `Axle.Trusted.Print, `Axle.Trusted.Runtime, `Axle.Trusted.Xla, `Axle.Program], true⟩ ]
+  [ ⟨`Axle.Trusted.Primitives, [], true⟩,
+    ⟨`Axle.Trusted.Lower, [`Axle.Trusted.Primitives], true⟩,
+    ⟨`Axle.Trusted.Runtime, [`Axle.Trusted.Primitives, `Axle.Trusted.Lower], true⟩,
+    ⟨`Axle.Tensor, [`Axle.Trusted.Primitives, `Axle.Trusted.Lower, `Axle.Trusted.Runtime], true⟩,
+    ⟨`Axle.Compile, [`Axle.Trusted.Primitives, `Axle.Trusted.Lower, `Axle.Trusted.Runtime,
+      `Axle.Tensor], true⟩ ]
 
-/-- The layer of module `m`: the declared layer with the longest prefix of `m`. -/
+/-- The most specific layer `m` is in. -/
 def layerOf (m : Name) : Option Layer :=
   layers.foldl (init := none) fun best l =>
     if !l.pre.isPrefixOf m then best
@@ -106,24 +100,20 @@ def checkArchitecture : IO String := do
 /-! The checker itself catches what it should. -/
 
 /--
-info: Axle.Trusted.Print (Axle.Trusted.Print) imports Axle.Program.Api (Axle.Program); Axle.Trusted.Print may import [Axle.Trusted.StableHLO]
-Axle.Trusted.Semantics.Meaning (Axle.Trusted.Semantics) imports Axle.Program.Expr (Axle.Program); Axle.Trusted.Semantics may import [Axle.Trusted.StableHLO, Axle.Tensor]
-Axle.Trusted.StableHLO.Syntax (Axle.Trusted.StableHLO) imports Mathlib; Axle.Trusted.StableHLO may import only Lean's core library besides Axle
-Axle.Trusted.StableHLO.Type (Axle.Trusted.StableHLO) imports Axle.Tensor.Shape (Axle.Tensor); Axle.Trusted.StableHLO may import []
-Axle.Tensor.Shape imports Tests.Check, which is in no layer
+info: Axle.Trusted.Lower (Axle.Trusted.Lower) imports Axle.Compile.Read (Axle.Compile); Axle.Trusted.Lower may import [Axle.Trusted.Primitives]
+Axle.Trusted.Primitives (Axle.Trusted.Primitives) imports Axle.Tensor (Axle.Tensor); Axle.Trusted.Primitives may import []
+Axle.Tensor imports Tests.Run, which is in no layer
 Axle.Misc.Foo is in no layer (declare its directory in `layers`)
 -/
 #guard_msgs in #eval IO.println <| "\n".intercalate <| violations
-  [ (`Axle.Trusted.Print, #[`Axle.Trusted.StableHLO.Syntax, `Axle.Program.Api]),
-    (`Axle.Trusted.Semantics.Meaning, #[`Axle.Trusted.StableHLO.Syntax, `Axle.Program.Expr]),
-    (`Axle.Trusted.StableHLO.Syntax, #[`Init.Core, `Mathlib]),
-    (`Axle.Trusted.StableHLO.Type, #[`Axle.Tensor.Shape]),
-    (`Axle.Tensor.Shape, #[`Mathlib, `Tests.Check]),
+  [ (`Axle.Trusted.Lower, #[`Axle.Trusted.Primitives, `Axle.Compile.Read]),
+    (`Axle.Trusted.Primitives, #[`Mathlib, `Axle.Tensor]),
+    (`Axle.Tensor, #[`Axle.Trusted.Runtime.PJRT, `Tests.Run]),
     (`Axle.Misc.Foo, #[]) ]
 
 end Axle.Tests.Architecture
 
 /-! The check, on the actual sources. -/
 
-/-- info: "30 modules respect the layers" -/
+/-- info: "10 modules respect the layers" -/
 #guard_msgs in #eval Axle.Tests.Architecture.checkArchitecture

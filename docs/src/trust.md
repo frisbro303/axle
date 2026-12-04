@@ -1,84 +1,52 @@
 # Trust
 
-A function becomes a program, the program a StableHLO program, and that text XLA runs. Each form
-computes a function on exact real values, and each step keeps that function the same.
+Your function is written with StableHLO's operations, and that term XLA runs. Both compute a
+function on exact real values, and Lean's kernel checks that it is the same function.
 
-<img class="diagram-light" src="diagrams/lowering-light.svg" alt="Each form of the program computes the same function.">
-<img class="diagram-dark" src="diagrams/lowering-dark.svg" alt="Each form of the program computes the same function.">
+<img class="diagram-light" src="diagrams/lowering-light.svg" alt="Your function, f.hlo and what XLA runs compute the same function.">
+<img class="diagram-dark" src="diagrams/lowering-dark.svg" alt="Your function, f.hlo and what XLA runs compute the same function.">
 
-<p class="caption">Each form of the program computes the same function.</p>
+<p class="caption">Your function, <code>f.hlo</code> and what XLA runs compute the same function.</p>
 
-- **Reifying**, proven per function. `@[jit]` builds the program with one rule per construct, each
-  with a lemma proven once, and assembles them into a proof for your function, `f.run_computes`,
-  which Lean's kernel checks when you declare it. The reifier is not trusted, since a wrong rule fails the
-  check. [The reifier](architecture.md#the-reifier) explains how it works.
-- **Compiling**, proven for all programs. `Expr.compile_spec` says the StableHLO program computes what
-  the program does.
-- **Printing and running**, assumed. XLA computes each StableHLO primitive as the specification says,
-  in order, on exact values. This is a hypothesis, not an axiom: `f.run_spec` takes it as an argument,
-  and combines all three steps.
+- **Reading**, proven per function. `@[axle]` writes your function as `f.hlo`, a term built from the
+  primitives, Mathlib definitions of StableHLO's operations. `f.hlo_eq : f.hlo = f` is checked by
+  Lean's kernel when you declare the function. Each `∇` in it is replaced by a term built with the
+  rules of reverse-mode differentiation, each proven from Mathlib's derivatives, and the proof that
+  the term is the gradient is part of `f.hlo_eq`. [Reading](architecture.md#reading) explains how
+  it works.
+- **Printing and running**, assumed. Each primitive prints as the StableHLO operation it names
+  (`Axle/Trusted/Lower.lean`), and XLA computes that operation as the specification says, on exact
+  values.
 
-`#print axioms f.run_spec` lists only Lean's `propext`, `Classical.choice` and `Quot.sound`. Axle
-declares no axioms. What it assumes is stated in the theorem itself, as `XlaComputes`, so nothing is
-hidden, and were the assumption false, only the theorems that take it would say nothing. Lean itself
-would stay consistent.
-
-## Programs
-
-An expression (`Expr Γ s`) is a tree of nine operations, namely constants, the identity, entrywise
-functions, broadcasting, batched contraction, batched transposition, sums and reshaping. It also has
-shared values, loops, and reads at a loop counter. Its variables are positions in a typed scope `Γ`
-(`Idx`), the inputs and the values `let`, loops and `∇` bind, so an expression reads only variables
-in scope, at the shape they hold, by construction. Each operation has a meaning (`FOp.meaning`), the
-StableHLO it compiles to (`FOp.emit`), and a proof that they agree (`FOp.emit_spec`).
-
-Here is `f.stablehlo` for `M * x + b`.
-
-```
-func.func @main(%arg0: tensor<2x2xf32>, %arg1: tensor<2xf32>, %arg2: tensor<2xf32>) -> (tensor<2xf32>) {
-  %0 = stablehlo.dot_general %arg0, %arg1, contracting_dims = [1] x [0] : (tensor<2x2xf32>, tensor<2xf32>) -> tensor<2xf32>
-  %1 = stablehlo.add %0, %arg2 : tensor<2xf32>
-  return %1 : tensor<2xf32>
-}
-```
-
-## Gradients
-
-`∇ f x` compiles to the backward pass of reverse-mode differentiation (`back`). `back_gradient`
-proves it computes Mathlib's gradient where every operation has a derivative. First every
-intermediate value of the function is shared (`Expr.anf`, proven to compute the same function and
-to keep it differentiable), so that the derivative of each operation reads its arguments rather
-than computes them again. The backward pass computes the cotangents of all variables in one sweep
-(`backK`). At a shared value it sweeps the body, shares the cotangent of the value, and sweeps the
-value once, so each value and each cotangent is computed once and the gradient's program grows with
-the function's. The
-proof takes the derivative along a family of environments, one variable for each value in scope.
-`gradExpr_eval` puts these together for the program `∇` compiles to. That every operation is
-differentiable at its inputs (`DiffAt`), which also says the function has no loop, is proven per
-function, from goals in your terms that `positivity` or your `differentiable_by` proves, that every
-`|·|`, `Real.sqrt` and divisor is never zero.
-
-`jvp f x v` compiles to the tangent of forward-mode differentiation (`tangent`). `tangent_spec` proves it
-computes Mathlib's derivative along `v`, under the same condition.
-
-A derivative inside another is differentiated in turn. `diffAt_back` and `diffAt_tangent` prove that
-the backward pass and the tangent of a program are differentiable at their inputs where the
-program's operations are smooth (`SmoothAt`), so that `back_gradient` and
-`tangent_spec` apply to them. `smoothAt_back` and `smoothAt_tangent` prove that they are then smooth too,
-so that derivatives nest to any depth, under the same condition.
+`#print axioms f.hlo_eq` lists only Lean's `propext`, `Classical.choice` and `Quot.sound`. Axle
+declares no axioms and no opaque constants. What it assumes is about the printer and XLA, outside
+Lean's logic, so were it false, `f.hlo_eq` would still hold and Lean would stay consistent. Only the
+claim that `f.run` computes `f.hlo` would fail.
 
 ## The assumption
 
-What Axle assumes is one statement, in `Axle/Trusted/Xla.lean`. `exec p` names what XLA computes,
-running the module Axle prints for the program `p`. `XlaComputes` says it is the program's meaning:
-each operation computes its primitive, `Op.meaning`, in order, and each loop runs step by step.
+What Axle assumes is that each primitive runs on XLA as the StableHLO operation its docstring names,
+which computes the primitive's definition. A reviewer compares each definition below with its
+section of the [StableHLO specification](https://openxla.org/stablehlo/spec), and the printer
+(`Axle/Trusted/Lower.lean`) with the operation's syntax.
 
-Each primitive is the specification's description of its operation, read over the real numbers, and
-`Op.meaning` links each to its section of the [StableHLO specification](https://openxla.org/stablehlo/spec),
-where a reviewer compares them. The assumption is also tested. `Tests/Run.lean` runs every primitive
-on XLA and checks the result, and `Tests/Differential.lean` runs every primitive on many generated
-shapes and inputs, comparing XLA with a floating-point evaluator of the primitive. The build fails
-if they disagree, or if a primitive is not tested.
+The assumption is also tested. `Tests/Run.lean` runs functions that together use every primitive on
+XLA and checks their results, and the build fails if a primitive is in none of them.
+`Tests/Ops.lean` shows the StableHLO printed for each of those functions, and checks that it is the
+lowering of `f.hlo`.
+
+Here is `f.stablehlo` for `‖X * w - y‖₂²`.
+
+```
+func.func @main(%arg0: tensor<3x2xf32>, %arg1: tensor<2xf32>, %arg2: tensor<3xf32>) -> (tensor<f32>) {
+  %0 = stablehlo.dot_general %arg0, %arg1, contracting_dims = [1] x [0] : (tensor<3x2xf32>, tensor<2xf32>) -> tensor<3xf32>
+  %1 = stablehlo.subtract %0, %arg2 : tensor<3xf32>
+  %2 = stablehlo.dot_general %1, %1, contracting_dims = [0] x [0] : (tensor<3xf32>, tensor<3xf32>) -> tensor<f32>
+  return %2 : tensor<f32>
+}
+```
+
+These are the primitives, as written in `Axle/Trusted/Primitives.lean`.
 
 {{#include assumption.md}}
 
@@ -102,6 +70,6 @@ unchanged, and the plugin is the pinned one, checked by SHA-256 and a build-prov
 
 ## The trusted base
 
-`Axle/Trusted/` holds what the assumption is about, which is the typed model of StableHLO, its
-primitives, the printer, the assumption itself, and the runtime. Each file says what is trusted about it, and every operation
-the printer prints is shown in a golden test. [Invariants](invariants.md) lists every check.
+`Axle/Trusted/` holds what the assumption is about: the primitives, the printer and the runtime.
+Each file says what is trusted about it, and the StableHLO printed for every primitive is shown in
+a golden test. [Invariants](invariants.md) lists every check.

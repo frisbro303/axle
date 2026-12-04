@@ -1,9 +1,9 @@
 # Quickstart
 
-How far the columns of a 4 × 3 matrix are from orthonormal, as a function marked `@[jit]`.
+How far the columns of a 4 × 3 matrix are from orthonormal, as a function marked `@[axle]`.
 
 ```lean
-@[jit] def defect (X : ℝ^[4, 3]) : ℝ :=
+@[axle] def defect (X : ℝ^[4, 3]) : ℝ :=
   ∑ i, ∑ j, (Xᵀ * X - 1)[i, j] ^ 2
 ```
 
@@ -27,5 +27,5 @@ theorem defect_nonneg (X : ℝ^[4, 3]) : 0 ≤ defect X :=
   Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
 ```
 
-The theorem holds for what XLA computes, up to rounding. `defect.run_spec` says what `defect.run`
-returns is `defect`.
+The theorem holds for what XLA computes, up to rounding. `defect.hlo_eq` says that `defect.hlo`,
+the term of StableHLO's operations that runs, is `defect`.

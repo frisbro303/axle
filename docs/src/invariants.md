@@ -6,17 +6,15 @@ check is never edited to make it pass. A change to one is declared with `Checks:
 
 | Invariant | Checked by | When |
 |---|---|---|
-| Every declaration depends only on `propext`, `Classical.choice` and `Quot.sound`. Axle declares no axioms. | `Tests/Trust.lean`, `Tests/Meaning.lean` | build |
-| The one opaque constant outside the runtime is `exec`, what XLA computes, and what Axle assumes of it, `XlaComputes`, is pinned. | `Tests/Trust.lean`, `Tests/Statements.lean` | build |
-| Every primitive is run. A program applying it runs on XLA with its result checked, and a module with a loop. | `Tests/Run.lean` | build |
-| XLA agrees with the primitives. Every operation, on generated shapes, parameters and inputs, and programs with loops, run on XLA in `f32` and `f64`, match a floating-point evaluator that mirrors `Op.meaning` clause by clause. | `Tests/Differential.lean` | build |
+| Every declaration depends only on `propext`, `Classical.choice` and `Quot.sound`, and so does every theorem `@[axle]` declares in the tests. Axle declares no axioms. | `Tests/Trust.lean`, `Tests/Statements.lean` | build |
 | No `unsafe`, `opaque` (so no `partial`), `@[extern]` or `@[implemented_by]` outside `Axle/Trusted/Runtime/`. | `Tests/Trust.lean`, `Tests/Hygiene.lean` | build |
+| Every primitive is run. Functions that together use every primitive run on XLA with their results checked, and the build fails if a primitive is in none of them. | `Tests/Run.lean` | build |
 | Nothing skips checking. There is no `debug.skipKernelTC`, `maxHeartbeats`, disabled linter, `@[nolint]` or `#exit`. These leave no trace in the environment, so the source is read. | `Tests/Hygiene.lean` | build |
 | Lean's kernel accepts every module, replayed from scratch. | `leanchecker` | CI |
-| The statements of the guarantees are pinned. They are `Expr.compile_spec`, `Program.compile_meaning`, `Program.compile_isSome`, `Expr.simp_eval`, `Expr.vmap_eval`, `back_gradient`, `gradExpr_eval`, `view_gradientOf`, `nabla_vector`, `grad_view`, `tangent_spec`, `jvpExpr_eval`, `jvp_view`, `diffAt_back`, `diffAt_tangent`, `smoothAt_back`, `smoothAt_tangent`, `meaning_eq`, `Program.xla_eq`, `Program.runModule_modules`, the definitions of `XlaComputes`, `Program.meaning`, `Program.run`, `Program.runModule`, `Program.module` and `Program.xla`, and the theorems `@[jit]` declares. A failing proof is fixed, never its statement weakened. | `Tests/Statements.lean` | build |
+| The statements of the guarantees are pinned. They are the theorem `@[axle]` declares, `f.hlo_eq : f.hlo = f`, and what `∇` is: `dot_nabla`, with the dot products `dot_real`, `dot_pi` and `dot_matrix` that determine it, and `nabla_vector`. A failing proof is fixed, never its statement weakened. | `Tests/Statements.lean` | build |
 | The trusted base is exactly `Axle/Trusted/`, and no trusted layer depends on the rest. | `Tests/Architecture.lean` | build |
 | Each trusted file says what is trusted about it. | `Tests/Trust.lean` | build |
-| Every operation, entrywise function and comparison of the model, and every operation of programs, is printed by a golden test. An operation nothing uses is removed. | `Tests/Ops.lean` | build |
+| The StableHLO printed for every primitive is shown in a golden test, and is the lowering of the term `f.hlo_eq` is about. | `Tests/Ops.lean` | build |
 | The plugin is the pinned one, by SHA-256 and attestation, and has the PJRT C API the runtime expects. | the build, and the runtime | build, run |
 | A commit that changes `Axle/Trusted/` or a golden text says what and why, in a line `Trusted:`. | `scripts/check_commits.py` | commit, CI |
 | A commit that changes a check, a workflow, a hook, the toolchain, `docs/generate.lean`, `CONTRIBUTING.md` or the rules for agents (`docs/agents.md`) says what and why, in a line `Checks:`. | `scripts/check_commits.py` | commit, CI |
@@ -48,7 +46,7 @@ while the guarantee weakens. Each is caught.
 | update a golden text to match new output | the commit needs a `Trusted:` line saying why |
 | add an axiom, `sorry`, `native_decide`, `unsafe` or `@[extern]` | the trust checks and the source scan find it |
 | skip checking with `debug.skipKernelTC`, `maxHeartbeats 0`, a disabled linter or `#exit` | the source scan finds it |
-| add an operation nothing tests | golden coverage fails |
+| add a primitive nothing runs | the coverage check of `Tests/Run.lean` fails |
 | break the layering, or leave a definition undocumented | the architecture or documentation check fails |
 | write a test with side effects | the source scan, or CI's check of the working tree, fails |
 

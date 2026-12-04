@@ -1,51 +1,56 @@
 # Architecture
 
-<img class="diagram-light" src="diagrams/layers-light.svg" alt="Axle in three tiers, each building on the ones below.">
-<img class="diagram-dark" src="diagrams/layers-dark.svg" alt="Axle in three tiers, each building on the ones below.">
+<img class="diagram-light" src="diagrams/layers-light.svg" alt="Axle in two tiers: compiling, checked by Lean, on the trusted base.">
+<img class="diagram-dark" src="diagrams/layers-dark.svg" alt="Axle in two tiers: compiling, checked by Lean, on the trusted base.">
 
-<p class="caption">Axle in three tiers, each building on the ones below.</p>
+<p class="caption">Axle in two tiers: compiling, checked by Lean, on the trusted base.</p>
 
 Each layer in the table below imports only the ones below it. `Tests/Architecture.lean` checks
 this.
 
 | Layer | What it holds |
 |---|---|
-| `Axle/Reify` | Notation, the reifier, and `@[jit]`. |
-| `Axle/Program` | Programs, the compiler and its proof, reverse- and forward-mode differentiation with their proofs, and running. |
+| `Axle/Compile` | Notation, gradients and their rules, reading a function as primitives, and `@[axle]`. |
+| `Axle/Tensor.lean` | Making and reading tensors. |
 | `Axle/Trusted/Runtime` | Running StableHLO on XLA through PJRT, and its C bridge. |
-| `Axle/Trusted/Xla` | What Axle assumes of XLA, a hypothesis. |
-| `Axle/Trusted/Print` | Programs as StableHLO text. Core Lean only. |
-| `Axle/Trusted/Semantics` | What StableHLO programs mean, over the real numbers. |
-| `Axle/Tensor` | Exact values of tensors, and their views as Mathlib's types. |
-| `Axle/Trusted/StableHLO` | A typed model of StableHLO, in which every program is well typed. Core Lean only. |
+| `Axle/Trusted/Lower.lean` | Printing a term of primitives as StableHLO. |
+| `Axle/Trusted/Primitives.lean` | StableHLO's operations as Mathlib definitions. |
 
-Only the runtime may step outside Lean's logic, to call into C. Nothing declares an axiom, and the one
-opaque constant, `exec`, names what XLA computes. No trusted layer depends on `Axle/Program` or `Axle/Reify`.
+Only the runtime may step outside Lean's logic, to call into C. Nothing declares an axiom or an
+opaque constant. No trusted layer depends on `Axle/Compile`.
 
-## The reifier
+## Primitives
 
-To reify is to turn something abstract into data. Lean elaborates a definition into a term built
-from Mathlib's functions, and that term cannot run. The reifier (`Axle/Reify/`) walks it
-and builds a program, an `Expr` that Axle can compile. Some constructs and what they become follow.
+A tensor of shape `[d₀, d₁, …]` is Mathlib's `Fin d₀ → Fin d₁ → … → ℝ` (`View`), so a vector is
+`Fin n → ℝ` and a matrix `Fin m → Fin n → ℝ`, which is what Mathlib's `Matrix` is. Each StableHLO
+operation Axle uses is a definition on these types (`Axle/Trusted/Primitives.lean`): `add` adds
+entry by entry, `matmul` is Mathlib's matrix product, `dot` is `dotProduct`, `reduce` sums over a
+dimension. Operations on whole tensors take leading batch dimensions, as StableHLO's
+`dot_general` does, so that a product of matrices for every `b` is one operation.
 
-| Mathlib term | Program |
-|---|---|
-| `X * w`, which is `Matrix.mulVec X w` | a contraction (`FOp.contract`) of the programs for `X` and `w` |
-| `a - b` on vectors | an entrywise subtraction of the programs for `a` and `b` |
-| `‖x‖₂²`, which is `x ⬝ᵥ x` | a contraction of the program for `x` with itself |
-| `Real.exp x` | an entrywise `exp` |
-| `⊞ i j => M j i` | a transposition of the program for `M` |
-| `X`, an argument | an input of the program |
+There is no other representation of a program. A program is a Lean term built from these
+definitions, and `Axle/Trusted/Lower.lean` prints it as StableHLO, one operation for each
+application of a primitive, computing equal terms once.
 
-Each construct has one rule, and one lemma in `Axle/Reify/Rules.lean`, proven once, which says the
-rule's program computes the construct. For `X * w` the lemma says the contraction's meaning is
-`Matrix.mulVec`. As it builds the program, the reifier combines these lemmas into one proof for your
-function, `f.run_computes`, which Lean's kernel checks. So the reifier is not trusted, since a wrong
-rule gives a proof the kernel rejects.
+## Reading
 
-The reifier does not search and does not call `simp`. A construct either has its rule or is an
-error at the declaration, naming the term. Your own definitions are unfolded where they are used.
-Inside `⊞` and `∑`, a term depending on indices becomes a tensor over them. `M[i, j]` is `M`,
-`M[j, i]` its transpose, `v j` the vector repeated along `i`, and a term without indices a number
-repeated. A product or transpose of such tensors is one batched operation, with the indices as its
-batch dimensions.
+Lean elaborates a definition into a term built from Mathlib's functions. `@[axle]` reads it
+(`Axle/Compile/Read.lean`) as a term built from the primitives, `f.hlo`, such that
+`f.hlo = f` holds by definition: `x + y` on vectors becomes `add`, `X * w` becomes `mulVec`, and
+`∑ i, x i` becomes `reduce`. Lean's kernel checks the equation, `f.hlo_eq`, when you declare the
+function, so reading is not trusted. Your own definitions are unfolded where they are used.
+
+`⊞ i => …` and `∑ i, …` are read by batching. Their body is read once, for every `i` at once, as a
+tensor with a leading dimension for `i`. In it, `x i` is `x` itself, `A[j, i]` is `Aᵀ`, a term that
+does not read `i` is broadcast, and a product of matrices that read `i` is one batched product.
+
+## Gradients
+
+Before reading, each `∇ f x` is replaced with a term that computes it (`Axle/Compile/Derive.lean`).
+`HasRev h x A` says that `A` is the backward step of `h` at `x`: `A ct acc` adds to `acc` the
+transpose of `h`'s derivative at `x`, applied to the cotangent `ct`. There is one rule per operation
+(`Axle/Compile/Gradient.lean`), such as `rev_add`, whose backward step runs `g`'s after `f`'s, and
+each is proven from Mathlib's derivatives. Applying them to the body of `f` gives its backward step
+and the proof that it is one, and `HasRev.nabla` says the gradient is the backward step from the
+cotangent `1`. Sums of tensors in the result are then written entry by entry, as the reader reads
+them. The equation `∇ f x = …` this proves is part of `f.hlo_eq`.
